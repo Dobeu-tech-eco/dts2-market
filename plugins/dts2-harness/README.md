@@ -275,7 +275,7 @@ More keys, not in the template:
 
 Budgets, spend caps, council, merge target, shared files and the roster live in `<repo>/.harness/config.yaml`. See `templates/config-supervisor.yaml`.
 
-Approvals are not a setting. They are a top-level `dts2_approvals` key in `.claude/settings.local.json`, for example `{"dts2_approvals": {"merge": ["42"]}}`. `scripts/approvals.py` reads approvals from nowhere else. You write this file. The one exception is the roadmap lock (`roadmap`): the harness records it when you say so in chat, and an agent can record it after agents from two providers have signed the same roadmap. The kinds are `recorded_yes`, `unsafe_no_sandbox`, `blocked_pr_done`, `lane_override`, `merge`, `merge_policy` and `roadmap`. A merge that deploys production (`merge: deploys_production: true` in `.harness/config.yaml`) needs its PR number there.
+Approvals are not a setting. They are a top-level `dts2_approvals` key in `.claude/settings.local.json`, for example `{"dts2_approvals": {"merge": ["42"]}}`. `scripts/approvals.py` reads approvals from nowhere else. You write this file by hand: a shell command from a session is refused. The one exception is the roadmap lock (`roadmap`): the harness records it when you say so in chat, and an agent can record it after agents from two providers have signed the same roadmap. The kinds are `recorded_yes`, `unsafe_no_sandbox`, `blocked_pr_done`, `lane_override`, `merge`, `merge_policy` and `roadmap`. A merge that deploys production (`merge: deploys_production: true` in `.harness/config.yaml`) needs its PR number there.
 
 ### Team charter
 

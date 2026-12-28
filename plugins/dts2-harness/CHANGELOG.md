@@ -45,6 +45,9 @@ A review of the whole plugin: first use, hooks, commands, docs and tests. Nothin
 - Broken table rows and dark-theme diagram outlines.
 
 ### Security
+- The merge guard and the policy gate read quotes, comments, loops and heredocs the way the shell does. `gh api` writes to files, branches, branch protection and merges are checked in every spelling `gh` accepts.
+- A push that names no branch must be its own command when the same line switches to another branch or folder.
+- A shell command may not write approvals to `.claude/settings.local.json` or switch a guard off in `.claude/dts2-harness.local.md`. A person edits those files.
 - Approvals, guard off switches and owner opt-ins count only in your own files. A file that git tracks, or a `.claude` that is a link or its own git repo, does not count.
 - The PR receipt hook runs only in repos that use the harness and respects `enabled: false`.
 - The knowledge store token is sent only over https and never follows a redirect.

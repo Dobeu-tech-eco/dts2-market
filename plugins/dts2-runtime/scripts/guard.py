@@ -2124,6 +2124,13 @@ def moves_branch(words: list[str]) -> bool:
     return sub in ("symbolic-ref", "bisect") or (sub is not None and sub not in GIT_BUILTINS)
 
 
+def starts_branch(words: list[str], cwd: Path) -> bool:
+    """True for `git checkout -b <name>` or `git switch -c <name>` with a plain name that is not protected and no start point. The line
+    then goes on on that new branch or, when the command fails, on the one checked out now, which push_denial judges."""
+    return (len(words) == 4 and words[:3] in (["git", "checkout", "-b"], ["git", "switch", "-c"])
+            and re.fullmatch(r"[A-Za-z0-9][\w./-]*", words[3]) is not None and words[3] not in protected_branches(cwd))
+
+
 def moved_push_denial(command: str, cwd: Path) -> str | None:
     """Refuse a push that names no branch (or only `HEAD`) on a line that may run it on another branch, in another folder or with
     other push settings than the ones the guard can see. A `cd` or `-C` to a folder of the same work tree is no move."""
@@ -2150,7 +2157,7 @@ def moved_push_denial(command: str, cwd: Path) -> str | None:
                 reached: set[Path] | None = same_repo(words[1:], folders, root) if head == "cd" and plain and len(words) == 2 else None
                 moved = moved or reached is None
                 folders = reached or folders
-            moved = moved or moves_branch(words)
+            moved = moved or (moves_branch(words) and not starts_branch(words, cwd))
             plain = plain and (head in KEEPS_FOLDER or head == "cd" or sub in KEEPS_FOLDER_GIT)
         if any(pushes) or (pushes and moved and anywhere):
             return MOVED_PUSH
