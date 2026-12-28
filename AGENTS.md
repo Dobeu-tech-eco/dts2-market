@@ -44,10 +44,10 @@ flowchart TD
     OK -->|no| BR
     OK -->|yes| MAIN["Merge commit to main<br/>one-way door: public"]
 
-    classDef src fill:#5A4FAB,stroke:#5A4FAB,color:#FFF8F0
+    classDef src fill:#5A4FAB,stroke:#8B7FF0,stroke-width:2px,color:#FFF8F0
     classDef gen fill:#FFF8F0,stroke:#5A4FAB,color:#1A1A2E,stroke-dasharray: 4 3
     classDef gate fill:#F4A261,stroke:#1A1A2E,color:#1A1A2E
-    classDef door fill:#1A1A2E,stroke:#1A1A2E,color:#FFF8F0
+    classDef door fill:#1A1A2E,stroke:#8B7FF0,stroke-width:2px,color:#FFF8F0
     class SRC,ROOT src
     class IE,CS gen
     class CK,OK gate
