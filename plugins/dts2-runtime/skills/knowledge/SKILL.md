@@ -57,5 +57,6 @@ get "Acme Co"
 - Never store secrets: no tokens, passwords, API keys, private keys or credentials. The script refuses them (exit 2). Do not work around a refusal; tell the user the store is for preferences and glossary only.
 - Read the store only when the user invokes this skill or `/dt:setup` does. No hook and no other skill reads it.
 - Keep values short and plain; the value is the text after the front matter.
-- A sync conflict on the same key keeps the newer `updated` entry and saves the other as `<key>.conflict-<time>.md` beside it. Tell the user so they can review it.
+- A sync conflict on the same key keeps the newer `updated` entry and saves the other as `<key>.conflict-<time>.md` beside it. Tell the user so they can review it. With the Cloudflare backend, a copy is saved whenever a sync replaces a local value.
+- With the Cloudflare backend, deleting an entry on one device does not delete it from the store: the next sync brings it back. Say so before you remove an entry.
 - This is separate from cooldowns (`/dt:cooldown`): those are live per-account state and are not synced through git.

@@ -41,6 +41,7 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Publish what a run costs, measured on real tasks | The README cannot answer that question yet. |
 | Compare `dt` with plain Claude Code on the same tasks | There is no measured evidence either way. |
 | A CI job that checks for a change receipt | The hooks run only on machines that have `dt`, so a team cannot require a receipt yet. |
+| Ask before the git knowledge store takes over a folder that already holds files | It is meant for a new, empty folder, and setup does not check. |
 | Remember deletions in the Cloudflare knowledge store | A deleted entry comes back at the next sync. |
 
 ## Hooks
