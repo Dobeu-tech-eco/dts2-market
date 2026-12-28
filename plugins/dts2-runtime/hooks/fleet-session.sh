@@ -15,6 +15,18 @@ event="${1:-}"
 HOOK_INPUT=""
 [[ -t 0 ]] || read -r -t 1 -d '' HOOK_INPUT || true
 [[ -n "$HOOK_INPUT" ]] || exit 0
+# After a tool call there is work only when the heartbeat is a minute old, the session was not marked working, or a broadcast is
+# newer than the last one this session read. fleet.py checks the same three things, but only after python has started.
+nothing_new() {
+  local home="${DTS2_FLEET_HOME:-${DTS2_HOME:-$HOME/.dts2}/fleet}" id entry
+  [[ "$HOOK_INPUT" =~ ^\{[[:space:]]*\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9][A-Za-z0-9._-]*)\" ]] || return 1
+  id="${BASH_REMATCH[1]}"
+  entry="$home/sessions/$id.json"
+  [[ -f "$entry" && "$(<"$entry")" == *'"state": "working"'* ]] || return 1
+  [[ ! -e "$home/broadcasts.jsonl" || "$home/delivered/$id.seen.json" -nt "$home/broadcasts.jsonl" ]] || return 1
+  [[ -n "$(find "$entry" -mmin -1 2>/dev/null)" ]]
+}
+if [[ "$event" == "PostToolUse" ]] && nothing_new; then exit 0; fi
 # $PPID is the Claude process; the python child's own parent would be `timeout`, so it is passed in.
 printf '%s' "$HOOK_INPUT" | timeout "$FLEET_TIMEOUT_SECONDS" python3 -I "${PLUGIN_ROOT}/scripts/fleet.py" hook --event "$event" --pid "$PPID" 2>/dev/null
 exit 0
