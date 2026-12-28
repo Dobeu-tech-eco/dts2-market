@@ -40,7 +40,7 @@ Canonical order (the full pipeline):
 7. `/marketing-skills:launch-strategy`
 8. `/marketing-skills:analytics-tracking` — runs only when selected (analytics fact true).
 
-Newer marketing-skills releases renamed four of these. When a name above is not installed, run its new name in the same position: `product-marketing-context` is now `product-marketing`, `page-cro` is `cro`, `launch-strategy` is `launch`, `analytics-tracking` is `analytics`.
+Current marketing-skills releases list four of these under other names. When a name above is not installed, run the matching one in the same position: use `product-marketing` for `product-marketing-context`, `cro` for `page-cro`, `launch` for `launch-strategy` and `analytics` for `analytics-tracking`.
 
 ## 5. Outputs
 Write to `.harness/gtm/<stamp>/` (`<stamp>` = `YYYYMMDD-HHMM`):
