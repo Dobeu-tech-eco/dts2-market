@@ -1,5 +1,7 @@
 # setup - Part 1, the interview (topology, sections, question loop, skills, grill, end state)
 
+## Interview rounds
+
 ### Round 3 — Topology
 
 1. If you don't yet know what the user is building or changing, ask: `In a sentence or two, what are you building or changing?` Greenfield: from the answer, note whether it will have a UI and a marketing surface (landing or pricing page); if that is unclear, ask once. This stands in for scout's `Marketing surface:` line in Part 2.
