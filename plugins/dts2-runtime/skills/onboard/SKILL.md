@@ -1,20 +1,22 @@
 ---
 name: onboard
-description: Explain the dts2 harness (eight agents, thirty skills, roster, team tiers, lessons, headless runner) and recommend where to start. Use when the user asks what dts2 does, how to use it, which skill fits a job, or is new to the harness.
+description: Explain the dt harness (eight agents, thirty skills, roster, team tiers, lessons, headless runner) and recommend where to start. Use when the user asks what dt does, how to use it, which skill fits a job, or is new to the harness.
 disable-model-invocation: true
 ---
 
-# dts2 harness — orientation
+# dt harness — orientation
 
 This skill explains only, except the skill-parity step and the optional hooks step. Skill parity updates agent backends without asking. Hooks change files only after the user picks them. Do not invoke agents.
 
 ## Agents (all prefixed `dt:`)
-- `lead` plans a DAG of tasks and gives each builder a separate file set.
+- `lead` plans the tasks in order and gives each builder a separate file set.
 - `builder` implements one builder section; several builders can run at once on separate file sets.
 - `reviewer` returns severity-rated findings on one axis or all axes. Never edits.
 - `verifier` runs configured commands and checks for stubs. Never edits.
 - `scout` sizes a repo or workspace and recommends a team tier.
 - `auditor` inventories this machine's agent tooling against a blueprint profile.
+- `fixer` takes the second fix round on a failure, with fresh context.
+- `incident-reviewer` finds the root cause of each open incident. Never edits.
 
 ## Skills
 | Skill | Use it to |
@@ -39,6 +41,16 @@ This skill explains only, except the skill-parity step and the optional hooks st
 | `repo-sweep` | `/dt:repo-sweep [owner]` does the same quick pass over all your repos, oldest first, then one cleanup screen. Archive is reversible; delete is one repo at a time with a backup and a typed name. |
 | `check-in` | `/dt:check-in` is available any time: a read-only checklist from where the project started through the approved end state, each item marked complete or outstanding, with an `N of M complete` percent. |
 | `go` | `/dt:go` picks the next command from the repo's state on a fixed ladder and runs it, then repeats until a person is needed. `/dt:go status` shows the ladder; it stops at the roadmap approval and at `.harness/STOP`. |
+| `steer` | `/dt:steer <change>` redirects a running task without losing work. |
+| `pr-sweep` | `/dt:pr-sweep` clears open and stale pull requests and lists what waits on you. |
+| `composio` | `/dt:composio` optionally connects a Composio account and offers to disable tools it already covers. |
+| `knowledge` | `/dt:knowledge` keeps your private, synced preferences and terms. |
+| `loop` | `/dt:loop <experiment.json>` tries changes to one role's instructions against past receipts, within fixed limits. |
+| `cooldown` | `/dt:cooldown` pauses an agent provider that hit a usage limit. |
+| `fleet` | `/dt:fleet` lists the dt sessions on this computer and sends them a note or pause. |
+| `incidents` | `/dt:incidents` shows recorded misfires and reviews their causes. |
+
+`/dt:ship` is the old name of `deliver`.
 
 Setup and run pull in companion skills from mattpocock/skills at the moment they are needed (grill-me, improve-codebase-architecture, writing-for-agents, pr, resolve-merge-conflicts (from warpdotdev/common-skills, since mattpocock retired its version), plus ask-matt and research for your questions, improve-codebase-architecture again before tests, diagnosing-bugs again at the hard 5-round fix cap, loop-me when a run starts, setup-pre-commit once per repo at the commit gate, and code-review on first contact with a new repo), recorded in keep.yaml. A pre-check before every run command installs any that are missing, proposes updates for you to approve (it never updates them in bulk), swaps one that is gone upstream, refreshes plugin marketplaces, and when a newer harness is published saves your spot and upgrades; the next run finishes the upgrade itself (there is no separate upgrade command). After every ship, open harness lessons are offered through evolve automatically.
 
