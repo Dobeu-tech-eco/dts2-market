@@ -27,7 +27,7 @@ NOW: Final[int] = 1_800_000_000
 def make_repo(name: str | None = None) -> Path:
     base: Path = make_tmp_home()
     repo: Path = base / name if name else base
-    (repo / ".harness").mkdir(parents=True)
+    (repo / ".harness" / "runs").mkdir(parents=True)
     return repo
 
 

@@ -57,6 +57,19 @@ class DataHeredocsPass(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(merge_denied(command))
 
+    def test_a_repo_kept_in_a_hooks_like_folder_can_still_write_text(self) -> None:
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            repo: str = os.path.join(tmp, "webhooks", "api")
+            os.makedirs(os.path.join(repo, ".git", "hooks"))
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(repo)
+            self.assertIsNone(denied("cat > a.md <<'EOF'\ngit push --force is denied\nEOF"))
+            self.assertIsNotNone(denied("cat > hooks/a <<'EOF'\ngit push --force\nEOF"))
+            os.chdir(os.path.join(repo, ".git", "hooks"))
+            self.assertIsNotNone(denied("cat > a.md <<'EOF'\ngit push --force\nEOF"))
+
     def test_command_after_a_data_heredoc_is_still_judged(self) -> None:
         self.assertTrue((denied("cat > a.md <<'EOF'\nhello\nEOF\ngit push --force") or "").startswith("force-push"))
         self.assertIsNotNone(merge_denied("cat > a.md <<'EOF'\nhello\nEOF\ngit push --force origin main"))
@@ -105,7 +118,7 @@ class StillRefused(unittest.TestCase):
                 self.assert_refused(command, "admin-flag")
 
     def test_free_dollar_arguments(self) -> None:
-        for command in ('gh run view "$id" --log-failed', 'gh pr view "$N"'):
+        for command in ('gh run rerun "$id" --failed', 'gh pr edit "$N"', "gh -R $R pr view 5"):
             with self.subTest(command=command):
                 self.assert_refused(command, "admin-flag")
 
@@ -152,7 +165,8 @@ class StillRefused(unittest.TestCase):
             "gh pr create --editor --body-file - <<'EOF'\ngit push --force\nEOF",
             "env cat <<'EOF'\ngit push --force\nEOF",                           # a wrapper
             "X=1 cat <<'EOF'\ngit push --force\nEOF",                           # an assignment
-            "cat > a.md <<'EOF'; ls\ngit push --force\nEOF",                     # a second command
+            "cat > a.md <<'EOF'; ./x\ngit push --force\nEOF",                    # a second command that can run a file
+            "cat > a.md <<'EOF'; cp a.md b\ngit push --force\nEOF",              # or move it
             "git commit -c HEAD -F - <<'EOF'\ngit push --force\nEOF",            # an option outside the list
             "/bin/cat > a.md <<'EOF'\ngit push --force\nEOF",                    # a path as the command
             "cat > \"$F\" <<'EOF'\ngit push --force\nEOF",                       # an expanded target

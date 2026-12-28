@@ -6,6 +6,7 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 [ -n "$PLUGIN_ROOT" ] || exit 0
 # shellcheck source-path=SCRIPTDIR source=lib-settings.sh
 source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
+opted_in || exit 0  # incidents.py records nothing anywhere else
 [[ "$(setting enabled true)" == "true" ]] || exit 0
 [[ "$(setting incident_capture true)" == "true" ]] || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0

@@ -80,7 +80,7 @@ class ValueExpansion(unittest.TestCase):
                 self.assertIsNotNone(denied(command))
 
     def test_free_expansion_still_fails_closed_with_its_own_reason(self) -> None:
-        for command in ('gh run view "$id" --log-failed', "gh pr merge 5 $FLAG", 'gh pr view "$N"'):
+        for command in ('gh run rerun "$id" --failed', "gh pr merge 5 $FLAG", 'gh pr edit "$N"'):
             with self.subTest(command=command):
                 reason = denied(command) or ""
                 self.assertTrue(reason.startswith("admin-flag"), reason)

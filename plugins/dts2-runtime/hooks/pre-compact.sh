@@ -7,6 +7,6 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 HANDOFF_TIMEOUT_S=10
 [[ "$(setting enabled true)" == "true" ]] || exit 0
-[[ -d ".harness" ]] || exit 0
+opted_in || exit 0
 timeout "$HANDOFF_TIMEOUT_S" python3 -I "${PLUGIN_ROOT}/scripts/handoff-write.py" "$PWD" >/dev/null 2>&1 || true
 exit 0

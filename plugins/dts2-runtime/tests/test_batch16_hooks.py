@@ -34,7 +34,7 @@ def run_hook(name: str, cwd: Path, stdin: str = "", env: dict[str, str] | None =
 def make_repo() -> Path:
     repo: Path = make_tmp_home()
     subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
-    (repo / ".harness").mkdir()
+    (repo / ".harness" / "runs").mkdir(parents=True)
     return repo
 
 
@@ -145,6 +145,7 @@ class StopChecksTests(unittest.TestCase):
     def test_default_never_blocks(self) -> None:
         repo: Path = make_repo()
         (repo / ".harness" / "checks.sh").write_text("echo RED-CHECK; exit 1\n", encoding="utf-8")
+        write_settings(repo, "enabled: true\n")  # checks.sh runs only with the user's own settings file
         result = run_hook("stop-checks.sh", repo, "{}")
         self.assertEqual(result.stdout.strip(), "")
         self.assertIn("RED-CHECK", result.stderr)
@@ -198,6 +199,7 @@ class StopChecksTests(unittest.TestCase):
         self.assertGreater(timeout, 10)
         repo: Path = make_repo()
         (repo / ".harness" / "checks.sh").write_text("sleep 30\n", encoding="utf-8")
+        write_settings(repo, "enabled: true\n")
         fake: Path = make_tmp_home()
         copy: Path = fake / "plugin"
         shutil.copytree(PLUGIN_ROOT / "hooks", copy / "hooks")

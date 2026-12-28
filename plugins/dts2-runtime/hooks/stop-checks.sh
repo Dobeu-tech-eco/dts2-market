@@ -5,6 +5,7 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 [ -n "$PLUGIN_ROOT" ] || exit 0
 # shellcheck source-path=SCRIPTDIR source=lib-settings.sh
 source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
+[[ "$(setting enabled true)" == "true" ]] || exit 0
 CHECK_TIMEOUT_S=30
 # lib-settings.sh supplies a timeout shim when GNU timeout is missing (stock macOS); a missing binary is never red.
 HANDOFF_TIMEOUT_S=10
@@ -34,9 +35,8 @@ step_budget_s() {
     echo "$CHECK_TIMEOUT_S"
   fi
 }
-[[ "$(setting enabled true)" == "true" ]] || exit 0
 write_handoff() {
-  [[ -d ".harness" ]] || return 0
+  opted_in || return 0
   timeout "$HANDOFF_TIMEOUT_S" python3 -I "${PLUGIN_ROOT}/scripts/handoff-write.py" "$PWD" >/dev/null 2>&1 || true
 }
 write_handoff
@@ -46,16 +46,16 @@ PAYLOAD=""
 [[ "$(setting stop_checks true)" == "true" ]] || exit 0
 EXCLUDES=(':(exclude).harness/cache' ':(exclude).harness/handoff')
 state_dir() {
-  if [[ -d ".harness" ]]; then
+  if opted_in; then
     echo ".harness/cache"
     return 0
   fi
   local sum
   sum="$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)"
-  echo "${TMPDIR:-/tmp}/dts2-stop-$sum"
+  echo "${DTS2_HOME:-$HOME/.dts2}/cache/stop-$sum"
 }
 STATE_DIR="$(state_dir)"
-mkdir -p "$STATE_DIR" 2>/dev/null || true
+(umask 077; mkdir -p "$STATE_DIR") 2>/dev/null || true
 FINGERPRINT_FILE="$STATE_DIR/stop-fingerprint"
 TSBUILDINFO_FILE="$STATE_DIR/tsbuildinfo"
 compute_fingerprint() {
@@ -132,7 +132,8 @@ run_checks() {
     SKIPPED=true
     return 0
   fi
-  if [[ -f ".harness/checks.sh" ]]; then
+  # checks.sh runs only where the person set the harness up: their own settings file is there and did not come with the repo.
+  if [[ -f ".harness/checks.sh" && -f "$SETTINGS_FILE" ]] && ! settings_from_repo; then
     if begin_step; then
       out="$(timeout "$STEP_BUDGET" bash ".harness/checks.sh" 2>&1 </dev/null)"
       rc=$?

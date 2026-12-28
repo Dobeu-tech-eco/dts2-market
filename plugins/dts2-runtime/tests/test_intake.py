@@ -40,7 +40,7 @@ def run_hook(root: Path, payload: str, extra_env: dict[str, str] | None = None) 
 
 def project() -> Path:
     root: Path = make_tmp_home()
-    (root / state_io.HARNESS).mkdir()
+    (root / state_io.RUNS_REL).mkdir(parents=True)
     return root
 
 

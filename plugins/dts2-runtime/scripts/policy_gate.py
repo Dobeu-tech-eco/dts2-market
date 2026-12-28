@@ -33,7 +33,7 @@ import agent_rules  # noqa: E402
 import approvals  # noqa: E402
 import guard  # noqa: E402
 import state_io  # noqa: E402
-from state_io import append_text, rel  # noqa: E402
+from state_io import rel  # noqa: E402
 
 POLICY_PATH: Final[Path] = Path(__file__).resolve().parent.parent / "templates" / "policy.json"
 LOG_REL: Final[str] = rel("policy-gate.log")
@@ -179,82 +179,6 @@ def split_segments(command: str) -> list[str]:
     return parts
 
 
-class Words(list):  # type: ignore[type-arg]
-    """The words of one simple command; `split` is True when its text holds an unquoted `$` or backtick, which the shell
-    splits into any number of words (so it can add a flag)."""
-
-    def __init__(self, words: list[str], split: bool) -> None:
-        super().__init__(words)
-        self.split: bool = split
-
-
-def unquoted_expansion(part: str) -> bool:
-    """True when `part` holds a `$` or backtick outside double quotes (single-quoted ones are already masked). An expansion
-    inside double quotes stays one word; one outside is split by the shell. `$(...)` nested inside double quotes is skipped."""
-    depth: int = 0  # open `$(` inside double quotes
-    quote: bool = False
-    i: int = 0
-    while i < len(part):
-        c: str = part[i]
-        if c == "\\":
-            i += 2
-            continue
-        if depth:
-            depth += {"(": 1, ")": -1}.get(c, 0)
-        elif quote:
-            if c == '"':
-                quote = False
-            elif part.startswith("$(", i):
-                depth, i = 1, i + 2
-                continue
-            elif c == "`":
-                close: int = part.find("`", i + 1)
-                i = len(part) if close < 0 else close + 1
-                continue
-        elif c == '"':
-            quote = True
-        elif c == "'":
-            close = part.find("'", i + 1)
-            i = len(part) if close < 0 else close + 1
-            continue
-        elif c in "$`":
-            return True
-        i += 1
-    return False
-
-
-LEADING_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_]\w*\+?=")
-
-
-def argument_text(part: str) -> str:
-    """The raw text of a simple command's words, without its redirects and leading assignments: an unquoted expansion in
-    `X=$Y` or `> $OUT` cannot add arguments to the command, so it must not mark the command's arguments as split."""
-    raw: list[str] = []
-    i: int = 0
-    try:
-        while i < len(part):
-            if part[i].isspace():
-                i += 1
-            elif part[i] in "<>":
-                j: int = i
-                while j < len(part) and part[j] in "<>&":
-                    j += 1
-                while j < len(part) and part[j].isspace():
-                    j += 1
-                _, i = guard.read_word(part, j)
-            else:
-                start: int = i
-                word, i = guard.read_word(part, i)
-                if i < len(part) and part[i] in "<>" and (word.isdigit() or word == "&"):
-                    continue
-                raw.append(part[start:i])
-    except ValueError:
-        return part
-    while raw and LEADING_ASSIGNMENT.match(raw[0]):
-        raw.pop(0)
-    return " ".join(raw)
-
-
 def expand(command: str, depth: int = 0) -> list[list[str]]:
     """Every simple command the line can run, as raw words with wrappers still in place and again unwrapped, descending into
     `$(...)`, backticks, `eval`, `bash -c` and quoted multi-word arguments of other commands. Each is a `Words`."""
@@ -272,20 +196,28 @@ def expand(command: str, depth: int = 0) -> list[list[str]]:
         words = guard.strip_reserved(words)
         if not words:
             continue
-        split: bool = unquoted_expansion(argument_text(guard.cleaned(part)))
-        found.append(Words(words, split))
-        found += nested([guard.unmask_literals(w) for w in words], depth)
+        split: bool = guard.unquoted_expansion(guard.argument_text(guard.cleaned(part)))
+        found.append(guard.Words(words, split))
+        found += carried(words, depth)
         for valued in (True, False):
             inner_words: list[str] = unwrap_runner(peel(words, valued))
             if inner_words and inner_words != words:
-                found.append(Words(inner_words, split))
-                found += nested([guard.unmask_literals(w) for w in inner_words], depth)
+                found.append(guard.Words(inner_words, split))
+                found += carried(inner_words, depth)
     return found
 
 
 def command_lines(command: str) -> list[list[str]]:
     """`expand` of the line the gates judge: a data heredoc's body is text, not commands (see `guard.heredoc_view`)."""
-    return expand(guard.heredoc_view(command).text)
+    return expand(guard.unroll(guard.heredoc_view(command).text))
+
+
+def carried(words: list[str], depth: int) -> list[list[str]]:
+    """`nested` of masked words. A variable outside single quotes is put into the inner text by the outer shell first."""
+    found: list[list[str]] = nested([guard.unmask_literals(w) for w in words], depth)
+    if any(guard.expands(w) for w in words[1:]):
+        guard.paste(found)
+    return found
 
 
 def nested(words: list[str], depth: int) -> list[list[str]]:
@@ -395,6 +327,8 @@ def expansion_hides_flags(rule: dict[str, Any], words: list[str]) -> bool:
         return False
     if view[0] == "gh":
         unwrapped: list[str] = unwrap_runner(words)
+        if not rule.get("sub") and tuple(unwrapped[1:3]) in guard.GH_READS and not getattr(words, "pasted", True):
+            return False  # these only print, whatever comes after them
         expanded: list[str] = [w for w in unwrapped[1:] if "$" in w or "`" in w]
         if expanded and getattr(words, "split", True):
             return True
@@ -478,9 +412,12 @@ def deny_reason(policy: dict[str, Any], command: str) -> str | None:
     docs: guard.Heredocs = guard.heredoc_view(command)
     if docs.interpreter_fed and names_policy_word(command):
         return ("heredoc-exec: a heredoc on this line can reach an interpreter the gate cannot read, and the line names a "
-                "policy tool; write the script to a file and run its commands directly")
-    command = docs.text
+                "policy tool; write the file with the Write tool, then run it as its own command")
+    command = guard.unroll(docs.text)
     lines: list[list[str]] = expand(command)
+    if guard.runs_text(command):
+        for words in lines:
+            words.pasted = True  # type: ignore[attr-defined]
     for words in lines:
         if bare_env(words):
             rule: dict[str, Any] = next(r for r in policy.get("deny", []) if r.get("bare_cmd"))
@@ -492,7 +429,7 @@ def deny_reason(policy: dict[str, Any], command: str) -> str | None:
             if rule_matches(rule, words):
                 return f"{rule['id']}: {rule['reason']}"
             if expansion_hides_flags(rule, words):
-                return (f"{rule['id']}: an argument comes from a shell expansion, so the gate cannot rule out "
+                return (f"{rule['id']}: an argument comes from a shell expansion (a variable), so the gate cannot rule out "
                         f"{', '.join(rule.get('flags', []))}; write that argument literally")
     return hidden_command_denial(policy, command, lines)
 
@@ -500,7 +437,7 @@ def deny_reason(policy: dict[str, Any], command: str) -> str | None:
 def hidden_command_denial(policy: dict[str, Any], command: str, lines: list[list[str]]) -> str | None:
     """The command word comes from an expansion on a line that names a policy tool: the gate cannot see what runs."""
     if names_policy_word(command) and any(words[0].startswith(("$", "`")) for words in lines):
-        return "hidden-command: the command word comes from a shell expansion on a line naming a policy tool"
+        return "hidden-command: the command name is a variable on a line that names a policy tool; write the command name out"
     return None
 
 
@@ -849,7 +786,7 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
-    cwd: Path = Path(args.cwd)
+    cwd: Path = guard.enter(args.cwd)
     try:
         reason: str | None = decide(payload, cwd)
     except Exception as exc:  # noqa: BLE001 - a crash must not let a command naming a policy tool through silently
@@ -861,11 +798,7 @@ def main() -> int:
         print(deny_output(reason))
         if args.deny_exit_code:
             print(reason, file=sys.stderr)
-        command: str = guard.command_of(payload)[:300]
-        try:  # a failed log write must not turn the refusal into exit 1, which lets the call through
-            append_text(cwd / LOG_REL, json.dumps({"event": "denied", "reason": reason, "command": command}) + "\n")
-        except OSError:
-            pass
+        guard.log_denial(cwd, LOG_REL, reason, payload)
     return args.deny_exit_code if reason is not None else 0
 
 

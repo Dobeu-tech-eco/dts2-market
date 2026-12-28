@@ -24,7 +24,7 @@ GOOD_REPORT: Final[str] = "## Files changed\n- a\n\n## Commands run\n- t\n\n## C
 class HookCase(unittest.TestCase):
     def setUp(self) -> None:
         self.repo: Path = make_tmp_home()
-        (self.repo / ".harness").mkdir()
+        (self.repo / ".harness" / "runs").mkdir(parents=True)
         self.home: Path = make_tmp_home()
         self.env: dict[str, str] = {**os.environ, "DTS2_HOME": str(self.home), "DTS2_AGENT_STATUS": str(self.home / "agent-status.json"),
                                     "DTS2_KNOWLEDGE_SCRIPT": str(self.home / "none.py"), "DTS2_FLEET_SCRIPT": str(self.home / "none.py")}
