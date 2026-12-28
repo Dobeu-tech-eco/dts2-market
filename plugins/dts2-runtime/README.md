@@ -64,7 +64,7 @@ Uninstall:
 
 Uninstalling leaves your repos alone. `.harness/` folders, `.claude/dts2-harness.local.md` and `~/.dts2/` stay until you delete them.
 
-It also leaves the permission profile that `/dt:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
+It also leaves the permission profile that `/dt:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (use the oldest one; this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
 
 ### Coming from dts2 or dts2-harness
 
@@ -227,7 +227,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 
 | Key | Default | What it does |
 |---|---|---|
-| `enabled` | `true` | Turns the plugin's hooks on or off for this repo. Off counts only while git does not track this file; the same goes for `policy_gate` and `merge_guard`. |
+| `enabled` | `true` | Turns the plugin's hooks on or off for this repo. Off counts only in your own copy of this file, not one that came with the repo (git tracks it, or `.claude` is a link or its own git repo). The same goes for `policy_gate`, `merge_guard`, `pr_receipt_template_push` and `autonomy`. |
 | `stop_checks` | `true` | Runs typecheck and lint when a turn stops. |
 | `stop_checks_block` | `false` | A red stop check blocks the stop once (never twice in a row). |
 | `lessons_inject` | `true` | Feeds saved lessons to new sessions. |

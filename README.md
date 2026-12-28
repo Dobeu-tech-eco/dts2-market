@@ -99,7 +99,7 @@ The first line refreshes the catalog. The second one, typed in a terminal, moves
 
 This removes the plugin and its hooks. The files in the table above stay until you delete them. In `CLAUDE.md` and `AGENTS.md`, delete the block between `<!-- dts2:start -->` and `<!-- dts2:end -->`.
 
-Uninstalling does not remove the permission profile that `/dt:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
+Uninstalling does not remove the permission profile that `/dt:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (use the oldest one; this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
 
 Coming from an older name? Uninstall the old plugin first (`/plugin uninstall dts2@dts2`, or `dts2-harness@dts2` before 4.0), then install `dt@dts2`. Settings and `.harness/` state are unchanged.
 

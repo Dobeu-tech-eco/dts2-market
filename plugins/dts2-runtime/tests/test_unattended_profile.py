@@ -245,6 +245,17 @@ class SandboxRelaxTests(unittest.TestCase):
         self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
         self.assertFalse(self.record.exists())
 
+    def test_unattended_mode_counts_only_in_the_owners_own_settings_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            settings = root / unattended.LOCAL_SETTINGS
+            settings.parent.mkdir()
+            settings.write_text("---\nautonomy: Unattended\n---\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            self.assertTrue(unattended.is_unattended(root, {}))
+            subprocess.run(["git", "add", "-f", unattended.LOCAL_SETTINGS], cwd=root, check=True)
+            self.assertFalse(unattended.is_unattended(root, {}))
+
     def test_ensure_run_cli_changes_nothing_in_a_repo_that_was_never_set_up(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()

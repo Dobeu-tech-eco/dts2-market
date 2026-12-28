@@ -21,9 +21,9 @@ A review of the whole plugin: first use, hooks, commands, docs and tests. Nothin
 - `install.sh` and `install.ps1` read `DTS2_INSTALL_DIR`. `DTS2_HOME` stays the state folder.
 
 ### Changed
-- Hooks start Python only when there is something to judge, so they take less time in every repo, and much less in a repo you never set up.
+- Most hooks start Python only when there is something to judge. In a model session measured on one Linux machine, hook time fell from 67 to 11 seconds in a repo that was never set up, and from 69 to 49 seconds in one that was. Checks on `git` and `gh` commands take as long as before.
 - Hooks write state only at the root of a repo you set up. A bare `.harness` folder no longer counts as setup.
-- Messages from other agents, sessions and tools are not recorded as your prompts and do not lock a roadmap.
+- Messages from other agents, sessions and tools are not recorded as your prompts and do not lock a roadmap. Prompts are queued only in a repo with a harness config or a run, and the queue and the refusal logs stay out of git.
 - `/dt:onboard`, `/dt:setup` and `/dt:model` show the plan and ask before they update your other agent tools. A skill that differs is moved to `skills-archive`, never deleted, and `config.toml` keeps a backup.
 - Each merge guard refusal says what to do next.
 - `/dt:machine-prep` no longer enables plugins you have not installed.
@@ -32,6 +32,9 @@ A review of the whole plugin: first use, hooks, commands, docs and tests. Nothin
 - `make test` runs the whole suite with pytest when it is installed, and test runs clean up their temporary folders.
 
 ### Fixed
+- The PR receipt hook works with the current `gh` and from a subfolder, and uses only the receipt of the branch's own run.
+- `/dt:run` stops before it writes anything when setup has not run.
+- Each approval keeps its own backup of `.claude/settings.local.json`.
 - Read-only `gh` loops, read-only `gh api` calls with a quoted variable, and plain notes that mention push or merge are no longer refused.
 - Running the installer from the installed folder no longer removes the install.
 - `env-detect.py` reads only the start of the `claude` program, not all of it. Machine prep and env-detect honor `CLAUDE_CONFIG_DIR`.
@@ -40,8 +43,8 @@ A review of the whole plugin: first use, hooks, commands, docs and tests. Nothin
 - Broken table rows and dark-theme diagram outlines.
 
 ### Security
-- Approvals and guard off switches count only in a settings file that git does not track.
-- The PR receipt hook runs only in repos that use the harness, respects `enabled: false`, and uses only the run's own receipt.
+- Approvals, guard off switches and owner opt-ins count only in your own files. A file that git tracks, or a `.claude` that is a link or its own git repo, does not count.
+- The PR receipt hook runs only in repos that use the harness and respects `enabled: false`.
 - The knowledge store token is sent only over https and never follows a redirect.
 - Refusal logs keep the reason and the command's name, not its text. Logs, the prompt queue and the fleet folder are readable only by you, and setup keeps them out of git.
 - Every role that reads the repository treats its text as data, not instructions. The scaffolded CI pins `actions/checkout` to a commit.

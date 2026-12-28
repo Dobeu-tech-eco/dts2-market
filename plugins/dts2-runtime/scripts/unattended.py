@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import approvals  # noqa: E402
 import portable  # noqa: E402
 import miniyaml  # noqa: E402
+from hook_util import owner_setting  # noqa: E402
 from doctor import nested_sandbox, prepare_sandbox  # noqa: E402
 from state_io import CONFIG_REL, SANDBOX_FALLBACK_REL, FileStore, LockBusy, atomic_write  # noqa: E402
 
@@ -389,15 +390,12 @@ def restore_unattended_sandbox(cwd: Path) -> list[Path]:
 
 
 def is_unattended(cwd: Path, source: dict[str, str] | None = None) -> bool:
-    """True when `autonomy: unattended` is set in .claude/dts2-harness.local.md or DTS2_UNATTENDED is a true word."""
+    """True when `autonomy: unattended` is set in the owner's own .claude/dts2-harness.local.md (not one that came with the repo)
+    or DTS2_UNATTENDED is a true word."""
     env = os.environ if source is None else source
     if env.get(ENV_VAR, "").strip().lower() in TRUE_WORDS:
         return True
-    try:
-        text: str = (cwd / LOCAL_SETTINGS).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return False
-    return str(miniyaml.parse_frontmatter(text).get(AUTONOMY_KEY, "")).strip().lower() == AUTONOMY_UNATTENDED
+    return owner_setting(cwd, AUTONOMY_KEY, "").lower() == AUTONOMY_UNATTENDED
 
 
 def build_parser() -> argparse.ArgumentParser:
