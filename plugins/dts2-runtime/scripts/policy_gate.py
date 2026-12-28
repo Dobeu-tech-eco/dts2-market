@@ -181,14 +181,19 @@ def split_segments(command: str) -> list[str]:
 
 def expand(command: str, depth: int = 0) -> list[list[str]]:
     """Every simple command the line can run, as raw words with wrappers still in place and again unwrapped, descending into
-    `$(...)`, backticks, `eval`, `bash -c` and quoted multi-word arguments of other commands. Each is a `Words`."""
-    found: list[list[str]] = []
+    `$(...)`, backticks, `eval`, `bash -c` and quoted multi-word arguments of other commands. Each is a `Words`. Every reading of the
+    line (`guard.views`) adds its commands."""
     if depth > MAX_DEPTH:
-        return found
-    command = guard.mask_literals(guard.join_continuations(command))  # '$(x)' in single quotes is text, not an expansion
-    for inner in guard.substitutions(command):
+        return []
+    return [words for text, source in guard.views(command) for words in expand_view(text, source, depth)]
+
+
+def expand_view(text: str, source: str, depth: int) -> list[list[str]]:
+    """`expand` for one reading of the line."""
+    found: list[list[str]] = []
+    for inner in guard.substitutions(guard.mask_literals(guard.join_continuations(source))):  # '$(x)' in single quotes is text
         found += expand(inner, depth + 1)
-    for part in split_segments(command):
+    for part in split_segments(guard.mask_literals(guard.join_continuations(text))):
         try:
             words, _ = guard.tokenize(guard.cleaned(part))
         except ValueError:
@@ -339,26 +344,21 @@ def expansion_hides_flags(rule: dict[str, Any], words: list[str]) -> bool:
 
 
 def substitution_end(word: str, start: int) -> int | None:
-    """Index just past the `)` that closes the `$(` opened before `start`. A `)` inside quotes or after a backslash does not
-    close it. None when it never closes or holds another `$(`: escapes may already be gone, so the inner one may be text."""
-    in_dq: bool = False
+    """Index just past the `)` that closes the `$(` opened before `start`; a `)` inside single quotes does not close it. None when it
+    never closes or holds another `$(`, a double quote or a backslash: the tokenizer has already dropped some of those, so what is
+    left cannot be read with certainty and the caller keeps the whole word (fail closed)."""
     j: int = start
     while j < len(word):
         char: str = word[j]
-        if char == "\\":
-            j += 2
-            continue
-        if char == "'" and not in_dq:
+        if char in '"\\' or word.startswith("$(", j):
+            return None
+        if char == "'":
             end: int = word.find("'", j + 1)
             if end < 0:
                 return None
             j = end + 1
             continue
-        if char == '"':
-            in_dq = not in_dq
-        elif word.startswith("$(", j):
-            return None  # the tokenizer has already dropped escapes, so an inner `$(` may be text: keep the word (fail closed)
-        elif char == ")" and not in_dq:
+        if char == ")":
             return j + 1
         j += 1
     return None

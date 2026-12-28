@@ -205,8 +205,229 @@ def unmask_literals(text: str) -> str:
     return text.replace(LITERAL_DOLLAR, "$").replace(LITERAL_TICK, "`")
 
 
+# The shell reader. The quick readers above and below treat a line as flat text; the shell nests quotes, substitutions and comments.
+# `views` gives the gates both: the line as written, and the line as the shell reads it. A command is refused when either is.
+ANSI_ESCAPES: Final[dict[str, str]] = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "v": "\v"}
+ANSI_CODE: Final[re.Pattern[str]] = re.compile(r"x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([0-7]{1,3})")
+CASE_WORD: Final[re.Pattern[str]] = re.compile(r"case(?=[ \t\n])")
+CASE_BEFORE: Final[re.Pattern[str]] = re.compile(r"(?:^|[;&|({\n`]|\b(?:do|then|else|elif|if|while|until|time|!))[ \t]*$")
+NEEDS_READER: Final[re.Pattern[str]] = re.compile(r"#|\$['\"]|\\\n|\$\(|`|\$\{[^}]*['\"]")
+
+
+def ansi_word(text: str, i: int) -> tuple[str, int] | None:
+    """(`$'...'` as a plain single-quoted word, position after it), with `i` just past the opening quote; None when it never closes."""
+    out: list[str] = []
+    ended: bool = False  # the shell drops what follows a NUL
+    while i < len(text) and text[i] != "'":
+        char: str = text[i]
+        i += 1
+        if char == "\\" and i < len(text):
+            code = ANSI_CODE.match(text, i)
+            if code:
+                digits: str = code.group(1) or code.group(2) or code.group(3) or ""
+                number: int = int(digits, 16) if digits else int(code.group(4), 8) % 256
+                char, i = chr(number) if number < 0x110000 else "?", code.end()
+                ended = ended or number == 0
+            else:
+                char = ANSI_ESCAPES.get(text[i], text[i] if text[i] in "\\'\"?" else "\\" + text[i])
+                i += 1
+        if not ended:
+            out.append(char)
+    return ("'" + "".join(out).replace("'", "'\\''") + "'", i + 1) if i < len(text) else None
+
+
+def read_shell(text: str, start: int = 0, inside: bool = False) -> tuple[str, int | None]:
+    """(the text from `start` with comments dropped, continued lines joined and `$'...'` written as a plain quoted word, where it ends).
+    With `inside` the reading starts just past a `$(` and ends just past the `)` that closes it; None when that never comes."""
+    out: list[str] = []
+    stack: list[str] = ["("] if inside else []  # "'", '"', "(", "`", "{" (a `${`), "A" (arithmetic) and "c" (a case, whose arms end in `)`)
+    pending: list[dict[str, Any]] = []
+    fresh: bool = True  # a word may start here, so a `#` opens a comment
+    i: int = start
+    while i < len(text):
+        char: str = text[i]
+        top: str = stack[-1] if stack else ""
+        was, fresh = fresh, False
+        if top == "'":
+            if char == "'":
+                stack.pop()
+        elif char == "\\":
+            if text[i + 1:i + 2] == "\n":
+                i, fresh = i + 2, was
+                continue
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        elif char == '"':
+            stack.pop() if top == '"' else stack.append('"')
+        elif text.startswith("$((", i):
+            stack.append("A")
+            out.append("$((")
+            i += 3
+            continue
+        elif text.startswith(("$(", "${"), i):
+            stack.append(text[i + 1])
+            out.append(text[i:i + 2])
+            i, fresh = i + 2, text[i + 1] == "("
+            continue
+        elif char == "`":
+            stack.pop() if top == "`" else stack.append("`")
+            fresh = True
+        elif top == "{" and char == "}":
+            stack.pop()
+        elif top == '"' or (top == "{" and '"' in stack[-2:-1]):
+            pass
+        elif text.startswith("$'", i):
+            word = ansi_word(text, i + 2)
+            if word is None:
+                return "".join(out) + text[i:], None
+            out.append(word[0])
+            i = word[1]
+            continue
+        elif text.startswith('$"', i):
+            i += 1
+            continue
+        elif char == "'":
+            stack.append(char)
+        elif top == "{":
+            pass
+        elif char == "#" and was and "A" not in stack:
+            newline: int = text.find("\n", i)
+            i = len(text) if newline < 0 else newline
+            if "`" in stack and 0 <= (tick := text.find("`", i - 1 if newline < 0 else start)) < i:
+                i = text.find("`", len(text) if tick < 0 else tick)
+            fresh = True
+            continue
+        elif top == "A" and char == ")":
+            stack.pop()
+            if text.startswith("))", i):
+                out.append("))")
+                i += 2
+                continue
+            stack.append("(")  # `((a); b)`: a group in a group, and the inner one ends here
+            stack.pop()
+        elif char == "(":
+            stack.append("A" if text.startswith("((", i) else "(")
+            if stack[-1] == "A":
+                out.append("((")
+                i += 2
+                continue
+            fresh = True
+        elif char == ")" and top == "(":
+            stack.pop()
+            if inside and not stack:
+                return "".join(out), i + 1
+            fresh = True
+        elif top == "c" and text.startswith("esac", i) and was:
+            stack.pop()
+        elif char == "c" and was and CASE_WORD.match(text, i) and CASE_BEFORE.search("".join(out[-12:])):
+            stack.append("c")
+        elif text.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            continue
+        elif text.startswith("<<", i) and "A" not in stack:
+            operator = heredoc_operator(text, i)
+            if operator is None:
+                return "".join(out) + text[i:], None
+            pending.append({"delimiter": operator[0], "quoted": operator[1], "strip_tabs": operator[2]})
+            out.append(text[i:operator[3]])
+            i = operator[3]
+            continue
+        elif char == "\n" and pending:
+            after: int | None = read_bodies(text, i + 1, pending)
+            if after is None:
+                return "".join(out) + text[i:], None
+            out.append(text[i:after])
+            i, pending, fresh = after, [], True
+            continue
+        else:
+            fresh = char in " \t\n;|&)<>"
+        out.append(char)
+        i += 1
+    return "".join(out), None
+
+
+def flatten(text: str) -> str:
+    """`text` with every substitution, and every `${...}` that holds a quote, cut down to a stand-in, so the quotes inside cannot be
+    taken for quotes of the line. The commands inside are judged on their own (`substitutions`)."""
+    out: list[str] = []
+    quote: str = ""
+    i: int = 0
+    while i < len(text):
+        char: str = text[i]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        elif char == '"' or (char == "'" and not quote):
+            quote = "" if quote == char else char
+        elif text.startswith("$(", i):
+            end: int | None = read_shell(text, i + 2, True)[1]
+            if end is None:
+                return "".join(out) + text[i:]
+            out.append("$(:)")
+            i = end
+            continue
+        elif char == "`":
+            tick = re.compile(r"(?:\\.|[^`\\])*`", re.S).match(text, i + 1)
+            if tick is None:
+                return "".join(out) + text[i:]
+            out.append("$(:)")
+            i = tick.end()
+            continue
+        elif text.startswith("${", i):
+            close: int = brace_end(text, i + 2, quote == '"')
+            whole: str = text[i:close]
+            out.append("${_}" if re.search(r"['\"\\`(]", whole) else whole)
+            i = close
+            continue
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def brace_end(text: str, i: int, quoted: bool) -> int:
+    """The position after the `}` that closes the `${` opened before `i`; the end of the text when it never closes."""
+    in_quotes: bool = False
+    while i < len(text):
+        char: str = text[i]
+        if char == "\\":
+            i += 2
+            continue
+        if char == '"':
+            in_quotes = not in_quotes
+        elif char == "'" and not quoted and not in_quotes:
+            close: int = text.find("'", i + 1)
+            if close < 0:
+                return len(text)
+            i = close
+        elif text.startswith("$(", i):
+            i = read_shell(text, i + 2, True)[1] or len(text)
+            continue
+        elif text.startswith("${", i):
+            i = brace_end(text, i + 2, quoted or in_quotes)
+            continue
+        elif char == "}" and not in_quotes:
+            return i + 1
+        i += 1
+    return len(text)
+
+
+def views(command: str) -> list[tuple[str, str]]:
+    """The readings of a line to judge, each as (the text to split into commands, the text to look for substitutions in)."""
+    if not NEEDS_READER.search(command):
+        return [(command, command)]
+    read: str = read_shell(command)[0]
+    flat: str = flatten(read)
+    return [(command, command)] if flat == command else [(command, command), (flat, read)]
+
+
 def substitutions(text: str) -> list[str]:
-    """Inner texts of `$(...)` (balanced) and backtick pairs, so commands hidden in them are checked too."""
+    """Inner texts of `$(...)` and backtick pairs, so commands hidden in them are checked too: up to the first `)` that balances
+    the brackets, and up to the `)` that closes it for the shell when a quote or comment makes that another one."""
     found: list[str] = []
     pos: int = 0
     while (start := text.find("$(", pos)) != -1:
@@ -215,6 +436,9 @@ def substitutions(text: str) -> list[str]:
             depth += {"(": 1, ")": -1}.get(text[k], 0)
             k += 1
         found.append(text[start + 2:k - 1 if depth == 0 else k])
+        end: int | None = read_shell(text, start + 2, True)[1]
+        if text[start + 2:len(text) if end is None else end - 1] != found[-1]:
+            found.append(text[start + 2:len(text) if end is None else end - 1])
         pos = start + 2
     found += re.findall(r"`([^`]*)`", text)
     return found
@@ -424,8 +648,8 @@ def described(text: str, words: list[str]) -> Words:
 
 def unquoted_expansion(part: str) -> bool:
     """True when `part` holds a `$` or backtick outside double quotes (single-quoted ones are already masked). An expansion
-    inside double quotes stays one word; one outside is split by the shell. `$(...)` nested inside double quotes is skipped."""
-    depth: int = 0  # open `$(` inside double quotes
+    inside double quotes stays one word; one outside is split by the shell. `$(...)` inside double quotes is skipped, read the way
+    the shell reads it. A quote or a substitution that never closes counts as True: what follows it cannot be told apart."""
     quote: bool = False
     i: int = 0
     while i < len(part):
@@ -433,28 +657,31 @@ def unquoted_expansion(part: str) -> bool:
         if c == "\\":
             i += 2
             continue
-        if depth:
-            depth += {"(": 1, ")": -1}.get(c, 0)
-        elif quote:
+        if quote:
             if c == '"':
                 quote = False
             elif part.startswith("$(", i):
-                depth, i = 1, i + 2
+                end: int | None = read_shell(part, i + 2, True)[1]
+                if end is None:
+                    return True
+                i = end
                 continue
             elif c == "`":
                 close: int = part.find("`", i + 1)
-                i = len(part) if close < 0 else close + 1
-                continue
+                if close < 0:
+                    return True
+                i = close
         elif c == '"':
             quote = True
         elif c == "'":
             close = part.find("'", i + 1)
-            i = len(part) if close < 0 else close + 1
-            continue
+            if close < 0:
+                return True
+            i = close
         elif c in "$`":
             return True
         i += 1
-    return False
+    return quote
 
 
 LEADING_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_]\w*\+?=")
@@ -568,14 +795,19 @@ def unroll_loop(command: str) -> str | None:
 def parts_of(command: str, depth: int, notes: list[str] | None = None) -> list[tuple[list[str], list[tuple[str, str]]]]:
     """Each simple command of a shell line as (words, redirects), with reserved words and wrappers stripped and the text of
     `bash -c`, `sh -c`, `eval`, `$(...)` and backticks checked too. A part that does not tokenize falls back to a plain
-    whitespace split. A part that is only redirects comes back with no words. Wrapper names dropped go into `notes`."""
-    found: list[tuple[list[str], list[tuple[str, str]]]] = []
+    whitespace split. A part that is only redirects comes back with no words. Wrapper names dropped go into `notes`. Every reading of
+    the line (`views`) adds its commands."""
     if depth > MAX_DEPTH:
-        return found
-    command = join_continuations(command)
-    for text in substitutions(command):
-        found += parts_of(text, depth + 1, notes)
-    for part in split_segments(command):
+        return []
+    return [part for text, source in views(command) for part in parts_in(text, source, depth, notes)]
+
+
+def parts_in(text: str, source: str, depth: int, notes: list[str] | None) -> list[tuple[list[str], list[tuple[str, str]]]]:
+    """`parts_of` for one reading of the line."""
+    found: list[tuple[list[str], list[tuple[str, str]]]] = []
+    for hidden in substitutions(join_continuations(source)):
+        found += parts_of(hidden, depth + 1, notes)
+    for part in split_segments(join_continuations(text)):
         try:
             words, redirects = tokenize(cleaned(part))
         except ValueError:
@@ -617,15 +849,14 @@ def parse_failed(command: str) -> bool:
 def unparsable(command: str, depth: int) -> bool:
     if depth > MAX_DEPTH:
         return True
-    command = join_continuations(command)
-    for inner in substitutions(command):
-        if unparsable(inner, depth + 1):
+    for text, source in views(command):
+        if any(unparsable(inner, depth + 1) for inner in substitutions(join_continuations(source))):
             return True
-    for part in split_segments(command):
-        try:
-            tokenize(cleaned(part))
-        except ValueError:
-            return True
+        for part in split_segments(join_continuations(text)):
+            try:
+                tokenize(cleaned(part))
+            except ValueError:
+                return True
     return False
 
 
@@ -696,7 +927,8 @@ def is_interpreter(name: str) -> bool:
 
 
 def heredoc_operator(text: str, i: int) -> tuple[str, bool, bool, int] | None:
-    """(delimiter, quoted, strip_tabs, end) of the `<<` operator at `i`; None when its delimiter is missing or unbalanced."""
+    """(delimiter, quoted, strip_tabs, end) of the `<<` operator at `i`; None when its delimiter is missing or unbalanced. The
+    delimiter of `<<''` is empty: an empty line ends that body."""
     j: int = i + 2
     strip_tabs: bool = text.startswith("-", j)
     j += strip_tabs
@@ -718,7 +950,7 @@ def heredoc_operator(text: str, i: int) -> tuple[str, bool, bool, int] | None:
             chars.append(text[j])
             j += 1
     delimiter: str = "".join(chars)
-    return (delimiter, quoted, strip_tabs, j) if delimiter and "\n" not in delimiter else None
+    return (delimiter, quoted, strip_tabs, j) if (delimiter or quoted) and "\n" not in delimiter else None
 
 
 def read_bodies(text: str, pos: int, pending: list[dict[str, Any]]) -> int | None:
@@ -727,7 +959,7 @@ def read_bodies(text: str, pos: int, pending: list[dict[str, Any]]) -> int | Non
     for doc in pending:
         doc["body_start"] = pos
         while True:
-            if pos >= len(text):
+            if pos >= len(text) and (doc["delimiter"] or pos > len(text)):
                 return None
             newline: int = text.find("\n", pos)
             end: int = len(text) if newline < 0 else newline
@@ -830,11 +1062,11 @@ def scan_heredocs(text: str) -> list[dict[str, Any]] | None:
                 starts.append(i + 1)
         elif text.startswith("<<", i) and not text.startswith("<<<", i):
             operator = heredoc_operator(text, i)
-            if operator is None:
+            if operator is None or not operator[0]:
                 return None
             delimiter, quoted, strip_tabs, end = operator
             pending.append({"receiver": text[starts[-1]:i], "delimiter": delimiter, "quoted": quoted, "strip_tabs": strip_tabs,
-                            "piped": False})
+                            "piped": False, "operator": (i, end)})
             i = end
             continue
         elif c == "|" and not text.startswith("||", i) and text[i - 1:i] != "|":
@@ -991,12 +1223,14 @@ def heredoc_view(command: str) -> Heredocs:
     docs: list[dict[str, Any]] | None = scan_heredocs(command)
     if not docs:
         return Heredocs(command)
+    # Each body goes and an empty line stays, so its operator becomes `<<''`: the line can still be read as a whole (`read_shell`).
     pieces: list[str] = []
     last: int = 0
+    for start, end, text in sorted([(*doc["operator"], "<<''") for doc in docs] + [(doc["body_start"], doc["end"], "") for doc in docs]):
+        pieces += [command[last:start], text]
+        last = end
     runs: list[str] = []
     for doc in docs:
-        pieces.append(command[last:doc["body_start"]])
-        last = doc["end"]
         if not doc["quoted"]:
             runs += substitutions(join_continuations(command[doc["body_start"]:doc["body_end"]]))
     outside: str = "".join(pieces) + command[last:]
@@ -1820,7 +2054,7 @@ def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False) -
     if head == "gh":
         rest, repo = gh_words(words)
         if rest[:2] == ["pr", "merge"]:
-            if has_expansion(rest[2:], BODY_VALUE_FLAGS):
+            if known.split or has_expansion(rest[2:], BODY_VALUE_FLAGS):
                 return "a variable in this merge command hides which pull request it merges; write the number out"
             if has_glob([a for a in rest[2:] if not a.startswith("-")]):
                 return "a glob or brace in this merge command hides which pull request it merges; write the number out"

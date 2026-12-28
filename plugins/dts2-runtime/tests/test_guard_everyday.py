@@ -122,6 +122,25 @@ REFUSED: Final[tuple[str, ...]] = (
     "echo x > .husky/y && cat > a.md <<'EOF'\ngit push -f\nEOF",
 )
 
+# The gates read quotes, comments and substitutions the way the shell does, so none of them hides a later command or a bare variable.
+READING_REFUSED: Final[tuple[str, ...]] = (
+    "echo a # it's\ngit push -f origin main",
+    'echo a # "\ngit push origin main',
+    "echo a # '\nvercel deploy --prod\n#'",
+    "echo $'it\\'s'; git push origin main; echo 'x'",
+    "echo \"$(echo ')'; git push origin main)\"",
+    "echo \"$(echo ')'; vercel deploy --prod)\"",
+    "echo \"$(true # )\ngit push -f origin main)\"",
+    "echo ${x:-'\"'}; git push origin main; echo '\"'",
+)
+READING_PASSES: Final[tuple[str, ...]] = (
+    "git status # what's new",
+    "git commit -m \"$(cat <<'EOF'\nfix login (twice)\nEOF\n)\" && git push -u origin feature/login",
+    "gh pr create --title x --body \"$(cat <<'EOF'\n1) don't merge (yet)\nEOF\n)\"",
+    "echo $((1 + (2 * 3))) && git push",
+    "case $1 in a) echo a;; esac",
+)
+
 
 class GateCase(unittest.TestCase):
     def setUp(self) -> None:
@@ -164,6 +183,22 @@ class EverydayTests(GateCase):
         for command in REFUSED:
             with self.subTest(command=command):
                 self.assertNotEqual(self.judge(command), "")
+
+    def test_text_is_read_the_way_the_shell_reads_it(self) -> None:
+        for command in READING_REFUSED:
+            with self.subTest(command=command):
+                self.assertNotEqual(self.judge(command), "")
+        for command in READING_PASSES:
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
+    def test_a_bare_variable_in_a_merge_is_refused_whatever_stands_before_it(self) -> None:
+        for quoted in ('"$(echo a)"', "\"$(echo '(')\"", '"$(echo \\()"', '"`echo a`"'):
+            command: str = f"gh pr merge 12 --subject {quoted} --body $FLAGS"
+            payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+            with self.subTest(command=command):
+                self.assertRegex(guard.decide(payload, "merge", self.repo) or "", "variable|quote")
+                self.assertIn("admin-flag", policy_gate.decide(payload, self.repo) or "")
 
     def test_a_heredoc_target_is_read_from_the_folder_the_command_runs_in(self) -> None:
         """The hook works from the git root, but `cat > x` in the git dir still writes into the git dir."""
