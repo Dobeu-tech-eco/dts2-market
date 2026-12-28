@@ -1,0 +1,2 @@
+### Fixed
+- A son can no longer archive, back up or delete a GitHub repository through `ask_expert.py`. The script is on the son's harness-script allowlist, so `python3 -I scripts/ask_expert.py archive|backup|delete` used to wrap `gh repo archive` and `gh repo delete --yes` without hitting the `gh repo delete` matcher. The son Bash deny hook, the launch deny globs and the script itself now refuse those three subcommands; the head can still run them after the owner ticks the cleanup screen.

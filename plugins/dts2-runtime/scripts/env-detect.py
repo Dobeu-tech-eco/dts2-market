@@ -33,7 +33,8 @@ def wraps_windows_claude(binary: str | None) -> bool:
     if resolved.startswith(WINDOWS_MOUNT) or resolved.lower().endswith(".exe"):
         return True
     try:
-        head: str = Path(resolved).read_text(errors="ignore")[:2000].lower()
+        with open(resolved, encoding="utf-8", errors="ignore") as handle:
+            head: str = handle.read(2000).lower()
     except (OSError, UnicodeDecodeError):
         return False
     return "claude.exe" in head
