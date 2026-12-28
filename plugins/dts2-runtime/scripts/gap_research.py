@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gap research: roadmap suggestions kept in `.harness/research/gaps.jsonl`.
 
-The /dt:loop research step and /dt:learn record gaps, missed items and possible features here. A suggestion joins the
+The /dts2:loop research step and /dts2:learn record gaps, missed items and possible features here. A suggestion joins the
 roadmap only through `apply`, which edits `.harness/end-state.md`. That changes the roadmap scope key, so the roadmap
 needs a new lock, and the lock gate in approvals.py decides who may lock it. This script never locks anything.
 A suggestion that needs a new paid service, account or sign-up is escalated to the owner as a Decisions action item
@@ -492,16 +492,16 @@ def lock_block(repo: Path, key: str) -> str | None:
     try:
         recorded: Any = json.loads((repo / PASS_REL).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return f"dt: gap pass has not run for roadmap {key}; run `{command}`, then resolve or reject each open gap"
+        return f"dts2: gap pass has not run for roadmap {key}; run `{command}`, then resolve or reject each open gap"
     if not isinstance(recorded, dict) or recorded.get("key") != key:
         ran: str = str(recorded.get("key")) if isinstance(recorded, dict) else "none"
-        return f"dt: gap pass ran for roadmap {ran}, not {key}; run `{command}` again"
+        return f"dts2: gap pass ran for roadmap {ran}, not {key}; run `{command}` again"
     try:
         ids: list[str] = [str(row["id"]) for row in open_gaps(read_rows(repo))]
     except GapError as error:
-        return f"dt: gap pass cannot read the gap ledger ({error}); fix it, then run `{command}`"
+        return f"dts2: gap pass cannot read the gap ledger ({error}); fix it, then run `{command}`"
     if ids:
-        return (f"dt: gap pass has {len(ids)} open gap(s): {', '.join(ids)}; "
+        return (f"dts2: gap pass has {len(ids)} open gap(s): {', '.join(ids)}; "
                 f"run `gap_research.py {repo} resolve <id> --note <how>` or `reject <id> --reason <why>` for each")
     return None
 

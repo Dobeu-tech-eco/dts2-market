@@ -1,12 +1,12 @@
 # Security
 
-How to report a security problem in `dt` or in this marketplace.
+How to report a security problem in `dts2` or in this marketplace.
 
 ## For people
 
 Please report it privately. Do not put the details in a public issue or pull request.
 
-1. Open this repository's [Security tab](https://github.com/Dobeu-tech-eco/dts2-marketplace/security).
+1. Open this repository's [Security tab](https://github.com/Dobeu-tech-eco/dts2-market/security).
 2. Choose **Report a vulnerability**. This is GitHub private vulnerability reporting.
 3. If that button is not there, private reporting is not switched on. Open an issue that only asks for a private way to send a report. Leave out all details.
 

@@ -40,7 +40,7 @@ class InstallShTests(unittest.TestCase):
         self.mark_as_copy(self.src)
         self.dest = self.tmp / "home" / "market"
 
-    def mark_as_copy(self, folder: Path, name: str = "dts2") -> None:
+    def mark_as_copy(self, folder: Path, name: str = "dts2-market") -> None:
         (folder / ".claude-plugin").mkdir(parents=True, exist_ok=True)
         (folder / ".claude-plugin" / "marketplace.json").write_text(
             json.dumps({"name": name, "owner": {"name": "x"}}, indent=2), encoding="utf-8")
@@ -75,15 +75,12 @@ class InstallShTests(unittest.TestCase):
         done = self.install_with(self.src, DTS2_HOME=str(state))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([p.name for p in state.iterdir()], ["composio.json"])
-        self.assertTrue((self.tmp / "home" / ".dts2" / "marketplace" / "install.sh").is_file())
+        self.assertTrue((self.tmp / "home" / ".dts2" / "dts2-market" / "install.sh").is_file())
 
-    def test_an_existing_copy_under_dts2_home_is_still_updated(self) -> None:
-        self.mark_as_copy(self.dest)
-        done = self.install_with(self.src, DTS2_HOME=str(self.dest))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertTrue((self.dest / "install.sh").is_file())
-        self.assertIn("DTS2_INSTALL_DIR", done.stdout)
-        self.assertFalse((self.tmp / "home" / ".dts2" / "marketplace").exists())
+    def test_a_copy_of_the_dts2_marketplace_is_left_alone(self) -> None:
+        """The plugin `dt` of the dts2-marketplace repository may be installed beside this one."""
+        self.mark_as_copy(self.dest, "dts2")
+        self.assertIn("not a dts2-market copy", self.assert_refused(str(self.dest), cwd=self.src))
 
     def test_running_the_installed_copy_keeps_it(self) -> None:
         self.assertEqual(self.install(self.src).returncode, 0)
@@ -123,9 +120,9 @@ class InstallShTests(unittest.TestCase):
     def test_refuses_a_folder_that_is_not_a_copy(self) -> None:
         self.dest.mkdir(parents=True)
         (self.dest / "mine.txt").write_text("mine\n", encoding="utf-8")
-        self.assertIn("not a dts2 copy", self.assert_refused(str(self.dest)))
+        self.assertIn("not a dts2-market copy", self.assert_refused(str(self.dest)))
         self.mark_as_copy(self.dest, "someone-else")
-        self.assertIn("not a dts2 copy", self.assert_refused(str(self.dest)))
+        self.assertIn("not a dts2-market copy", self.assert_refused(str(self.dest)))
 
     def test_refuses_a_file(self) -> None:
         self.dest.parent.mkdir(parents=True)
@@ -181,7 +178,7 @@ class InstallPs1Tests(unittest.TestCase):
 
     def test_it_checks_overlap_and_contents_before_moving(self) -> None:
         before_move = self.text[: self.text.index("Move-Item")]
-        for needle in ("contains this folder", "inside this folder", "not a dts2 copy", "marketplace.json"):
+        for needle in ("contains this folder", "inside this folder", "not a dts2-market copy", "marketplace.json"):
             self.assertIn(needle, before_move)
         after = self.text[self.text.index("\n", self.text.index("$destFull = ")):]
         self.assertNotRegex(after, r"\$dest\b")
@@ -229,10 +226,10 @@ class BlueprintDefaultTests(unittest.TestCase):
         sys.path.insert(0, str(SCRIPTS))
         import _load
         tiers = _load.load("prep-tiers")
-        profile = {"claude": {"enabledPlugins": ["dt@dts2", "absent@mkt", "off@mkt"]}}
-        settings = {"enabledPlugins": {"dt@dts2": True}}
+        profile = {"claude": {"enabledPlugins": ["dts2@dts2-market", "absent@mkt", "off@mkt"]}}
+        settings = {"enabledPlugins": {"dts2@dts2-market": True}}
         for tier in ("standard", "strict"):
-            plan = tiers.tier_plan(settings, profile, [], {}, tier, installed={"dt@dts2", "off@mkt"})
+            plan = tiers.tier_plan(settings, profile, [], {}, tier, installed={"dts2@dts2-market", "off@mkt"})
             flags = plan["settings"]["enabledPlugins"]
             self.assertNotIn("absent@mkt", flags, tier)
             self.assertTrue(flags["off@mkt"], tier)
@@ -246,7 +243,6 @@ class EntrySkillTests(unittest.TestCase):
         for skill in sorted(p.parent.name for p in (PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
             if skill not in ("onboard", "ship"):
                 self.assertIn(f"| `{skill}` |", text, skill)
-        self.assertNotIn("dts2 harness —", text)
 
     def test_machine_prep_points_at_nothing_a_user_does_not_have(self) -> None:
         text = read("skills/machine-prep/SKILL.md")
@@ -256,7 +252,7 @@ class EntrySkillTests(unittest.TestCase):
     def test_setup_ends_with_a_next_step(self) -> None:
         text = read("skills/setup/phase-2-scaffold.md")
         self.assertIn("## What next", text)
-        self.assertIn("/dt:run <task>", text)
+        self.assertIn("/dts2:run <task>", text)
         self.assertIn("first push", text)
 
 

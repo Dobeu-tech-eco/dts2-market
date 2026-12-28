@@ -286,7 +286,7 @@ def write(repo: Path, rel: str, text: str) -> None:
 
 
 class RosterLocationTests(unittest.TestCase):
-    """The live probe reads the roster where /dt:setup writes it, .harness/config.yaml."""
+    """The live probe reads the roster where /dts2:setup writes it, .harness/config.yaml."""
 
     def test_config_yaml_roster_seats_the_charter(self) -> None:
         repo = adopted_repo()

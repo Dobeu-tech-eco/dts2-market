@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in dt does not work as it should.
+description: Something in dts2 does not work as it should.
 labels: ["bug"]
 body:
   - type: markdown
@@ -10,7 +10,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: dt version
+      label: dts2 version
       description: Shown under /plugin, Installed.
     validations:
       required: true

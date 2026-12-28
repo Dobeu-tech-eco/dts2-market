@@ -1,4 +1,4 @@
-"""The fleet-ledger plugin was removed from the marketplace, and the dt runtime must never look for it."""
+"""The fleet-ledger plugin was removed from the marketplace, and the dts2 runtime must never look for it."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ PLUGIN_ROOT: Path = Path(__file__).resolve().parent.parent
 REPO_ROOT: Path = PLUGIN_ROOT.parent.parent
 REMOVED_PLUGIN_DIR: Path = REPO_ROOT / "plugins" / "fleet-ledger"
 MARKETPLACE: Path = REPO_ROOT / ".claude-plugin" / "marketplace.json"
-EXPECTED_PLUGINS: list[str] = ["dt"]
+EXPECTED_PLUGINS: list[str] = ["dts2"]
 SHIPPED_DIRS: tuple[str, ...] = ("scripts", "hooks", "skills", "agents", "commands", "sdk")
 DEPENDENCY: re.Pattern[str] = re.compile(r"fleet[-_]ledger", re.IGNORECASE)
 SUFFIXES: tuple[str, ...] = (".py", ".sh", ".json")
@@ -27,7 +27,7 @@ class FleetLedgerRemovedTests(unittest.TestCase):
             for path in base.rglob("*"):
                 if path.is_file() and path.suffix in SUFFIXES and DEPENDENCY.search(path.read_text(encoding="utf-8", errors="ignore")):
                     offenders.append(str(path.relative_to(PLUGIN_ROOT)))
-        self.assertEqual(offenders, [], "the fleet-ledger plugin was removed, so dt runtime code must not look for it")
+        self.assertEqual(offenders, [], "the fleet-ledger plugin was removed, so dts2 runtime code must not look for it")
 
     def test_go_router_has_no_fleet_ledger_dependency(self) -> None:
         router: Path = PLUGIN_ROOT / "scripts" / "next_step.py"

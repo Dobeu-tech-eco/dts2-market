@@ -1,20 +1,15 @@
 #!/usr/bin/env bash
-# Install the dts2 marketplace on Linux, macOS, or WSL.
+# Install the dts2-market marketplace on Linux, macOS, or WSL.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd -P)"
-DEST="${DTS2_INSTALL_DIR:-$HOME/.dts2/marketplace}"
-# DTS2_HOME is the state folder. Older installs used it for the copy, so keep that only where a copy already is.
-if [[ -z "${DTS2_INSTALL_DIR:-}" && -n "${DTS2_HOME:-}" && -f "$DTS2_HOME/.claude-plugin/marketplace.json" ]]; then
-  DEST="$DTS2_HOME"
-  echo "Note: using the copy in DTS2_HOME ($DEST). Set DTS2_INSTALL_DIR to choose the install folder."
-fi
+DEST="${DTS2_INSTALL_DIR:-$HOME/.dts2/dts2-market}"
 for tool in git python3 claude; do
   command -v "$tool" >/dev/null 2>&1 || echo "Warning: $tool is not on PATH. The plugin needs git 2.38 or newer, Python 3.10 or newer and the claude CLI." >&2
 done
 
 refuse() {
   echo "$1" >&2
-  echo "Nothing was changed. Set DTS2_INSTALL_DIR to a new folder, or one that holds only an earlier dts2 copy." >&2
+  echo "Nothing was changed. Set DTS2_INSTALL_DIR to a new folder, or one that holds only an earlier dts2-market copy." >&2
   exit 1
 }
 
@@ -86,10 +81,10 @@ if [[ -e "$DEST" || -L "$DEST" ]]; then
   if [[ -z "$(ls -A "$DEST")" ]]; then
     EMPTY=1
   else
-    grep -Eq '"name"[[:space:]]*:[[:space:]]*"dts2"' "$DEST/.claude-plugin/marketplace.json" 2>/dev/null ||
-      refuse "$DEST is not empty and is not a dts2 copy."
+    grep -Eq '"name"[[:space:]]*:[[:space:]]*"dts2-market"' "$DEST/.claude-plugin/marketplace.json" 2>/dev/null ||
+      refuse "$DEST is not empty and is not a dts2-market copy."
     OTHER="$(foreign_entries)"
-    [[ -z "$OTHER" ]] || refuse "$DEST also holds files that are not part of the dts2 copy:$OTHER"
+    [[ -z "$OTHER" ]] || refuse "$DEST also holds files that are not part of the dts2-market copy:$OTHER"
   fi
 fi
 
@@ -121,10 +116,8 @@ Windows app and uses the Windows home. Install from Windows with install.ps1 ins
 unless you have a native Linux Claude CLI.
 
 Inside Claude Code, run:
-  /plugin marketplace add $DEST   (offline copy; normally: /plugin marketplace add Dobeu-tech-eco/dts2-marketplace)
-  /plugin install dt@dts2
-Only if you installed an older version (harness, harness-ops, dts2 or dts2-harness), disable it:
-  /plugin -> Installed -> Disable
-  (or run /dt:machine-prep, which does it with a settings backup)
-Restart Claude Code, then run /dt:onboard
+  /plugin marketplace add $DEST   (offline copy; normally: /plugin marketplace add Dobeu-tech-eco/dts2-market)
+  /plugin install dts2@dts2-market
+The dt plugin of dts2-marketplace can stay installed beside this one. While both are enabled, the hooks of both run.
+Restart Claude Code, then run /dts2:onboard
 MSG

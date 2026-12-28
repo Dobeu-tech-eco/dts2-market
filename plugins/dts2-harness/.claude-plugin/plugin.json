@@ -1,14 +1,14 @@
 {
-  "name": "dt",
-  "displayName": "DT",
-  "version": "6.9.0",
+  "name": "dts2",
+  "displayName": "DTS2",
+  "version": "7.0.0",
   "description": "Instruction edition of the init-to-ship orchestrator. Skills and roles Claude follows with its own tools. The full harness, with hooks and scripts, installs from the GitHub marketplace dts2.",
   "author": {
     "name": "Dobeu Tech Solutions LLC",
     "url": "https://dobeu.net"
   },
   "homepage": "https://dobeu.net",
-  "repository": "https://github.com/Dobeu-tech-eco/dts2-marketplace",
+  "repository": "https://github.com/Dobeu-tech-eco/dts2-market",
   "license": "MIT",
   "keywords": [
     "harness",

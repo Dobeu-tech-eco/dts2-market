@@ -82,8 +82,8 @@ class MessageTests(Base):
         store = str(make_tmp_home() / "nope")
         result = subprocess.run(["python3", "-I", str(PLUGIN_ROOT / "scripts" / "knowledge.py"), "get", "x"],
                                 capture_output=True, text=True, env={**os.environ, "DTS2_KNOWLEDGE": store})
-        self.assertIn("/dt:knowledge setup", result.stderr)
+        self.assertIn("/dts2:knowledge setup", result.stderr)
         self.assertIn("join", result.stderr)
 
     def test_check_in_without_a_status_file_names_setup(self) -> None:
-        self.assert_clean_failure(run("check-in.py", "--from", ".harness/end-state.md"), "/dt:setup")
+        self.assert_clean_failure(run("check-in.py", "--from", ".harness/end-state.md"), "/dts2:setup")

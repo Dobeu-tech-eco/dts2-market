@@ -7,7 +7,7 @@ Use it for preferences and glossary only. Secrets are refused on write (same gua
 
 ## For people
 
-Skip this page unless you chose Cloudflare in `/dt:knowledge setup`. To deploy, follow the steps under [Deploy](#deploy) in your own account. claude.ai on the web and phone may refuse to connect, because this Worker takes a bearer token and not OAuth.
+Skip this page unless you chose Cloudflare in `/dts2:knowledge setup`. To deploy, follow the steps under [Deploy](#deploy) in your own account. claude.ai on the web and phone may refuse to connect, because this Worker takes a bearer token and not OAuth.
 
 ## For agents
 

@@ -1,13 +1,8 @@
-# Install the dts2 marketplace on Windows.
+# Install the dts2-market marketplace on Windows.
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dest = if ($env:DTS2_INSTALL_DIR) { $env:DTS2_INSTALL_DIR } else { Join-Path $env:USERPROFILE ".dts2\marketplace" }
-# DTS2_HOME is the state folder. Older installs used it for the copy, so keep that only where a copy already is.
-if (-not $env:DTS2_INSTALL_DIR -and $env:DTS2_HOME -and (Test-Path -LiteralPath (Join-Path $env:DTS2_HOME ".claude-plugin\marketplace.json"))) {
-  $dest = $env:DTS2_HOME
-  Write-Host "Note: using the copy in DTS2_HOME ($dest). Set DTS2_INSTALL_DIR to choose the install folder."
-}
+$dest = if ($env:DTS2_INSTALL_DIR) { $env:DTS2_INSTALL_DIR } else { Join-Path $env:USERPROFILE ".dts2\dts2-market" }
 foreach ($tool in "git", "claude") {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
     Write-Warning "$tool is not on PATH. The plugin needs git 2.38 or newer, Python 3.10 or newer and the claude CLI."
@@ -18,7 +13,7 @@ $ignoreCase = [StringComparison]::OrdinalIgnoreCase
 # Relative paths are read from the current PowerShell folder, which GetFullPath alone does not do.
 $srcFull = [IO.Path]::GetFullPath($src).TrimEnd($sep)
 $destFull = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dest)).TrimEnd($sep)
-$unchanged = "Nothing was changed. Set DTS2_INSTALL_DIR to a new folder, or one that holds only an earlier dts2 copy."
+$unchanged = "Nothing was changed. Set DTS2_INSTALL_DIR to a new folder, or one that holds only an earlier dts2-market copy."
 # Running the installed copy would move the source away before the copy, so stop there.
 if ($destFull -eq $srcFull) {
   Write-Host "This is already the installed copy: $destFull"
@@ -52,15 +47,15 @@ if (Test-Path -LiteralPath $destFull) {
     if (Test-Path -LiteralPath $manifest) {
       try { $name = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).name } catch { $name = $null }
     }
-    if ($name -cne "dts2") {
-      Write-Error "$destFull is not empty and is not a dts2 copy. $unchanged"
+    if ($name -cne "dts2-market") {
+      Write-Error "$destFull is not empty and is not a dts2-market copy. $unchanged"
     }
     $other = @($entries | Where-Object {
       ($stateEntries -contains $_.Name) -or
       (($repoEntries -notcontains $_.Name) -and -not (Test-Path -LiteralPath (Join-Path $srcFull $_.Name)))
     } | ForEach-Object { $_.Name })
     if ($other.Count -gt 0) {
-      Write-Error "$destFull also holds files that are not part of the dts2 copy: $($other -join ', '). $unchanged"
+      Write-Error "$destFull also holds files that are not part of the dts2-market copy: $($other -join ', '). $unchanged"
     }
   }
 }
@@ -90,8 +85,6 @@ Write-Host "Copied to: $destFull"
 Write-Host ""
 Write-Host "Inside Claude Code, run:"
 Write-Host "  /plugin marketplace add $destFull"
-Write-Host "  /plugin install dt@dts2"
-Write-Host "Only if you installed an older version (harness, harness-ops, dts2 or dts2-harness), disable it:"
-Write-Host "  /plugin -> Installed -> Disable"
-Write-Host "  (or run /dt:machine-prep, which does it with a settings backup)"
-Write-Host "Restart Claude Code, then run /dt:onboard"
+Write-Host "  /plugin install dts2@dts2-market"
+Write-Host "The dt plugin of dts2-marketplace can stay installed beside this one. While both are enabled, the hooks of both run."
+Write-Host "Restart Claude Code, then run /dts2:onboard"

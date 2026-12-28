@@ -206,13 +206,13 @@ class LockBlockTests(unittest.TestCase):
     def test_no_pass_blocks(self) -> None:
         reason: str | None = gap_research.lock_block(self.repo, self.key)
         self.assertIsNotNone(reason)
-        self.assertTrue(str(reason).startswith("dt: gap pass"))
+        self.assertTrue(str(reason).startswith("dts2: gap pass"))
         self.assertIn("pass", str(reason))
 
     def test_open_gaps_block_and_are_named(self) -> None:
         gap_research.gap_pass(self.repo)
         reason: str = str(gap_research.lock_block(self.repo, self.key))
-        self.assertTrue(reason.startswith("dt: gap pass"))
+        self.assertTrue(reason.startswith("dts2: gap pass"))
         self.assertIn("G-1", reason)
         self.assertIn("resolve", reason)
 
@@ -228,7 +228,7 @@ class LockBlockTests(unittest.TestCase):
         clean_pass(self.repo)
         self.assertIsNone(gap_research.lock_block(self.repo, self.key))
         reason: str = str(gap_research.lock_block(self.repo, "0" * 12))
-        self.assertTrue(reason.startswith("dt: gap pass"))
+        self.assertTrue(reason.startswith("dts2: gap pass"))
         self.assertIn("again", reason)
 
     def test_changing_the_scope_after_a_pass_blocks_the_new_key(self) -> None:
@@ -242,7 +242,7 @@ class LockBlockTests(unittest.TestCase):
         path: Path = self.repo / gap_research.PASS_REL
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{not json", encoding="utf-8")
-        self.assertTrue(str(gap_research.lock_block(self.repo, self.key)).startswith("dt: gap pass"))
+        self.assertTrue(str(gap_research.lock_block(self.repo, self.key)).startswith("dts2: gap pass"))
 
     def test_a_gap_added_after_the_pass_blocks(self) -> None:
         clean_pass(self.repo)
@@ -263,7 +263,7 @@ class ApprovalsGateTests(unittest.TestCase):
     def test_owner_lock_is_refused_with_code_4_until_the_pass_is_clean(self) -> None:
         code, message = approvals.lock_roadmap(self.repo, self.key, terminal=self.terminal())
         self.assertEqual(code, 4)
-        self.assertIn("dt: gap pass", message)
+        self.assertIn("dts2: gap pass", message)
         self.assertFalse(roadmap.status(self.repo)["approved"])
         clean_pass(self.repo)
         code, message = approvals.lock_roadmap(self.repo, self.key, terminal=self.terminal())
@@ -272,7 +272,7 @@ class ApprovalsGateTests(unittest.TestCase):
 
     def test_chat_lock_says_why_and_grants_nothing(self) -> None:
         line: str = approvals.grant_from_prompt(json.dumps({"prompt": "lock it in"}), self.repo)
-        self.assertIn("dt: gap pass", line)
+        self.assertIn("dts2: gap pass", line)
         self.assertIn("nothing locked", line)
         self.assertFalse(roadmap.status(self.repo)["approved"])
         clean_pass(self.repo)
@@ -284,7 +284,7 @@ class ApprovalsGateTests(unittest.TestCase):
                 mock.patch.object(approvals, "agent_lock_roadmap", wraps=approvals.agent_lock_roadmap) as agent_lock:
             code, message = approvals.lock_roadmap(self.repo, self.key)
         self.assertEqual(code, 4)
-        self.assertIn("dt: gap pass", message)
+        self.assertIn("dts2: gap pass", message)
         agent_lock.assert_not_called()
         self.assertFalse(roadmap.status(self.repo)["approved"])
 
@@ -296,7 +296,7 @@ class ApprovalsGateTests(unittest.TestCase):
                 mock.patch.object(approvals, "no_terminal_lock", wraps=approvals.no_terminal_lock) as no_tty:
             code, message = approvals.lock_roadmap(self.repo, self.key)
             self.assertEqual(code, 4)
-            self.assertIn("dt: gap pass", message)
+            self.assertIn("dts2: gap pass", message)
             no_tty.assert_not_called()
             clean_pass(self.repo)
             code, _ = approvals.lock_roadmap(self.repo, self.key)

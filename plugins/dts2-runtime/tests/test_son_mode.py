@@ -130,7 +130,7 @@ class SonCommandTests(unittest.TestCase):
         argv: list[str] = result["argv"]
         self.assertEqual(argv[:2], [sys.executable, str(self.fake)])
         self.assertIn("-p", argv)
-        self.assertTrue(argv[argv.index("-p") + 1].startswith("/dt:autopilot --son 20261104-7/a\n"))
+        self.assertTrue(argv[argv.index("-p") + 1].startswith("/dts2:autopilot --son 20261104-7/a\n"))
         self.assertEqual(argv[argv.index("--permission-mode") + 1], DEFAULT_PERMISSION_MODE)
         self.assertEqual(argv[argv.index("--plugin-dir") + 1], str(PLUGIN_ROOT))
         self.assertIn("--model", argv)
@@ -138,7 +138,7 @@ class SonCommandTests(unittest.TestCase):
     def test_son_launch_prompt_carries_absolute_paths_and_no_variable(self) -> None:
         argv: list[str] = self.run_son()["argv"]
         prompt: str = argv[argv.index("-p") + 1]
-        self.assertTrue(prompt.startswith("/dt:autopilot --son 20261104-7/a"))
+        self.assertTrue(prompt.startswith("/dts2:autopilot --son 20261104-7/a"))
         brief: str = (self.root / ".harness" / "runs" / "20261104-7" / "a" / "brief.md").resolve().as_posix()
         self.assertIn(brief, prompt)
         self.assertIn(PLUGIN_ROOT.as_posix(), prompt)

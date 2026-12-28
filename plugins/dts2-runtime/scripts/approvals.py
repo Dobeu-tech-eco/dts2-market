@@ -255,15 +255,15 @@ def grant_from_prompt(raw: str, repo: Path) -> str:
             return ""
         typed = current
     if current != typed:
-        return f"dt: roadmap key {typed} does not match the current roadmap {current}; nothing locked"
+        return f"dts2: roadmap key {typed} does not match the current roadmap {current}; nothing locked"
     if not info["approved"]:
         import gap_research  # noqa: PLC0415 (gap_research imports roadmap, which imports this module)
         blocked: str | None = gap_research.lock_block(Path(repo), typed)
         if blocked is not None:
             return f"{blocked}; nothing locked"
     if not grant(repo, roadmap.APPROVAL_KIND, typed):
-        return f"dt: roadmap {typed} was not locked ({NOT_WRITTEN})"
-    return f"dt: roadmap {typed} locked by the owner"
+        return f"dts2: roadmap {typed} was not locked ({NOT_WRITTEN})"
+    return f"dts2: roadmap {typed} locked by the owner"
 
 
 LOCK_TTY_TIMEOUT_DEFAULT: Final[int] = 120
@@ -406,18 +406,18 @@ def sign_roadmap(repo: Path, key: str, provider: str | None = None, note: str = 
     import roadmap  # noqa: PLC0415 (roadmap imports this module)
     current: str | None = roadmap.status(repo)["key"]
     if current is None:
-        return 1, "dt: the roadmap has no scope to sign"
+        return 1, "dts2: the roadmap has no scope to sign"
     if key.lower() != current:
-        return 1, f"dt: roadmap key {key.lower()} does not match the current roadmap {current}; nothing signed"
+        return 1, f"dts2: roadmap key {key.lower()} does not match the current roadmap {current}; nothing signed"
     detected: str | None = "son" if os.environ.get("DTS2_SON") else agent_ancestor()
     name: str | None = provider_name(provider) if provider else provider_name(detected)
     if name is None:
-        return 2, f"dt: unknown provider ({provider or detected or 'none detected'}); pass --provider one of {', '.join(sorted(PROVIDERS))}"
+        return 2, f"dts2: unknown provider ({provider or detected or 'none detected'}); pass --provider one of {', '.join(sorted(PROVIDERS))}"
     record: dict[str, str] = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "key": current, "provider": name,
                               "actor": detected or "unknown", "note": note}
     state_io.append_text(Path(repo) / SIGNOFF_REL, json.dumps(record) + "\n")
     signed: list[str] = signoffs(repo, current)
-    return 0, f"dt: roadmap {current} signed by {name} ({len(signed)}/{REQUIRED_PROVIDERS} providers: {', '.join(signed)})"
+    return 0, f"dts2: roadmap {current} signed by {name} ({len(signed)}/{REQUIRED_PROVIDERS} providers: {', '.join(signed)})"
 
 
 def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, override: tuple[str, str] | None = None) -> tuple[int, str]:
@@ -435,11 +435,11 @@ def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, overr
     info: dict[str, Any] = roadmap.status(repo)
     current: str | None = info["key"]
     if current is None:
-        return 1, "dt: the roadmap has no scope to approve"
+        return 1, "dts2: the roadmap has no scope to approve"
     if key is not None and key.lower() != current:
-        return 1, f"dt: roadmap key {key.lower()} does not match the current roadmap {current}; nothing locked"
+        return 1, f"dts2: roadmap key {key.lower()} does not match the current roadmap {current}; nothing locked"
     if info["approved"]:
-        return 0, f"dt: roadmap {current} is already locked"
+        return 0, f"dts2: roadmap {current} is already locked"
     import gap_research  # noqa: PLC0415 (gap_research imports roadmap, which imports this module)
     blocked: str | None = gap_research.lock_block(Path(repo), current)
     if blocked is not None:
@@ -459,28 +459,28 @@ def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, overr
         if terminal is None:
             tty.close()
     if line is None:
-        return 2, f"dt: no answer at the terminal within {timeout}s; nothing locked"
+        return 2, f"dts2: no answer at the terminal within {timeout}s; nothing locked"
     answer: str = line.strip().lower()
     if answer not in ("y", "yes"):
-        return 1, f"dt: roadmap {current} not locked"
+        return 1, f"dts2: roadmap {current} not locked"
     if not grant(repo, roadmap.APPROVAL_KIND, current):
-        return 1, f"dt: roadmap {current} was not locked ({NOT_WRITTEN})"
-    return 0, f"dt: roadmap {current} locked by the owner"
+        return 1, f"dts2: roadmap {current} was not locked ({NOT_WRITTEN})"
+    return 0, f"dts2: roadmap {current} locked by the owner"
 
 
 def no_terminal_lock(repo: Path, current: str, key: str | None, override: tuple[str, str] | None) -> tuple[int, str]:
     """Lock when no agent was detected and no interactive terminal exists: only recorded sign-offs (or an override) count."""
     signed: list[str] = signoffs(repo, current)
     if key is None:
-        return 2, (f"dt: no terminal is attached, so the owner prompt was skipped; pass the roadmap key: approvals.py lock-roadmap {current} "
+        return 2, (f"dts2: no terminal is attached, so the owner prompt was skipped; pass the roadmap key: approvals.py lock-roadmap {current} "
                    f"(sign-offs {len(signed)}/{REQUIRED_PROVIDERS}: {', '.join(signed) or 'none'}); nothing locked")
     if override is None and len(signed) < REQUIRED_PROVIDERS:
-        return 3, (f"dt: no terminal is attached, so the owner prompt was skipped; roadmap {current} needs {REQUIRED_PROVIDERS - len(signed)} more "
+        return 3, (f"dts2: no terminal is attached, so the owner prompt was skipped; roadmap {current} needs {REQUIRED_PROVIDERS - len(signed)} more "
                    f"sign-off(s) from other providers (has {len(signed)}/{REQUIRED_PROVIDERS}: {', '.join(signed) or 'none'}); "
                    f"run approvals.py sign-roadmap {current} from another provider; nothing locked")
     code, message = agent_lock_roadmap(repo, current, key, UNDETECTED_AGENT, override)
     if code == 0 and override is None:
-        return 0, f"dt: roadmap {current} locked from recorded sign-offs ({', '.join(signed)})"
+        return 0, f"dts2: roadmap {current} locked from recorded sign-offs ({', '.join(signed)})"
     return code, message
 
 
@@ -489,22 +489,22 @@ def agent_lock_roadmap(repo: Path, current: str, key: str | None, agent: str, ov
     and agents from two different providers must have signed that key, unless an override with a reason is given."""
     import roadmap  # noqa: PLC0415 (roadmap imports this module)
     if key is None:
-        return 2, f"dt: an agent ({agent}) must pass the roadmap key: approvals.py lock-roadmap {current}; nothing locked"
+        return 2, f"dts2: an agent ({agent}) must pass the roadmap key: approvals.py lock-roadmap {current}; nothing locked"
     actor: str = f"agent:{agent}"
     if override is not None:
         mode, reason = override
         if mode not in OVERRIDES or not reason.strip():
-            return 2, f"dt: an override needs one of {', '.join(OVERRIDES)} and a reason; nothing locked"
+            return 2, f"dts2: an override needs one of {', '.join(OVERRIDES)} and a reason; nothing locked"
         actor = f"agent:{agent} override:{mode} ({reason.strip()})"
     else:
         signed: list[str] = signoffs(repo, current)
         if len(signed) < REQUIRED_PROVIDERS:
-            return 3, (f"dt: roadmap {current} needs sign-offs from {REQUIRED_PROVIDERS} different providers "
+            return 3, (f"dts2: roadmap {current} needs sign-offs from {REQUIRED_PROVIDERS} different providers "
                        f"(has {len(signed)}: {', '.join(signed) or 'none'}); run approvals.py sign-roadmap {current} from another provider; nothing locked")
     if not grant(repo, roadmap.APPROVAL_KIND, current, agent_lock=True):
-        return 1, f"dt: roadmap {current} was not locked ({NOT_WRITTEN})"
+        return 1, f"dts2: roadmap {current} was not locked ({NOT_WRITTEN})"
     record_actor(roadmap.APPROVAL_KIND, current, actor, repo)
-    return 0, f"dt: roadmap {current} locked by an agent ({agent})"
+    return 0, f"dts2: roadmap {current} locked by an agent ({agent})"
 
 
 def main(argv: list[str] | None = None) -> int:

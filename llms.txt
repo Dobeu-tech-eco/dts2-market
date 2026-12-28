@@ -1,39 +1,39 @@
 # dt: a Claude Code plugin for planned, reviewed pull requests
 
-> dt is an MIT-licensed Claude Code plugin from Dobeu Tech Solutions LLC. It turns one task into a planned, built, reviewed and verified pull request, and pauses for your approval at the plan and before shipping. It is for developers and small teams who already use Claude Code.
+> dts2 is an MIT-licensed Claude Code plugin from Dobeu Tech Solutions LLC. It turns one task into a planned, built, reviewed and verified pull request, and pauses for your approval at the plan and before shipping. It is for developers and small teams who already use Claude Code.
 
 Install, inside Claude Code:
 
 ```
-/plugin marketplace add Dobeu-tech-eco/dts2-marketplace
-/plugin install dt@dts2
+/plugin marketplace add Dobeu-tech-eco/dts2-market
+/plugin install dts2@dts2-market
 ```
 
-Restart Claude Code, then run `/dt:onboard`.
+Restart Claude Code, then run `/dts2:onboard`.
 
-- Names: the plugin is `dt`, the marketplace is `dts2`, and the listing title is "DT: Init to Ship Auto Agent Orchestrator". Commands have the form `/dt:<command>`.
-- Contents: 29 commands, plus `/dt:ship` (the old name of `/dt:deliver`, kept for one release), and 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and incident-reviewer.
+- Names: the plugin is `dts2`, the marketplace is `dts2-market`, and the listing title is "DTS2: Init to Ship Auto Agent Orchestrator". Commands have the form `/dts2:<command>`.
+- Contents: 29 commands, plus `/dts2:ship` (the old name of `/dts2:deliver`, kept for one release), and 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and incident-reviewer.
 - Needs: Claude Code with plugin support, Python 3.10 or newer (standard library only), git 2.38 or newer, bash for the hooks, and the signed-in `gh` CLI for anything that opens pull requests.
-- Approvals: `/dt:run` asks you to `approve`, `edit` or `stop`. `/dt:autopilot` replaces your answer with a vote across three AI providers, so it needs three installed and signed in.
+- Approvals: `/dts2:run` asks you to `approve`, `edit` or `stop`. `/dts2:autopilot` replaces your answer with a vote across three AI providers, so it needs three installed and signed in.
 - Source: `plugins/dts2-runtime` is the full plugin. `plugins/dts2-harness` (no hooks or scripts) and the Cursor package are generated from it.
 
 ## Docs
 
-- [README](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/README.md): overview, quick start, known limits, uninstall
-- [Plugin manual](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/README.md): requirements, commands, configuration, troubleshooting
-- [Guide](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/docs/GUIDE.md): which command to use when
-- [Command reference](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/docs/COMMANDS.md): exact syntax of every command
-- [Runtimes](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/docs/RUNTIMES.md): Linux, macOS, Windows, WSL and T3 Code support
+- [README](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/README.md): overview, quick start, known limits, uninstall
+- [Plugin manual](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/README.md): requirements, commands, configuration, troubleshooting
+- [Guide](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/docs/GUIDE.md): which command to use when
+- [Command reference](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/docs/COMMANDS.md): exact syntax of every command
+- [Runtimes](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/docs/RUNTIMES.md): Linux, macOS, Windows, WSL and T3 Code support
 
 ## Project
 
-- [License](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/LICENSE): MIT
-- [Privacy](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/PRIVACY.md): what the plugin writes on your machine and which services it can talk to
-- [Changelog](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/CHANGELOG.md): every release, newest first
+- [License](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/LICENSE): MIT
+- [Privacy](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/PRIVACY.md): what the plugin writes on your machine and which services it can talk to
+- [Changelog](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/CHANGELOG.md): every release, newest first
 
 ## Optional
 
-- [Architecture](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/ARCHITECTURE.md): skills, roles, scripts, state and hooks
-- [API agents](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dts2-runtime/docs/API-AGENTS.md): extra reviewers billed on an API key
-- [Cursor package](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/plugins/dt-cursor/README.md): the `/dt-*` commands for Cursor, and what that package does not run
-- [Rules for AI assistants](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-marketplace/main/AGENTS.md): for editing this repository
+- [Architecture](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/ARCHITECTURE.md): skills, roles, scripts, state and hooks
+- [API agents](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dts2-runtime/docs/API-AGENTS.md): extra reviewers billed on an API key
+- [Cursor package](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/plugins/dt-cursor/README.md): the `/dts2-*` commands for Cursor, and what that package does not run
+- [Rules for AI assistants](https://raw.githubusercontent.com/Dobeu-tech-eco/dts2-market/main/AGENTS.md): for editing this repository

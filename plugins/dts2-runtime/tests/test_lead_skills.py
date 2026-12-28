@@ -1,4 +1,4 @@
-"""A new lead gets the orchestrator's current dt plugin, not an older dts2-harness cache."""
+"""A new lead gets the orchestrator's current dts2 plugin, not an older dts2-harness cache."""
 from __future__ import annotations
 
 import contextlib
@@ -50,8 +50,8 @@ class LeadSkillCase(unittest.TestCase):
         self.tmp: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
         self.home: Path = Path(self.tmp.name)
         self.plugin: Path = self.home / "src"
-        self.repo: str = "https://github.com/Dobeu-tech-eco/dts2-marketplace"
-        write_plugin(self.plugin, "dt", "9.9.9", ["model", "setup"], self.repo)
+        self.repo: str = "https://github.com/Dobeu-tech-eco/dts2-market"
+        write_plugin(self.plugin, "dts2", "9.9.9", ["model", "setup"], self.repo)
         user_skill: Path = self.home / ".claude" / "skills" / "grill-me"
         user_skill.mkdir(parents=True)
         (user_skill / "SKILL.md").write_text("---\nname: grill-me\n---\n", encoding="utf-8")
@@ -73,27 +73,27 @@ class LeadSkillSyncTests(LeadSkillCase):
         gap: dict[str, Any] | None = self.mod.gap_for("codex", self.home, identity, skills)
         assert gap is not None
         self.assertIn("dts2-harness 4.0.0", gap["reason"])
-        self.assertIn("dt@dts2 9.9.9", gap["reason"])
+        self.assertIn("dts2@dts2-market 9.9.9", gap["reason"])
         self.assertIn("grill-me", gap["missing_skills"])
         self.assertIsNone(self.mod.gap_for("claude", self.home, identity, skills))
 
-    def test_sync_installs_dt_and_disables_the_legacy_id(self) -> None:
+    def test_sync_installs_dts2_and_disables_the_legacy_id(self) -> None:
         result: dict[str, Any] = self.mod.sync_agent("codex", self.home, self.plugin)
         self.assertTrue(result["updated"])
-        installed: Path = self.home / ".codex" / "plugins" / "cache" / "dts2" / "dt" / "9.9.9"
+        installed: Path = self.home / ".codex" / "plugins" / "cache" / "dts2-market" / "dts2" / "9.9.9"
         meta: dict[str, Any] = json.loads((installed / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(meta["name"], "dt")
+        self.assertEqual(meta["name"], "dts2")
         self.assertTrue((installed / "skills" / "model" / "SKILL.md").is_file())
         self.assertTrue((installed / "skills" / "setup" / "SKILL.md").is_file())
         self.assertFalse((installed / "tests").exists())
         overlay: dict[str, Any] = json.loads((installed / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(overlay["name"], "dt")
+        self.assertEqual(overlay["name"], "dts2")
         self.assertTrue((self.home / ".codex" / "skills" / "grill-me" / "SKILL.md").is_file())
         config: str = (self.home / ".codex" / "config.toml").read_text(encoding="utf-8")
-        self.assertIn('[plugins."dt@dts2"]\nenabled = true', config)
+        self.assertIn('[plugins."dts2@dts2-market"]\nenabled = true', config)
         self.assertIn('[plugins."dts2-harness@dts2"]\nenabled = false', config)
         self.assertIn('[plugins."dts2@dts2"]\nenabled = false', config)
-        self.assertIn('source = "Dobeu-tech-eco/dts2-marketplace"', config)
+        self.assertIn('source = "Dobeu-tech-eco/dts2-market"', config)
         self.assertIn("[other]\nkeep = true", config)
         manifest: dict[str, Any] = json.loads((self.home / ".dts2" / "lead-skills" / "codex.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["skills"], ["model", "setup", "grill-me"])
@@ -101,10 +101,22 @@ class LeadSkillSyncTests(LeadSkillCase):
         self.assertFalse(again["updated"])
         self.assertIsNone(self.mod.gap_for("codex", self.home, self.mod.plugin_identity(self.plugin), manifest["skills"]))
 
+    def test_the_dt_plugin_of_dts2_marketplace_is_left_alone(self) -> None:
+        config: Path = self.home / ".codex" / "config.toml"
+        config.write_text(config.read_text(encoding="utf-8") + '\n[plugins."dt@dts2"]\nenabled = true\n', encoding="utf-8")
+        other: Path = self.home / ".codex" / "plugins" / "cache" / "dts2" / "dt" / "6.8.3"
+        write_plugin(other, "dt", "6.8.3", ["run"], self.repo)
+        gap: dict[str, Any] | None = self.mod.gap_for("codex", self.home, self.mod.plugin_identity(self.plugin), [])
+        assert gap is not None
+        self.assertNotIn("dt 6.8.3", gap["reason"])
+        self.mod.sync_agent("codex", self.home, self.plugin)
+        self.assertIn('[plugins."dt@dts2"]\nenabled = true', config.read_text(encoding="utf-8"))
+        self.assertTrue((other / "skills" / "run" / "SKILL.md").is_file())
+
     def test_other_agents_land_in_the_harness_backend(self) -> None:
         self.mod.sync_agent("gemini", self.home, self.plugin)
-        self.assertTrue((self.home / ".dts2" / "agent-plugins" / "gemini" / "plugins" / "cache" / "dts2" / "dt" / "9.9.9").is_dir())
-        self.assertFalse((self.home / ".codex" / "plugins" / "cache" / "dts2" / "dt").exists())
+        self.assertTrue((self.home / ".dts2" / "agent-plugins" / "gemini" / "plugins" / "cache" / "dts2-market" / "dts2" / "9.9.9").is_dir())
+        self.assertFalse((self.home / ".codex" / "plugins" / "cache" / "dts2-market" / "dts2").exists())
 
 
 class SyncKeepsUserFilesTests(LeadSkillCase):
@@ -185,7 +197,7 @@ class SyncKeepsUserFilesTests(LeadSkillCase):
 
     def test_a_changed_plugin_copy_is_archived(self) -> None:
         self.mod.sync_agent("codex", self.home, self.plugin)
-        cached: Path = self.codex / "plugins" / "cache" / "dts2" / "dt" / "9.9.9"
+        cached: Path = self.codex / "plugins" / "cache" / "dts2-market" / "dts2" / "9.9.9"
         (cached / "skills" / "model" / "SKILL.md").write_text("edited\n", encoding="utf-8")
         self.put(self.source / "later", "new\n")
         _, out = self.run_cli("sync", "--apply")
@@ -266,18 +278,18 @@ class ConfigEditTests(LeadSkillCase):
         return self.config.read_text(encoding="utf-8"), out["updated"][0]
 
     def test_every_legal_header_spelling_is_the_same_table(self) -> None:
-        for header in ('[plugins."dt@dts2"] # mine', '[ plugins . "dt@dts2" ]', "[plugins.'dt@dts2']",
-                       '  ["plugins"."dt@dts2"]  '):
+        for header in ('[plugins."dts2@dts2-market"] # mine', '[ plugins . "dts2@dts2-market" ]', "[plugins.'dts2@dts2-market']",
+                       '  ["plugins"."dts2@dts2-market"]  '):
             with self.subTest(header):
                 after, _ = self.apply(f'{header}\ncolor = "red"\n')
                 self.assertIn(f'{header}\nenabled = true\ncolor = "red"\n', after)
-                self.assertEqual(after.count("dt@dts2"), 1)
+                self.assertEqual(after.count("dts2@dts2-market"), 1)
                 if tomllib:
-                    self.assertTrue(tomllib.loads(after)["plugins"]["dt@dts2"]["enabled"])
+                    self.assertTrue(tomllib.loads(after)["plugins"]["dts2@dts2-market"]["enabled"])
 
     def test_a_form_that_cannot_be_edited_changes_nothing(self) -> None:
-        for text in ('plugins."dt@dts2".color = "red"\n', 'plugins = { "dt@dts2" = { color = "red" } }\n',
-                     '[plugins]\n"dt@dts2" = { color = "red" }\n', "model = \n"):
+        for text in ('plugins."dts2@dts2-market".color = "red"\n', 'plugins = { "dts2@dts2-market" = { color = "red" } }\n',
+                     '[plugins]\n"dts2@dts2-market" = { color = "red" }\n', "model = \n"):
             with self.subTest(text):
                 after, result = self.apply(text)
                 self.assertEqual(after, text)
@@ -291,21 +303,21 @@ class ConfigEditTests(LeadSkillCase):
         _, out = self.cli("sync")
         rows: dict[str, tuple[str | None, str]] = {
             row["key"]: (row["old"], row["new"]) for row in out["plan"][0]["config"]["changed"]}
-        self.assertEqual(rows['plugins."dt@dts2".enabled'], (None, "true"))
+        self.assertEqual(rows['plugins."dts2@dts2-market".enabled'], (None, "true"))
         self.assertEqual(rows['plugins."dts2-harness@dts2".enabled'], ("true", "false"))
-        self.assertEqual(rows["marketplaces.dts2.source"], (None, '"Dobeu-tech-eco/dts2-marketplace"'))
+        self.assertEqual(rows["marketplaces.dts2-market.source"], (None, '"Dobeu-tech-eco/dts2-market"'))
         self.cli("sync", "--apply")
         self.assertIn("enabled = false # why\n", self.config.read_text(encoding="utf-8"))
 
     def test_an_existing_marketplace_source_is_left_alone(self) -> None:
-        table: str = '[marketplaces.dts2]\nsource_type = "local"\nsource = "/srv/mine"\n'
+        table: str = '[marketplaces.dts2-market]\nsource_type = "local"\nsource = "/srv/mine"\n'
         after, _ = self.apply(table)
         self.assertIn(table, after)
         self.assertNotIn("Dobeu-tech-eco", after)
         self.assertNotIn("ref =", after)
 
     def test_a_plugin_the_user_switched_off_stays_off(self) -> None:
-        off: str = '[plugins."dt@dts2"]\nenabled = false  # I switched it off\n'
+        off: str = '[plugins."dts2@dts2-market"]\nenabled = false  # I switched it off\n'
         self.config.write_text(off + '\n[plugins."dts2-harness@dts2"]\nenabled = true\n', encoding="utf-8")
         _, out = self.cli("sync")
         self.assertTrue(any("switched off" in note for note in out["plan"][0]["config"]["kept"]))
@@ -320,9 +332,10 @@ class SkippedInstallTests(LeadSkillCase):
     @unittest.skipIf(os.name == "nt", "symlinks need rights on Windows")
     def test_a_skipped_plugin_install_changes_no_config_or_manifest(self) -> None:
         codex: Path = self.home / ".codex"
-        cache: Path = codex / "plugins" / "cache" / "dts2"
+        cache: Path = codex / "plugins" / "cache" / "dts2-market"
         (self.home / "elsewhere").mkdir()
-        (cache / "dt").symlink_to(self.home / "elsewhere")
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / "dts2").symlink_to(self.home / "elsewhere")
         before: str = (codex / "config.toml").read_text(encoding="utf-8")
         code, out = SyncKeepsUserFilesTests.run_cli(self, "sync")  # type: ignore[arg-type]
         self.assertFalse(out["plan"][0]["config"]["changes"])
@@ -355,7 +368,7 @@ class OnePlanTests(LeadSkillCase):
 
     def test_an_empty_plan_writes_nothing(self) -> None:
         self.cli("sync", "--apply")
-        cache: Path = self.home / ".codex" / "plugins" / "cache" / "dts2" / "dt"
+        cache: Path = self.home / ".codex" / "plugins" / "cache" / "dts2-market" / "dts2"
         (cache / "9.9.9").rename(cache / "renamed")
 
         def tree() -> list[str]:

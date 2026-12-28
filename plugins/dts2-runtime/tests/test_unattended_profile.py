@@ -264,7 +264,7 @@ class SandboxRelaxTests(unittest.TestCase):
                     mock.patch.object(unattended, "prepare_sandbox", return_value=None), \
                     contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(unattended.main(), 1)
-            self.assertIn("run /dt:setup first", err.getvalue())
+            self.assertIn("run /dts2:setup first", err.getvalue())
             self.assertEqual(list(root.iterdir()), [])
 
     def test_ensure_run_cli_exits_nonzero_with_the_grant_instructions(self) -> None:

@@ -155,7 +155,7 @@ def check_helper_tools() -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for tool in ("bwrap", SOCAT_TOOL):
         found: str | None = shutil.which(tool)
-        missing: str = f"{tool} not found; the sandbox needs it on Linux, and /dt:run stops without it. {SANDBOX_FIX}"
+        missing: str = f"{tool} not found; the sandbox needs it on Linux, and /dts2:run stops without it. {SANDBOX_FIX}"
         rows.append(check(tool, PASS, found) if found else check(tool, WARN, missing))
     return rows
 

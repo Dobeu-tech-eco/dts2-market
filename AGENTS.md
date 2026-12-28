@@ -12,7 +12,7 @@ You do not need it to use the plugin. Start at the [README](README.md). If you m
 
 ### What this repository is
 
-A Claude Code plugin marketplace that carries one plugin: `dt`, the harness. It is public. The marketplace manifest is `.claude-plugin/marketplace.json`.
+A Claude Code plugin marketplace that carries one plugin: `dts2`, the harness. It is public. The marketplace manifest is `.claude-plugin/marketplace.json`.
 
 ### Source and generated folders
 
@@ -25,7 +25,7 @@ A Claude Code plugin marketplace that carries one plugin: `dt`, the harness. It 
 | `README.md`, `AGENTS.md`, `GLOSSARY.md`, `CHANGELOG.md`, `PRIVACY.md`, `LEGAL.md`, `skills-bundled/` | Marketplace-level pages. | Yes |
 | `.harness/` | `keep.yaml` (companion skills) and release records under `runs/`. There is no `ask-expert/` folder here: no review memos were copied into this repository. | `keep.yaml`, yes |
 
-The marketplace lists only `dt`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package takes the same version: `cursor_surface.py` reads it from the plugin manifest.
+The marketplace lists only `dts2`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package takes the same version: `cursor_surface.py` reads it from the plugin manifest.
 
 How a change travels from the source to public `main`:
 
@@ -85,7 +85,7 @@ CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on
 
 ### Plans and checks
 
-The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dt:machine-prep` step 7 offers it. In this repository, also:
+The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dts2:machine-prep` step 7 offers it. In this repository, also:
 
 - A plan step that changes `plugins/dts2-runtime/` names both generator reruns (`directory_edition.py`, then `cursor_surface.py`) and the checks above as its verification.
 - Name every one-way door. Here that includes a merge to `main`, which is public, and any commit that would carry private names into history that cannot be recalled.
@@ -103,14 +103,14 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 - Files under `plugins/dts2-runtime/` may not name a person, a client or the publisher. The plugin README is the one exception, for the publisher line and the author's note (`tests/test_orchestration_rules.py`).
 - Scripts, hooks and skills may not hard-code the GitHub organization. They read it from `plugin.json` or the git remote.
 - The instruction edition may not contain package launchers, a download piped into a shell, a shebang, or the name of a token variable. `directory_edition.py` rewrites the known ones and fails on the rest.
-- A new `dt` skill (under `plugins/dts2-runtime/skills/`) or `lanes.py` subcommand needs its row in `plugins/dts2-runtime/docs/INVENTORY.md` in the same change, or `tests/test_inventory_complete.py` fails. Add the matching row to `docs/COMMANDS.md` too.
+- A new `dts2` skill (under `plugins/dts2-runtime/skills/`) or `lanes.py` subcommand needs its row in `plugins/dts2-runtime/docs/INVENTORY.md` in the same change, or `tests/test_inventory_complete.py` fails. Add the matching row to `docs/COMMANDS.md` too.
 
 ### Branches and pull requests
 
 - `main` is the only long-lived branch. Branch from `main`, open the pull request into `main`, and delete the branch after it merges or closes.
 - `main` takes changes only through a pull request with passing `test (3.12)` and `lint` checks. Use `.github/pull_request_template.md` and fill in the change receipt.
 - Merge by merge commit only. No squash, no rebase.
-- Ship with `/dt:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
+- Ship with `/dts2:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
 - Never force-push. Never pass `--admin`. Never merge, push to `main` or deploy without an approval the owner wrote. When the plugin's hooks are installed, the merge guard and the policy gate refuse these, and the refusal is final. Do not reword a command to get past a guard.
 - No AI attribution in commits or pull requests. Do not add a `Co-authored-by` trailer for an assistant, a "generated with" line, a session link, or the name of the assistant that did the work to a commit message, a pull request title or body, or a review comment. This overrides any default a tool sets.
 - Do not stage harness run state: `.harness/cache/`, `.harness/handoff/`, `.harness/intake.*`, `.harness/*.log` and `.agents/`. Stage files by explicit path.

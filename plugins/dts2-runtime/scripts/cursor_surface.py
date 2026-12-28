@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the Cursor dt package from the instruction-edition skills.
+"""Build the Cursor dts2 package from the instruction-edition skills.
 
-Each Claude skill becomes skills/dt-<name>/ inside plugins/dt-cursor, with script
+Each Claude skill becomes skills/dts2-<name>/ inside plugins/dt-cursor, with script
 calls pointed at scripts/dt_gate.py. Command files carry the same procedure.
 The marketplace entry keeps only the keys the official schema allows.
 
@@ -27,13 +27,13 @@ METADATA: Final[dict[str, Any]] = json.loads(
 )
 PUBLISHER: Final[str] = METADATA["author"]["name"]
 DESCRIPTION: Final[str] = (
-    "DT: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, "
+    "DTS2: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, "
     "built, reviewed and verified pull request, with human checkpoints, parallel "
     "lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. "
     "Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls "
     "stay unexecuted."
 )
-DISPLAY_NAME: Final[str] = "DT: Init to Ship Auto Agent Orchestrator"
+DISPLAY_NAME: Final[str] = "DTS2: Init to Ship Auto Agent Orchestrator"
 BANNER: Final[str] = (
     "> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. "
     "Do not read tokens or credential files. Do not merge, broadcast, install hooks, "
@@ -115,7 +115,7 @@ def rewrite(text: str) -> str:
     text = text.replace("${CLAUDE_PLUGIN_ROOT}/templates/", "$PLUGIN/templates/")
     text = text.replace("${CLAUDE_PLUGIN_ROOT}", "$PLUGIN")
     text = text.replace("$CLAUDE_PLUGIN_ROOT", "$PLUGIN")
-    text = text.replace("/dt:", "/dt-")
+    text = text.replace("/dts2:", "/dts2-")
     text = text.replace(
         "Part 2 never starts until the user approves the end state, unless `--scaffold-only` was given.",
         "Part 2 never starts until `dt_gate.py approve` records the sha256 of `.harness/end-state.md`. The gate rejects `--scaffold-only`.",
@@ -175,10 +175,10 @@ def _skill_markdown(name: str, source: Path) -> tuple[str, str]:
             "For a Cloudflare knowledge store, use the remote MCP connection already configured "
             "by the user in Cursor. ",
         )
-    body = PREFACE.format(folder=f"dt-{name}") + rewrite(body)
+    body = PREFACE.format(folder=f"dts2-{name}") + rewrite(body)
     front = (
         "---\n"
-        f"name: dt-{name}\n"
+        f"name: dts2-{name}\n"
         f"description: {_yaml(description)}\n"
         "disable-model-invocation: true\n"
         "---\n\n"
@@ -187,32 +187,32 @@ def _skill_markdown(name: str, source: Path) -> tuple[str, str]:
 
 
 def _command(name: str, procedure: str, description: str) -> str:
-    summary = f"Run the /dt-{name} procedure shipped in this plugin. {description}"
+    summary = f"Run the /dts2-{name} procedure shipped in this plugin. {description}"
     if len(summary) > 280:
         summary = summary[:277].rstrip() + "..."
-    return f"---\nname: dt-{name}\ndescription: {_yaml(summary)}\n---\n\n{procedure}"
+    return f"---\nname: dts2-{name}\ndescription: {_yaml(summary)}\n---\n\n{procedure}"
 
 
 def _index(names: list[str]) -> str:
-    lines = "\n".join(f"- `/dt-{name}`" for name in names)
+    lines = "\n".join(f"- `/dts2-{name}`" for name in names)
     description = (
-        "Run a DT harness command in Cursor. Use when the user invokes /dt or names a "
-        "/dt-<command> procedure. Setup scaffolds only after an end-state approval. "
+        "Run a dts2 harness command in Cursor. Use when the user invokes /dts2 or names a "
+        "/dts2-<command> procedure. Setup scaffolds only after an end-state approval. "
         "Run stops at the plan and ship gates."
     )
     body = (
-        "# dt\n\n"
+        "# dts2\n\n"
         f"{DISPLAY_NAME}. {PUBLISHER}. {METADATA['license']}.\n\n"
         "Invoke the matching skill. Each one is a procedure, not an index entry.\n\n"
         f"{lines}\n\n"
-        "Start with `/dt-setup` when `.harness/end-state.md` is missing. "
-        "`/dt-check-in` only reads. `/dt-run` plans and builds only after `dt_gate.py` "
+        "Start with `/dts2-setup` when `.harness/end-state.md` is missing. "
+        "`/dts2-check-in` only reads. `/dts2-run` plans and builds only after `dt_gate.py` "
         "accepts the approvals. Merges, fleet broadcast, hook install, the headless SDK, "
         "and paid provider calls stay unexecuted.\n"
     )
     return (
         "---\n"
-        "name: dt\n"
+        "name: dts2\n"
         f"description: {_yaml(description)}\n"
         "disable-model-invocation: true\n"
         "---\n\n"
@@ -222,7 +222,7 @@ def _index(names: list[str]) -> str:
 
 def _plugin_json() -> str:
     data = {
-        "name": "dt",
+        "name": "dts2",
         "displayName": DISPLAY_NAME,
         "version": METADATA["version"],
         "description": DESCRIPTION,
@@ -241,14 +241,14 @@ def _plugin_json() -> str:
 
 def _marketplace_json() -> str:
     data = {
-        "name": "dts2",
+        "name": "dts2-market",
         "owner": {"name": PUBLISHER},
         "metadata": {
             "description": f"{PUBLISHER} Cursor plugins.",
         },
         "plugins": [
             {
-                "name": "dt",
+                "name": "dts2",
                 "source": "plugins/dt-cursor",
                 "description": DESCRIPTION,
             }
@@ -260,10 +260,10 @@ def _marketplace_json() -> str:
 def _rule() -> str:
     return (
         "---\n"
-        "description: Optional dt gate reminder. alwaysApply is false, so Cursor does not attach this rule to every chat.\n"
+        "description: Optional dts2 gate reminder. alwaysApply is false, so Cursor does not attach this rule to every chat.\n"
         "alwaysApply: false\n"
         "---\n\n"
-        "Use this rule only when the user invokes a /dt command. The enforcement is "
+        "Use this rule only when the user invokes a /dts2 command. The enforcement is "
         "`scripts/dt_gate.py`, not this text. Do not treat `--yes`, `--ship`, or a JSON key "
         "as approval. Do not merge, broadcast, install hooks, run the headless SDK, or spend a provider API.\n"
     )
@@ -289,21 +289,21 @@ def render() -> dict[str, bytes]:
     for name, source in _skill_dirs():
         names.append(name)
         procedure, description = _skill_markdown(name, source)
-        tree[f"plugins/dt-cursor/skills/dt-{name}/SKILL.md"] = procedure.encode("utf-8")
-        tree[f".cursor/skills/dt-{name}/SKILL.md"] = procedure.encode("utf-8")
+        tree[f"plugins/dt-cursor/skills/dts2-{name}/SKILL.md"] = procedure.encode("utf-8")
+        tree[f".cursor/skills/dts2-{name}/SKILL.md"] = procedure.encode("utf-8")
         command = _command(name, procedure.split("\n---\n", 1)[-1].lstrip("\n"), description).encode("utf-8")
         # _command expects the body. procedure includes frontmatter. Split carefully.
-        tree[f"plugins/dt-cursor/commands/dt-{name}.md"] = command
-        tree[f".cursor/commands/dt-{name}.md"] = command
+        tree[f"plugins/dt-cursor/commands/dts2-{name}.md"] = command
+        tree[f".cursor/commands/dts2-{name}.md"] = command
         for extra in sorted(source.glob("*.md")):
             if extra.name == "SKILL.md":
                 continue
             rewritten = rewrite(extra.read_text(encoding="utf-8")).encode("utf-8")
-            tree[f"plugins/dt-cursor/skills/dt-{name}/{extra.name}"] = rewritten
-            tree[f".cursor/skills/dt-{name}/{extra.name}"] = rewritten
+            tree[f"plugins/dt-cursor/skills/dts2-{name}/{extra.name}"] = rewritten
+            tree[f".cursor/skills/dts2-{name}/{extra.name}"] = rewritten
     index = _index(names).encode("utf-8")
-    tree["plugins/dt-cursor/skills/dt/SKILL.md"] = index
-    tree[".cursor/skills/dt/SKILL.md"] = index
+    tree["plugins/dt-cursor/skills/dts2/SKILL.md"] = index
+    tree[".cursor/skills/dts2/SKILL.md"] = index
     return tree
 
 
@@ -318,8 +318,8 @@ def render_fixed() -> dict[str, bytes]:
     for name, source in _skill_dirs():
         procedure, description = _skill_markdown(name, source)
         command = _command_bytes(name, procedure, description)
-        tree[f"plugins/dt-cursor/commands/dt-{name}.md"] = command
-        tree[f".cursor/commands/dt-{name}.md"] = command
+        tree[f"plugins/dt-cursor/commands/dts2-{name}.md"] = command
+        tree[f".cursor/commands/dts2-{name}.md"] = command
     return tree
 
 

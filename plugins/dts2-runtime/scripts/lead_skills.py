@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replicate the orchestrator's current dt plugin and skill list onto another agent.
+"""Replicate the orchestrator's current dts2 plugin and skill list onto another agent.
 
 Claude is the source. Codex reads its own plugin cache under ~/.codex, so a lead
 switch used to leave it on an older dts2-harness install. `gaps` names agents that
@@ -42,11 +42,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
-MARKETPLACE: Final[str] = "dts2"
+MARKETPLACE: Final[str] = "dts2-market"
 SOURCE_AGENT: Final[str] = "claude"
-LEGACY_NAMES: Final[tuple[str, ...]] = tuple(
-    plugin_id.split("@", 1)[0] for plugin_id in state_io.LEGACY_HARNESS_PLUGINS
-)
+OLD_MARKETPLACE: Final[str] = "dts2"  # held this plugin before 5.0; its `dt` is another plugin and is left alone
+LEGACY_NAMES: Final[tuple[str, ...]] = ("dts2-harness",)  # `dts2` was an old name too, and is the current one again
 SKIP_DIRS: Final[set[str]] = {"__pycache__", ".git", ".pytest_cache", "tests", "evals"}
 AGENT_NAME: Final[str] = r"^[a-z0-9][a-z0-9-]{0,31}$"
 ARCHIVE_DIR: Final[str] = "skills-archive"
@@ -121,11 +120,10 @@ def read_plugin_json(path: Path) -> dict[str, Any] | None:
 
 
 def installed_copies(root: Path) -> list[dict[str, Any]]:
-    base: Path = root / "plugins" / "cache" / MARKETPLACE
+    cache: Path = root / "plugins" / "cache"
     found: list[dict[str, Any]] = []
-    if not base.is_dir():
-        return found
-    for plugin_dir in sorted(p for p in base.iterdir() if p.is_dir()):
+    current: list[Path] = sorted((cache / MARKETPLACE).iterdir()) if (cache / MARKETPLACE).is_dir() else []
+    for plugin_dir in (p for p in (*(cache / OLD_MARKETPLACE / name for name in LEGACY_NAMES), *current) if p.is_dir()):
         for version_dir in sorted(p for p in plugin_dir.iterdir() if p.is_dir()):
             meta: dict[str, Any] | None = read_plugin_json(version_dir)
             if meta is None:

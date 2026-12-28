@@ -38,7 +38,7 @@ CLAUDE_TOOLS: Final[tuple[str, ...]] = (
 )
 SAME_TOOLS: Final[dict[str, str | None]] = {tool: tool for tool in CLAUDE_TOOLS}
 # A matcher alternative that names these (plugin subagent types, the SubagentHandback tool) only exists under Claude Code.
-CLAUDE_ONLY_MATCHER: Final[re.Pattern[str]] = re.compile(r"^dt:|^SubagentHandback$")
+CLAUDE_ONLY_MATCHER: Final[re.Pattern[str]] = re.compile(r"^dts2:|^SubagentHandback$")
 # The hook scripts that refuse tool calls. For an agent with deny_exit_code set they get a flag telling them to exit with it.
 DENY_HOOKS: Final[re.Pattern[str]] = re.compile(r"[/\\]hooks[/\\](?:merge-guard|policy-gate)\.sh\b")
 

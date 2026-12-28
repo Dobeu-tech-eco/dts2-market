@@ -1,6 +1,6 @@
 # Cursor submission package
 
-What a maintainer needs to submit the `dt` Cursor package to the Cursor Marketplace. This file does not submit anything, and no listing is claimed.
+What a maintainer needs to submit the `dts2` Cursor package to the Cursor Marketplace. This file does not submit anything, and no listing is claimed.
 
 ## For people
 
@@ -21,7 +21,7 @@ Read 2026-12-28:
 - Product overview: https://cursor.com/docs/plugins
 - Skills and where they load: https://cursor.com/docs/skills
 
-The three documentation links now redirect to `docs.grok.com`. The requirements page says to push the plugin to a public Git repository, then submit it through the publish page. A multi-plugin repository needs `.cursor-plugin/marketplace.json` at its root. This repository has that file, with one plugin, `dt`, source `plugins/dt-cursor`. Submit the default branch, `main`.
+The three documentation links now redirect to `docs.grok.com`. The requirements page says to push the plugin to a public Git repository, then submit it through the publish page. A multi-plugin repository needs `.cursor-plugin/marketplace.json` at its root. This repository has that file, with one plugin, `dts2`, source `plugins/dt-cursor`. Submit the default branch, `main`.
 
 Team marketplace import is a separate, private way to distribute. It is not the official marketplace.
 
@@ -31,14 +31,14 @@ Team marketplace import is a separate, private way to distribute. It is not the 
 
 | Field | Value | Note |
 |---|---|---|
-| name | dt | Same name as the Claude Code plugin. |
-| description | DT: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls stay unexecuted. | |
+| name | dts2 | Same name as the Claude Code plugin. |
+| description | DTS2: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls stay unexecuted. | |
 | version | Same as the runtime plugin | `cursor_surface.py` reads it from the plugin manifest. |
 | author | Dobeu Tech Solutions LLC | Cursor's author fields are `name` and optional `email`. No email is given. |
 | homepage | https://dobeu.net | |
-| repository | https://github.com/Dobeu-tech-eco/dts2-marketplace | Public. |
+| repository | https://github.com/Dobeu-tech-eco/dts2-market | Public. |
 | license | MIT | |
-| displayName | DT: Init to Ship Auto Agent Orchestrator | The listing title. |
+| displayName | DTS2: Init to Ship Auto Agent Orchestrator | The listing title. |
 | keywords | harness, multi-agent, pipeline, monorepo | On `plugin.json` only. |
 | logo | assets/icon.png | Copy of `plugins/dts2-harness/.claude-plugin/icon.png`. |
 
@@ -46,7 +46,7 @@ Marketplace entry (`.cursor-plugin/marketplace.json`) keeps only `name`, `source
 
 Cursor's documented manifest does not include support, privacy, terms, or documentation fields. If the publish form has those boxes, paste:
 
-- Support: https://github.com/Dobeu-tech-eco/dts2-marketplace/issues
+- Support: https://github.com/Dobeu-tech-eco/dts2-market/issues
 - Privacy: https://dobeu.net/privacy
 - Terms: https://dobeu.net/terms
 - Documentation: leave empty, or point at `plugins/dt-cursor/README.md`
@@ -63,7 +63,7 @@ The 29 procedures are skills named `dt-<skill>`, so they do not take Cursor's `/
 
 ## Checklist against the Cursor reference
 
-- `.cursor-plugin/plugin.json` exists and parses. `name` is `dt`.
+- `.cursor-plugin/plugin.json` exists and parses. `name` is `dts2`.
 - Paths in the manifest are relative and stay inside the plugin. No `..`.
 - Each skill has `name` and `description`, and `name` matches its folder.
 - Each command file is `.md`, with `name` and `description`. The name matches the filename stem `dt-<skill>`.
@@ -74,4 +74,4 @@ The 29 procedures are skills named `dt-<skill>`, so they do not take Cursor's `/
 
 ## Smoke test
 
-After installing as the [README](README.md#install) says, open a new session and run `/dt-check-in` only. In a repository with no `.harness/end-state.md`, expect the missing end state sentence. A file on disk does not count: the command must be selectable.
+After installing as the [README](README.md#install) says, open a new session and run `/dts2-check-in` only. In a repository with no `.harness/end-state.md`, expect the missing end state sentence. A file on disk does not count: the command must be selectable.

@@ -110,7 +110,7 @@ class DoctorTests(unittest.TestCase):
     def test_a_missing_sandbox_tool_says_that_run_stops_and_how_to_fix_it(self) -> None:
         rows = {c["name"]: c for c in self.report(self.healthy_env())[1]["checks"]}
         for name in ("bwrap", "socat"):
-            self.assertIn("/dt:run stops", rows[name]["detail"])
+            self.assertIn("/dts2:run stops", rows[name]["detail"])
             self.assertIn("bubblewrap socat", rows[name]["detail"])
 
     def test_makefile_has_doctor_target(self) -> None:

@@ -9,7 +9,7 @@ source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 # Without python3 the merge guard and the policy gate cannot read a command, so they let everything through. Say so once per session.
 warn_guards_off() {
   [[ "$(setting merge_guard true)" == "true" || "$(setting policy_gate true)" == "true" ]] || return 0
-  local input="" text="dt: Python 3 was not found, so the merge guard and the policy gate are off in this session: pushes and merges are not checked. Install Python 3 and restart the session to turn them on."
+  local input="" text="dts2: Python 3 was not found, so the merge guard and the policy gate are off in this session: pushes and merges are not checked. Install Python 3 and restart the session to turn them on."
   [[ -t 0 ]] || read -r -t 1 -d '' input || true
   [[ "$input" =~ \"source\"[[:space:]]*:[[:space:]]*\"compact\" ]] && return 0
   printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "%s"}}\n' "$text" "$text"

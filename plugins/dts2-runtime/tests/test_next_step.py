@@ -177,7 +177,7 @@ class RungTests(unittest.TestCase):
         (fixture.repo / ".claude" / "settings.local.json").unlink()
         result: dict[str, Any] = fixture.decide()
         self.check(result, 4, "roadmap-not-approved", None)
-        self.assertTrue(result["blocked_on"].startswith("dt: gap pass"))
+        self.assertTrue(result["blocked_on"].startswith("dts2: gap pass"))
         self.assertIn("pass", result["blocked_on"])
         fixture.end_state((HEADER + sections("todo")) + "\n- We assume one region.\n")
         gap_research.gap_pass(fixture.repo)

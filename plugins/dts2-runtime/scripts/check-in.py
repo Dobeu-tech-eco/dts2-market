@@ -115,7 +115,7 @@ def main() -> int:
     try:
         summary: dict[str, Any] = summarize(load_items(args))
     except (ValueError, OSError) as error:
-        hint: str = "; run /dt:setup first" if isinstance(error, FileNotFoundError) else ""
+        hint: str = "; run /dts2:setup first" if isinstance(error, FileNotFoundError) else ""
         sys.stderr.write(f"check-in: {error}{hint}\n")
         return EXIT_USAGE
     sys.stdout.write((json.dumps(summary) if args.json else render(summary)) + "\n")

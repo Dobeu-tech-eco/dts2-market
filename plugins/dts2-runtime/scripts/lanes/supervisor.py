@@ -428,7 +428,7 @@ def worker_outcome(runs_dir: Path, stamp: str, lane_id: str, worktree: Path, age
 
 def start_worker(manifest: dict[str, Any], lane_id: str, worktree: Path, runs_dir: Path, cwd: Path, pick: dict[str, Any],
                  resume: bool, send_back: Path | None, left_s: float, emit: Any) -> dict[str, Any]:
-    """Build one lane with a non-Claude roster agent (the `/dt:run` builder seat): the launch comes from
+    """Build one lane with a non-Claude roster agent (the `/dts2:run` builder seat): the launch comes from
     `roster.resolve_command` (the provider's own sandbox flags, a scrubbed env), the process from `invoke`. The head commits the
     work itself after the ownership check; no son gates ran, so the lane ends at pr-open and the head's verifier signs off."""
     stamp: str = str(manifest["stamp"])

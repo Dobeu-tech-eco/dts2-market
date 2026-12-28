@@ -140,12 +140,12 @@ class GrantFromPromptTests(unittest.TestCase):
 
     def test_matching_key_locks(self) -> None:
         out: str = approvals.grant_from_prompt(payload(f"  Lock Roadmap {self.key.upper()}\n"), self.repo)
-        self.assertEqual(out, f"dt: roadmap {self.key} locked by the owner")
+        self.assertEqual(out, f"dts2: roadmap {self.key} locked by the owner")
         self.assertTrue(roadmap.status(self.repo)["approved"])
 
     def test_wrong_key_locks_nothing(self) -> None:
         out: str = approvals.grant_from_prompt(payload(f"lock roadmap {OTHER_KEY}"), self.repo)
-        self.assertEqual(out, f"dt: roadmap key {OTHER_KEY} does not match the current roadmap {self.key}; nothing locked")
+        self.assertEqual(out, f"dts2: roadmap key {OTHER_KEY} does not match the current roadmap {self.key}; nothing locked")
         self.assertFalse((self.repo / approvals.MARKER_REL).exists())
 
     def test_other_prompts_are_ignored(self) -> None:
@@ -157,12 +157,12 @@ class GrantFromPromptTests(unittest.TestCase):
         for prompt in OWN_WORDS:
             repo: Path = make_repo()
             key: str = roadmap.status(repo)["key"]
-            self.assertEqual(approvals.grant_from_prompt(payload(prompt), repo), f"dt: roadmap {key} locked by the owner", prompt)
+            self.assertEqual(approvals.grant_from_prompt(payload(prompt), repo), f"dts2: roadmap {key} locked by the owner", prompt)
             self.assertTrue(roadmap.status(repo)["approved"], prompt)
 
     def test_own_words_with_the_key_lock(self) -> None:
         out: str = approvals.grant_from_prompt(payload(f"please lock roadmap {self.key} now"), self.repo)
-        self.assertEqual(out, f"dt: roadmap {self.key} locked by the owner")
+        self.assertEqual(out, f"dts2: roadmap {self.key} locked by the owner")
 
     def test_own_words_with_a_wrong_key_lock_nothing(self) -> None:
         out: str = approvals.grant_from_prompt(payload(f"lock it in {OTHER_KEY}"), self.repo)
@@ -219,7 +219,7 @@ class LockRoadmapTests(unittest.TestCase):
 
     def test_yes_locks(self) -> None:
         tty = FakeTerminal("yes\n")
-        self.assertEqual(approvals.lock_roadmap(self.repo, terminal=tty), (0, f"dt: roadmap {self.key} locked by the owner"))
+        self.assertEqual(approvals.lock_roadmap(self.repo, terminal=tty), (0, f"dts2: roadmap {self.key} locked by the owner"))
         self.assertIn(f"Lock roadmap {self.key}", tty.getvalue())
         self.assertTrue(roadmap.status(self.repo)["approved"])
 
@@ -241,7 +241,7 @@ class LockRoadmapTests(unittest.TestCase):
 
     def test_already_locked(self) -> None:
         approvals.lock_roadmap(self.repo, terminal=FakeTerminal("yes\n"))
-        self.assertEqual(approvals.lock_roadmap(self.repo, terminal=FakeTerminal("yes\n")), (0, f"dt: roadmap {self.key} is already locked"))
+        self.assertEqual(approvals.lock_roadmap(self.repo, terminal=FakeTerminal("yes\n")), (0, f"dts2: roadmap {self.key} is already locked"))
 
     def test_no_scope(self) -> None:
         self.assertEqual(approvals.lock_roadmap(Path(tempfile.mkdtemp()), terminal=FakeTerminal("yes\n"))[0], 1)
@@ -462,7 +462,7 @@ class HookTests(unittest.TestCase):
         repo: Path = make_repo()
         key: str = roadmap.status(repo)["key"]
         result = self.run_hook(repo, payload(f"lock roadmap {key}"))
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"dt: roadmap {key} locked by the owner"))
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"dts2: roadmap {key} locked by the owner"))
         self.assertTrue(roadmap.status(repo)["approved"])
 
     def test_the_lock_is_kept_at_the_project_root(self) -> None:
@@ -502,7 +502,7 @@ class HookTests(unittest.TestCase):
         bin_dir: Path = Path(tempfile.mkdtemp()) / "bin"
         self.addCleanup(shutil.rmtree, bin_dir.parent, True)
         result = self.run_hook(repo, payload(f"lock roadmap {key}"), path=path_without_timeout(bin_dir))
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"dt: roadmap {key} locked by the owner"))
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"dts2: roadmap {key} locked by the owner"))
         self.assertTrue(roadmap.status(repo)["approved"])
 
     def test_silent_for_other_prompts_and_bad_json(self) -> None:

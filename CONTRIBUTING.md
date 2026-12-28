@@ -11,7 +11,7 @@ Report a security problem as described in [SECURITY.md](SECURITY.md), not in an 
 Set up and test:
 
 ```
-git clone https://github.com/Dobeu-tech-eco/dts2-marketplace.git && cd dts2-marketplace
+git clone https://github.com/Dobeu-tech-eco/dts2-market.git && cd dts2-marketplace
 pip install -r plugins/dts2-runtime/requirements-dev.txt
 (cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py)
 ruff check plugins/dts2-runtime

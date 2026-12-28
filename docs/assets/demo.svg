@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 563" role="img" aria-labelledby="t d">
-<title id="t">Animated replay: three dt scripts and what they print</title>
+<title id="t">Animated replay: three dts2 scripts and what they print</title>
 <desc id="d">One: the check-in script reads a sample project and prints 3 of 7 complete, then three finished items and four open ones. Two: the policy gate is given a force push and answers that force-push is denied, add a normal commit instead. Three: the smoke eval runs five fixtures with stand-in programs and all five pass. The README holds the same text.</desc>
 <style>
 text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;white-space:pre}
@@ -10,8 +10,8 @@ text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",mon
 </style>
 <rect x="1" y="1" width="918" height="561" rx="8" fill="#161b22" stroke="#768390" stroke-width="2"/>
 <path d="M2 36H918" stroke="#768390"/>
-<text class="bar" x="24" y="24">dt: real script output, no AI model used</text>
-<text class="l note" style="animation-delay:0.4s" x="24" y="66"># 1. How far along is the project? This is the script behind /dt:check-in.</text>
+<text class="bar" x="24" y="24">dts2: real script output, no AI model used</text>
+<text class="l note" style="animation-delay:0.4s" x="24" y="66"># 1. How far along is the project? This is the script behind /dts2:check-in.</text>
 <text class="l cmd" style="animation-delay:2.4s" x="24" y="87">$ python3 plugins/dts2-runtime/scripts/check-in.py --from docs/assets/demo/end-state.md</text>
 <text class="l out" style="animation-delay:4.4s" x="24" y="108">3 of 7 complete (42%)</text>
 <text class="l ok" style="animation-delay:5.25s" x="24" y="129">[x] section 1: data model</text>

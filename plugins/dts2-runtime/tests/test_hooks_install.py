@@ -94,10 +94,10 @@ class HooksInstallTests(unittest.TestCase):
         run_json(*self.args("claude"))
         text = self.config("claude").read_text(encoding="utf-8")
         self.assertIn('"if": "Bash(gh pr create *)"', text)
-        self.assertIn('"matcher": "dt:builder|dt:reviewer|dt:verifier"', text)
+        self.assertIn('"matcher": "dts2:builder|dts2:reviewer|dts2:verifier"', text)
         run_json(*self.args("codex"))
         self.assertNotIn('"if"', self.config("codex").read_text(encoding="utf-8"))
-        self.assertNotIn("dt:builder", self.config("codex").read_text(encoding="utf-8"))
+        self.assertNotIn("dts2:builder", self.config("codex").read_text(encoding="utf-8"))
 
     def test_idempotent(self) -> None:
         for agent in AGENTS:

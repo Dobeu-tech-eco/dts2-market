@@ -95,7 +95,7 @@ class StateRootTests(unittest.TestCase):
         run_hook("pre-compact.sh", self.repo, {})
         run_hook("stop-checks.sh", self.repo, {})
         run_hook("session-end.sh", self.repo, {"reason": "other"})
-        run_hook("agent-telemetry.sh", self.repo, {"session_id": "s", "agent_id": "a", "agent_type": "dt:scout"}, "subagent-start")
+        run_hook("agent-telemetry.sh", self.repo, {"session_id": "s", "agent_id": "a", "agent_type": "dts2:scout"}, "subagent-start")
         self.assertEqual(list((self.repo / ".harness").iterdir()), [])
 
     def test_each_sign_of_setup_counts_as_opting_in(self) -> None:

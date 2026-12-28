@@ -118,9 +118,9 @@ state_text="$(print_state_blocks)"
 print_scope() {
   if [[ -n "$WORKSPACE" ]]; then
     [[ "$WORKSPACE" == "$(pwd -P)" ]] && return 0
-    echo "dts2-harness scope: you are inside ${PWD##*/}, a member of workspace $WORKSPACE. Run /dt:run from $WORKSPACE (run pivots there automatically)."
+    echo "dts2-harness scope: you are inside ${PWD##*/}, a member of workspace $WORKSPACE. Run /dts2:run from $WORKSPACE (run pivots there automatically)."
   elif [[ ! -f ".harness/config.yaml" ]]; then
-    echo "dts2-harness scope: no harness in this folder; /dt:setup to start."
+    echo "dts2-harness scope: no harness in this folder; /dts2:setup to start."
   fi
 }
 print_scope

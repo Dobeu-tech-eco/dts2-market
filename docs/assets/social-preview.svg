@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="dt, a Claude Code plugin. One task to a reviewed pull request. You approve the plan, then it builds, reviews and verifies, and you approve before it ships.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="dts2, a Claude Code plugin. One task to a reviewed pull request. You approve the plan, then it builds, reviews and verifies, and you approve before it ships.">
   <rect width="1280" height="640" fill="#1A1A2E"/>
   <rect width="1280" height="16" fill="#6B5CE7"/>
   <g font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
-    <text x="72" y="170" font-size="132" font-weight="800" fill="#FFF8F0">dt</text>
+    <text x="72" y="170" font-size="132" font-weight="800" fill="#FFF8F0">dts2</text>
     <text x="260" y="112" font-size="48" font-weight="700" fill="#F4A261">Claude Code plugin</text>
     <text x="260" y="170" font-size="40" font-weight="500" fill="#FFF8F0">by Dobeu Tech Solutions LLC</text>
 
@@ -22,6 +22,6 @@
       <text x="1106" y="500" fill="#1A1A2E">You approve</text>
     </g>
 
-    <text x="72" y="592" font-size="34" font-weight="500" fill="#FFF8F0">Open source (MIT)  ·  github.com/Dobeu-tech-eco/dts2-marketplace</text>
+    <text x="72" y="592" font-size="34" font-weight="500" fill="#FFF8F0">Open source (MIT)  ·  github.com/Dobeu-tech-eco/dts2-market</text>
   </g>
 </svg>

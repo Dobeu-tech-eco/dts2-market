@@ -5,35 +5,38 @@ Command reference for agents: `docs/COMMANDS.md`.
 All notable changes to dts2-harness are recorded here, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 Released versions live in this file. Work that has not been released yet lives in `changelog.d/` fragments (one file per batch) and in the `## Unreleased` section of the plugin `README.md`, until the release step joins it here.
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
-The plugin was renamed twice: `dts2-harness` became `dts2` in 4.0.0 and `dts2` became `dt` in 5.0.0. Older entries keep the command names that were current at the time.
+The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
-## [6.9.0]
+## [7.0.0]
 
 _Released 2026-12-28_
 
-A review of the whole plugin: first use, hooks, commands, docs and tests. Nothing breaking. Three defaults changed: skill sync shows its plan and needs `--apply`, the context guard stays quiet in repos you never set up, and `.harness/checks.sh` runs only where you set the plugin up yourself.
+Commands are now `/dts2:<command>`, so this plugin can sit next to `dt` from dts2-marketplace. Also a review of the whole plugin: first use, hooks, commands, docs and tests. Three defaults changed: skill sync shows its plan and needs `--apply`, the context guard stays quiet in repos you never set up, and `.harness/checks.sh` runs only where you set the plugin up yourself.
 
 ### Added
 - Root `README.md` rewritten: who it is for, one next step, real script output, what it changes on your machine and how to undo it. A short terminal animation with a full text version.
 - `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`, issue forms, `llms.txt` and a social preview image.
-- `dt` says so at session start when Python 3 is missing and the guards are off.
+- `dts2` says so at session start when Python 3 is missing and the guards are off.
 - Doctor checks `gh` and says how to fix a missing sandbox. Setup ends with what to run next.
 - `install.sh` and `install.ps1` read `DTS2_INSTALL_DIR`. `DTS2_HOME` stays the state folder.
 
 ### Changed
+- Breaking: the plugin is `dts2` in the marketplace `dts2-market`. Install it with `/plugin install dts2@dts2-market`. Commands are `/dts2:<command>`, roles are `dts2:<role>` and Cursor commands are `/dts2-<name>`. It does not replace an installed `dt@dts2`. The `.harness/` and `~/.dts2/` folders, the settings file and the `DTS2_*` variables keep their names.
+- The installers copy to `~/.dts2/dts2-market`.
 - Most hooks start Python only when there is something to judge. In a model session measured on one Linux machine, hook time fell from 66 to 10 seconds in a repo that was never set up, and from 74 to 50 seconds in one that was. Checks on `git` and `gh` commands take as long as before.
 - Hooks write state only at the root of a repo you set up. A bare `.harness` folder no longer counts as setup.
 - Messages from other agents, sessions and tools are not recorded as your prompts and do not lock a roadmap. Prompts are queued only in a repo with a harness config or a run, and the queue and the refusal logs stay out of git.
-- `/dt:onboard`, `/dt:setup` and `/dt:model` show the plan and ask before they update your other agent tools. A skill that differs is moved to `skills-archive`, never deleted, and `config.toml` keeps a backup.
+- `/dts2:onboard`, `/dts2:setup` and `/dts2:model` show the plan and ask before they update your other agent tools. A skill that differs is moved to `skills-archive`, never deleted, and `config.toml` keeps a backup.
 - Each merge guard refusal says what to do next.
-- `/dt:machine-prep` no longer enables plugins you have not installed.
+- `/dts2:machine-prep` no longer enables plugins you have not installed.
 - Clearer slash-menu descriptions for `run`, `dpp`, `dpp-full`, `fullauto`, `loop`, `learn` and `evolve`. `gtm` uses the current marketing skill names.
 - The Cursor package carries the plugin's version. The directory edition no longer claims to upgrade itself or to install outside skills.
 - `make test` runs the whole suite with pytest when it is installed, and test runs clean up their temporary folders.
 
 ### Fixed
+- `/dts2:fleet` no longer shows a running session as dead.
 - The PR receipt hook works with the current `gh` and from a subfolder, and uses only the receipt of the branch's own run.
-- `/dt:run` stops before it writes anything when setup has not run.
+- `/dts2:run` stops before it writes anything when setup has not run.
 - Each approval keeps its own backup of `.claude/settings.local.json`.
 - Read-only `gh` loops, read-only `gh api` calls with a quoted variable, and plain notes that mention push or merge are no longer refused.
 - Running the installer from the installed folder no longer removes the install. It moves a folder aside only when that folder is an earlier dts2 copy and holds nothing else, and refuses a folder that contains the clone or is inside it.
