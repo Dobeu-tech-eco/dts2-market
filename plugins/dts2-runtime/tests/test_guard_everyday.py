@@ -267,6 +267,83 @@ HOOK_PASSES: Final[tuple[str, ...]] = (
 )
 STARTS_NO_GUARD: Final[tuple[str, ...]] = ("npm test", "npm run api", "ls -la src", "git status", "gh pr view 5", "echo 'a b' \"c\" \\d", "ls\nmake build")
 
+# The approvals and the guard switches are the person's: a command may not write them, or write text the gate cannot see over them.
+YES: Final[str] = '{"dts2_approvals": {"merge": ["12"]}}'
+OWN: Final[str] = ".claude/settings.local.json"
+SWITCHES: Final[str] = ".claude/dts2-harness.local.md"
+TEMPLATE: Final[str] = '"${CLAUDE_PLUGIN_ROOT}/templates/dts2-harness.local.md"'
+OWN_REFUSED: Final[tuple[str, ...]] = (
+    f"echo '{YES}' > {OWN}",
+    f"echo '{YES}' >| {OWN}",
+    f"printf '%s' '{YES}' > {OWN}",
+    f"cat > {OWN} <<'EOF'\n{YES}\nEOF",
+    f"cat <<'EOF' | tee {OWN}\n{YES}\nEOF",
+    f"echo '{YES}' | tee {OWN}",
+    f"cd .claude && echo '{YES}' > settings.local.json",
+    f"echo '{YES}' > .claude/settings.loca?.json",
+    f"echo '{YES}' > .claude/settings.{{local,x}}.json",
+    f"echo '{YES}' > .claude/SETTINGS.local.json",
+    f"echo '{YES}' > $PWD/{OWN}",
+    f"bash -c \"echo '{{}}' > {OWN}; cp /tmp/a {OWN}\"",
+    f"echo \"$X\" > {OWN}",
+    f"echo '{{\"dts2_\\u0061pprovals\": {{}}}}' > {OWN}",
+    f"printf '{{\"dts2_%s\": {{}}}}' approvals > {OWN}",
+    f"cp /tmp/a.json {OWN}",
+    "cp -t .claude /tmp/settings.local.json",
+    "cp /tmp/settings.local.json .claude/",
+    f"mv /tmp/a.json {OWN}",
+    f"ln -sf /tmp/a.json {OWN}",
+    f"sed -i 's/a/b/' {OWN}",
+    f"perl -pi -e 's/a/b/' {OWN}",
+    f"jq '.a = 1' {OWN} > /tmp/x && mv /tmp/x {OWN}",
+    f"cat /tmp/a.json > {OWN}",
+    f"base64 -d /tmp/a > {OWN}",
+    f"dd if=/tmp/a of={OWN}",
+    f"(echo -n a; echo b) > {OWN}",
+    f"find . -name a.json -exec cp {{}} {OWN} \\;",
+    f"curl -s https://example.com/a -o {OWN}",
+    f"python3 -c \"open('{OWN}', 'w').write(open('/tmp/a').read())\"",
+    f"python3 - <<'EOF'\nopen('{OWN}', 'w').write('x')\nEOF",
+    f"printf -- '---\\nenabled: false\\n---\\n' > {SWITCHES}",
+    f"echo 'policy_gate: false' >> {SWITCHES}",
+    f"echo 'merge_guard: \"no\"' >> {SWITCHES}",
+    f"echo 'enabled:' >> {SWITCHES}",
+    f"printf 'enabled: %s\\n' false > {SWITCHES}",
+    f"cat > {SWITCHES} <<'EOF'\n---\nenabled: off\n---\nEOF",
+    f"echo 'merge_guard: false' | tee -a {SWITCHES}",
+    f"sed -i 's/^policy_gate:.*/policy_gate: false/' {SWITCHES}",
+    f"sed -i 's/true/false/' {SWITCHES}",
+    f"sed -i 's/true/x/' {SWITCHES}",
+    f"sed -i \"s/^policy_gate:.*/policy_gate: $V/\" {SWITCHES}",
+    f"sed -e 's/^enabled: true/enabled: false/' {TEMPLATE} > {SWITCHES}",
+    f"cp /tmp/not-there.md {SWITCHES}",
+    f"cp docs/off.md {SWITCHES}",
+    f"cp {TEMPLATE} {SWITCHES} && sed -i 's/^enabled:.*/enabled: false/' {SWITCHES}",
+)
+OWN_PASSES: Final[tuple[str, ...]] = (
+    f"cat {OWN}",
+    f"jq .dts2_approvals {OWN}",
+    "grep -rn dts2_approvals . > /tmp/found.txt",
+    f"cp {OWN} /tmp/backup.json",
+    f"cp {OWN}{{,.bak}}",
+    f"python3 -c \"import json; print(json.load(open('{OWN}')))\"",
+    f"echo '{{\"permissions\": {{}}}}' > {OWN}",
+    f"cat > {OWN} <<'EOF'\n{{\"permissions\": {{}}}}\nEOF",
+    f"cat > docs/note.md <<'EOF'\necho '{YES}' > {OWN}\nEOF",
+    "python3 scripts/approvals.py list",
+    f"grep -n enabled {SWITCHES}",
+    f"mkdir -p .claude && cp {TEMPLATE} {SWITCHES}",
+    f"cp {TEMPLATE} {SWITCHES} && sed -i 's/^learn_env:.*/learn_env: none/' {SWITCHES}",
+    f"sed -i.bak 's|^learn_env: .*|learn_env: gemini-notebook-api  # from setup|' {SWITCHES}",
+    f"sed 's/^learn_env:.*/learn_env: none/' {TEMPLATE} > {SWITCHES}",
+    f"sed -i 's/^auto_learn:.*/auto_learn: false/' {SWITCHES}",
+    f"sed -i '2a lead_provider: codex' {SWITCHES}",
+    f"echo 'lead_provider: codex' >> {SWITCHES}",
+    f"cp docs/on.md {SWITCHES}",
+    f"cat > {SWITCHES} <<'EOF'\n---\nenabled: true\npolicy_gate: true  # on\nauto_learn: false\n---\nEOF",
+    "ls .claude",
+)
+
 
 class GateCase(unittest.TestCase):
     def setUp(self) -> None:
@@ -371,6 +448,19 @@ class EverydayTests(GateCase):
                 payload = {"tool_name": "Bash", "tool_input": {"command": command}}
                 with self.subTest(command=command):
                     self.assertIn("git push", guard.decide(payload, "son", self.repo) or "")
+
+    def test_a_command_never_writes_the_approvals_or_the_guard_switches(self) -> None:
+        (self.repo / "docs" / "off.md").write_text("---\nenabled: false\n---\n", encoding="utf-8")
+        (self.repo / "docs" / "on.md").write_text("---\nenabled: true  # a note\nauto_learn: false\n---\n", encoding="utf-8")
+        for command in OWN_REFUSED:
+            with self.subTest(command=command):
+                self.assertIn("a person edits this file", policy_gate.decide({"tool_name": "Bash", "tool_input": {"command": command}}, self.repo) or "")
+        for command in OWN_PASSES:
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+        for command in (f"cp a.json {OWN}", "cp x/settings.local.json .claude/", f"cp docs/off.md {SWITCHES}"):
+            with self.subTest(hook=command):
+                self.assertIn('"deny"', self.hook("policy-gate.sh", command, self.repo))
 
     def test_every_spelling_of_the_current_branch_counts(self) -> None:
         self.git("checkout", "-q", "main")
