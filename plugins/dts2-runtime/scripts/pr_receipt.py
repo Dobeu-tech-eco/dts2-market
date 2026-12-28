@@ -2,7 +2,7 @@
 """PostToolUse PR-receipt hook body (hooks/pr-receipt.sh passes the payload on stdin after its cheap prefilter).
 
 On `gh pr create|edit` (or `gh api .../pulls -X POST`) make sure the PR body has a change receipt and the repo's PR template
-has the section. It runs only in a repo that uses the harness (a `.harness` folder or a settings file) and has not set
+has the section. It runs only in a repo that uses the harness (a settings file, `.harness/config.yaml` or a run) and has not set
 `enabled: false`. Never blocks: every failure goes to stderr and the exit code is 0. DTS2_GH_BIN overrides the gh binary.
 The `git push` is the plugin's one deliberate push, limited to the PR's own head branch, and only with
 pr_receipt_template_push: true outside son mode."""
@@ -196,11 +196,13 @@ def write_template() -> None:
 
 
 def hook_enabled() -> bool:
-    """True when this repo uses the harness and its settings do not say `enabled: false`."""
+    """True when this repo uses the harness and its settings do not say `enabled: false`.
+
+    A bare `.harness` folder is not enough: other hooks create it for their logs in any folder."""
     from lanes.common import SETTINGS_FILE  # noqa: PLC0415 - only a PR command needs these
     from lanes.planner import read_setting  # noqa: PLC0415
     root: Path = Path.cwd()
-    if not (root / state_io.HARNESS).is_dir() and not (root / SETTINGS_FILE).is_file():
+    if not any((root / name).exists() for name in (SETTINGS_FILE, state_io.CONFIG_REL, f"{state_io.HARNESS}/runs")):
         return False
     return read_setting(root, "enabled", "true") == "true"
 

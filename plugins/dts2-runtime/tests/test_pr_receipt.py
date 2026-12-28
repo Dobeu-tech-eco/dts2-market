@@ -218,12 +218,23 @@ class PrReceiptTests(unittest.TestCase):
         self.assertEqual((result.returncode, fx.log()), (0, ""))
         self.assertFalse((fx.repo / ".github").exists())
 
-    def test_a_harness_folder_counts_as_opted_in(self) -> None:
+    def test_a_harness_config_or_a_run_counts_as_opted_in(self) -> None:
+        for made in ("config.yaml", "runs"):
+            with self.subTest(made=made):
+                fx = Fixture("body\n")
+                (fx.repo / ".claude" / "dts2-harness.local.md").unlink()
+                (fx.repo / ".harness").mkdir()
+                (fx.repo / ".harness" / made).mkdir() if made == "runs" else (fx.repo / ".harness" / made).touch()
+                fx.run()
+                self.assertIn("pr edit", fx.log())
+
+    def test_a_harness_folder_with_only_hook_logs_is_not_opted_in(self) -> None:
         fx = Fixture("body\n")
         (fx.repo / ".claude" / "dts2-harness.local.md").unlink()
-        (fx.repo / ".harness").mkdir()
-        fx.run()
-        self.assertIn("pr edit", fx.log())
+        (fx.repo / ".harness" / "cache").mkdir(parents=True)
+        (fx.repo / ".harness" / "agents.jsonl").touch()
+        result = fx.run()
+        self.assertEqual((result.returncode, fx.log()), (0, ""))
 
     def test_enabled_false_turns_the_hook_off(self) -> None:
         fx = Fixture("body\n")
