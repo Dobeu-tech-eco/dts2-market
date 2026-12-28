@@ -63,6 +63,8 @@ def main() -> int:
     parser.add_argument("repo")
     parser.add_argument("--extra", nargs="*", default=[])
     args = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     print(json.dumps(ensure_ignored(Path(args.repo), args.extra)))
     return 0
 
