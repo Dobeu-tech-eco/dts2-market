@@ -23,6 +23,13 @@ class EnsureIgnoredTest(unittest.TestCase):
         self.assertEqual(second["added"], [])
         self.assertEqual(len(second["present"]), default_count())
 
+    def test_files_holding_prompts_or_commands_are_ignored(self) -> None:
+        repo = make_tmp_home()
+        run_script("ensure-ignored.py", str(repo))
+        lines = (repo / ".gitignore").read_text().splitlines()
+        for name in ("intake.jsonl", "intake.md", "policy-gate.log", "merge-guard.log", "agents.jsonl", "briefs/", "action-items.md"):
+            self.assertIn(f".harness/{name}", lines)
+
     def test_preserves_missing_trailing_newline(self) -> None:
         repo = make_tmp_home()
         (repo / ".gitignore").write_text("node_modules")

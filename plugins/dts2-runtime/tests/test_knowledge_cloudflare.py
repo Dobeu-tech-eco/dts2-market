@@ -176,6 +176,46 @@ class BackendTest(unittest.TestCase):
                 self.assertNotIn(TOKEN, path.read_text())
 
 
+class TokenDestinationTest(unittest.TestCase):
+    """The bearer token goes to the configured Worker over TLS and to nowhere else."""
+
+    def test_plain_http_is_refused_except_on_this_machine(self) -> None:
+        with self.assertRaisesRegex(kc.BackendError, "https"):
+            kc.CloudflareBackend("http://worker.example.com", TOKEN).meta()
+        with self.assertRaisesRegex(kc.BackendError, "https"):
+            kc.CloudflareBackend("ftp://worker.example.com", TOKEN).meta()
+
+    def test_a_redirect_is_not_followed(self) -> None:
+        seen: list[str | None] = []
+
+        class Other(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                seen.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        other = HTTPServer(("127.0.0.1", 0), Other)
+
+        class Redirect(Other):
+            def do_GET(self) -> None:
+                self.send_response(302)
+                self.send_header("Location", f"http://localhost:{other.server_address[1]}/x")
+                self.end_headers()
+
+        first = HTTPServer(("127.0.0.1", 0), Redirect)
+        for server in (first, other):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+        with self.assertRaisesRegex(kc.BackendError, "HTTP 302"):
+            kc.CloudflareBackend(f"http://127.0.0.1:{first.server_address[1]}", TOKEN).meta()
+        self.assertEqual(seen, [])
+
+
 class CliTest(unittest.TestCase):
     def test_requires_token_env(self) -> None:
         with unittest.mock.patch.dict(os.environ, {}, clear=True):

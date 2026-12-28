@@ -23,6 +23,14 @@ IGNORED_PATHS: Final[tuple[str, ...]] = (
     ".harness/skill-updates.json",
     ".harness/cache/",
     ".harness/.locks/",
+    # Prompt text, command lines, and what agents and sessions reported: kept on this machine, not in the repo.
+    ".harness/intake.jsonl",
+    ".harness/intake.md",
+    ".harness/policy-gate.log",
+    ".harness/merge-guard.log",
+    ".harness/agents.jsonl",
+    ".harness/briefs/",
+    ".harness/action-items.md",
 )
 
 

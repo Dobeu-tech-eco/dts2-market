@@ -85,6 +85,8 @@ TAIL_LINES: Final[int] = 15
 HANDOFF_LINES: Final[int] = 20
 KNOWLEDGE_GLOBS: Final[tuple[str, ...]] = ("knowledge.py", "knowledge-*.py", "knowledge_*.py")
 INCIDENTS_SCRIPT: Final[str] = "incidents.py"
+HOME_MODE: Final[int] = 0o700
+OTHERS_MASK: Final[int] = 0o077
 EXIT_OK: Final[int] = 0
 EXIT_ERROR: Final[int] = 2
 
@@ -153,12 +155,25 @@ def read_json(path: Path) -> Any:
         return None
 
 
+def private_home() -> None:
+    """Create the fleet folder for this user only: it lists every session's folder, branch and transcript path."""
+    home: Path = fleet_home()
+    try:
+        home.mkdir(parents=True, exist_ok=True, mode=HOME_MODE)
+        if home.stat().st_mode & OTHERS_MASK:
+            home.chmod(HOME_MODE)
+    except OSError:
+        return  # a filesystem without modes, or a folder someone else owns: the write itself reports any real error
+
+
 def write_json(path: Path, value: Any) -> None:
+    private_home()
     state_io.atomic_write(path, json.dumps(value, ensure_ascii=False, indent=1) + "\n")
 
 
 def append_line(path: Path, record: dict[str, Any]) -> None:
     """Append one JSON line with a single O_APPEND write, so concurrent writers never interleave."""
+    private_home()
     path.parent.mkdir(parents=True, exist_ok=True)
     data: bytes = (json.dumps(record, ensure_ascii=False) + "\n").encode(ENCODING)
     descriptor: int = os.open(str(path), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)

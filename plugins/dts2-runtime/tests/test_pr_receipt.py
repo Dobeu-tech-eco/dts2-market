@@ -211,6 +211,48 @@ class PrReceiptTests(unittest.TestCase):
         fx.run()
         self.assertTrue(fx.edited().startswith(MARKER))
 
+    def test_a_repo_that_never_opted_in_is_left_alone(self) -> None:
+        fx = Fixture("body\n")
+        (fx.repo / ".claude" / "dts2-harness.local.md").unlink()
+        result = fx.run()
+        self.assertEqual((result.returncode, fx.log()), (0, ""))
+        self.assertFalse((fx.repo / ".github").exists())
+
+    def test_a_harness_config_or_a_run_counts_as_opted_in(self) -> None:
+        for made in ("config.yaml", "runs"):
+            with self.subTest(made=made):
+                fx = Fixture("body\n")
+                (fx.repo / ".claude" / "dts2-harness.local.md").unlink()
+                (fx.repo / ".harness").mkdir()
+                (fx.repo / ".harness" / made).mkdir() if made == "runs" else (fx.repo / ".harness" / made).touch()
+                fx.run()
+                self.assertIn("pr edit", fx.log())
+
+    def test_a_harness_folder_with_only_hook_logs_is_not_opted_in(self) -> None:
+        fx = Fixture("body\n")
+        (fx.repo / ".claude" / "dts2-harness.local.md").unlink()
+        (fx.repo / ".harness" / "cache").mkdir(parents=True)
+        (fx.repo / ".harness" / "agents.jsonl").touch()
+        result = fx.run()
+        self.assertEqual((result.returncode, fx.log()), (0, ""))
+
+    def test_enabled_false_turns_the_hook_off(self) -> None:
+        fx = Fixture("body\n")
+        (fx.repo / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: false\n---\n", encoding="utf-8")
+        result = fx.run()
+        self.assertEqual((result.returncode, fx.log()), (0, ""))
+        self.assertFalse((fx.repo / ".github").exists())
+
+    def test_a_stamped_branch_never_gets_another_runs_receipt(self) -> None:
+        fx = Fixture("body\n", head="dts2/20261201-1/main")
+        fx.write_local_template(f"{MARKER}\n")
+        folder: Path = fx.repo / ".harness" / "runs" / "20261202-1"
+        folder.mkdir(parents=True)
+        (folder / "receipt.md").write_text(f"{MARKER}\nOTHER RUN\n", encoding="utf-8")
+        fx.run()
+        self.assertNotIn("OTHER RUN", fx.edited())
+        self.assertIn("not recorded", fx.edited())
+
     def test_missing_gh_exits_zero_with_message(self) -> None:
         fx = Fixture("body\n")
         result = fx.run(gh_bin="/nonexistent/gh")

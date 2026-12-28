@@ -70,6 +70,14 @@ class FleetCase(unittest.TestCase):
 
 
 class RegistryLifecycleTests(FleetCase):
+    @unittest.skipIf(os.name == "nt", "POSIX file modes")
+    def test_the_fleet_folder_is_private_to_the_user(self) -> None:
+        self.event("SessionStart")
+        self.assertEqual(fleet.fleet_home().stat().st_mode & 0o077, 0)
+        fleet.fleet_home().chmod(0o755)  # a folder an older version made
+        self.send("note")
+        self.assertEqual(fleet.fleet_home().stat().st_mode & 0o077, 0)
+
     def test_session_start_creates_entry(self) -> None:
         self.assertIsNone(self.event("SessionStart"))
         entry = self.entry()
