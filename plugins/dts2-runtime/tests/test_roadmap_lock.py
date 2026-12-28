@@ -85,7 +85,7 @@ class GrantTests(unittest.TestCase):
         self.assertTrue(approvals.grant(self.repo, "roadmap", "abc"))
         self.assertEqual(settings(self.repo), {"dts2_approvals": {"roadmap": ["abc"]}})
         self.assertTrue(approvals.is_human_approved("roadmap", "abc", self.repo))
-        self.assertFalse((self.repo / (approvals.MARKER_REL + ".bak")).exists())
+        self.assertEqual(list((self.repo / ".claude").glob("*.bak*")), [])
 
     def test_adds_to_existing_keeps_other_keys_and_backs_up(self) -> None:
         path: Path = self.repo / approvals.MARKER_REL
@@ -96,7 +96,7 @@ class GrantTests(unittest.TestCase):
         data = settings(self.repo)
         self.assertEqual(data["permissions"], {"allow": ["x"]})
         self.assertEqual(data["dts2_approvals"], {"merge": ["42"], "roadmap": ["old", "new"]})
-        self.assertEqual((self.repo / (approvals.MARKER_REL + ".bak")).read_text(encoding="utf-8"), original)
+        self.assertEqual([p.read_text(encoding="utf-8") for p in (self.repo / ".claude").glob("*.bak-*")], [original])
 
     def test_dedupes(self) -> None:
         approvals.grant(self.repo, "roadmap", "abc")

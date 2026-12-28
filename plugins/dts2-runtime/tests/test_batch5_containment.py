@@ -215,7 +215,7 @@ class ApprovalTests(unittest.TestCase):
         folder.mkdir()
         (folder / "settings.local.json").write_text(json.dumps({"dts2_approvals": {"merge": ["42"]}}), encoding="utf-8")
         (self.repo / ".claude").symlink_to("shared")
-        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+        self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
         self.git("add", "-f", "-A")
         self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
 
