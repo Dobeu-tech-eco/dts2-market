@@ -118,7 +118,7 @@ class StillRefused(unittest.TestCase):
                 self.assert_refused(command, "admin-flag")
 
     def test_free_dollar_arguments(self) -> None:
-        for command in ('gh run view "$id" --log-failed', 'gh pr view "$N"'):
+        for command in ('gh run rerun "$id" --failed', 'gh pr edit "$N"', "gh -R $R pr view 5"):
             with self.subTest(command=command):
                 self.assert_refused(command, "admin-flag")
 
@@ -165,7 +165,8 @@ class StillRefused(unittest.TestCase):
             "gh pr create --editor --body-file - <<'EOF'\ngit push --force\nEOF",
             "env cat <<'EOF'\ngit push --force\nEOF",                           # a wrapper
             "X=1 cat <<'EOF'\ngit push --force\nEOF",                           # an assignment
-            "cat > a.md <<'EOF'; ls\ngit push --force\nEOF",                     # a second command
+            "cat > a.md <<'EOF'; ./x\ngit push --force\nEOF",                    # a second command that can run a file
+            "cat > a.md <<'EOF'; cp a.md b\ngit push --force\nEOF",              # or move it
             "git commit -c HEAD -F - <<'EOF'\ngit push --force\nEOF",            # an option outside the list
             "/bin/cat > a.md <<'EOF'\ngit push --force\nEOF",                    # a path as the command
             "cat > \"$F\" <<'EOF'\ngit push --force\nEOF",                       # an expanded target
