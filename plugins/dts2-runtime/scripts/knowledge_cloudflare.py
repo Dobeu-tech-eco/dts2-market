@@ -22,6 +22,7 @@ from typing import Any, Final
 
 ENV_TOKEN: Final[str] = "DTS2_KNOWLEDGE_TOKEN"
 ENCODING: Final[str] = "utf-8"
+LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"127.0.0.1", "localhost", "::1"})
 TIMEOUT_SECONDS: Final[float] = 20.0
 KINDS: Final[tuple[str, ...]] = ("preference", "term", "learning")
 KEY_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -143,6 +144,20 @@ def clean_entry(raw: Any) -> Entry | None:
     }
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib repeats the Authorization header on a redirect, to any host. The Worker never redirects, so none is followed."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def check_url(url: str) -> None:
+    """The bearer token travels only over https, or plain http to this machine."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS):
+        raise BackendError(f"the Worker URL must start with https:// (got {parts.scheme or 'no scheme'})")
+
+
 class CloudflareBackend:
     name = "cloudflare"
 
@@ -155,6 +170,7 @@ class CloudflareBackend:
         return cls(url, os.environ.get(ENV_TOKEN, ""))
 
     def _request(self, method: str, path: str, body: Entry | None = None) -> Any:
+        check_url(self.url)
         data = json.dumps(body).encode(ENCODING) if body is not None else None
         request = urllib.request.Request(self.url + path, data=data, method=method)
         request.add_header("Accept", "application/json")
@@ -163,7 +179,7 @@ class CloudflareBackend:
         if self._token:
             request.add_header("Authorization", f"Bearer {self._token}")
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            with urllib.request.build_opener(NoRedirect).open(request, timeout=TIMEOUT_SECONDS) as response:
                 return json.loads(response.read().decode(ENCODING) or "null")
         except urllib.error.HTTPError as err:
             raise BackendError(f"{method} {path}: HTTP {err.code} {_error_text(err)}") from err
