@@ -46,7 +46,9 @@ FILE_LIMIT: Final[int] = 512
 NOTE: Final[str] = (
     "> Directory edition: do not run bundled scripts or hooks, a package launcher, "
     "or a download piped into a shell. Do not read tokens or credential files from the machine. "
-    "Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.\n"
+    "Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. "
+    "Do not install outside skills: where a step says to install one, use it only if it is already installed, "
+    "and otherwise do that work yourself.\n"
 )
 REPLACEMENTS: Final[tuple[tuple[str, str], ...]] = (
     ("`GH_TOKEN`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK`", "`a GitHub token` or the SSH agent socket"),
@@ -88,7 +90,7 @@ BANNED: Final[tuple[str, ...]] = (
 )
 DIRECTORY_SECTION: Final[str] = """## Directory edition
 
-This folder is the instruction edition published to the Claude plugin directory. It contains skills, roles, and documents. It does not contain hooks or scripts. The directory accepts those only from a Verified organization.
+This folder is the instruction edition prepared for the Claude plugin directory. It contains skills, roles, and documents. It does not contain hooks or scripts. The directory accepts those only from a Verified organization.
 
 Follow each skill with Claude's own tools. When a step names a file under `scripts/` or `hooks/`, do the work the step describes and write the files it names. Configure remote connections through Claude Code. Enter credentials only in the masked configuration field for the connection. Do not download a program and run it.
 
@@ -114,6 +116,21 @@ REQUIREMENTS_TO: Final[str] = """## Requirements
 
 This edition does not include Python scripts or shell hooks. The full harness, which needs Python 3.10 or newer and bash, installs from the GitHub marketplace named dts2.
 """
+# Whole source lines the edition replaces, by file and line start: it installs no outside skill and cannot upgrade itself.
+LINE_REWRITES: Final[tuple[tuple[str, str, str], ...]] = (
+    ("README.md", "The check that runs before every run command also refreshes marketplaces", ""),
+    ("skills/run/SKILL.md", "**First contact (code-review, once per repo).**",
+     "**First contact (code-review, once per repo).** If the repo has no `.harness/` directory: if the `code-review` "
+     "skill is already installed, use it on the repo and show its findings. Then write the marker: "
+     "`mkdir -p .harness && date +%F > .harness/seen`."),
+    ("skills/run/SKILL.md", "**Run-trigger check-in (loop-me).**",
+     "**Run-trigger check-in (loop-me).** Before dispatching any builder, if the `loop-me` skill is already installed, "
+     "use it to check in with the user on the task and what they expect; fold what they say into the task text."),
+    ("skills/setup/SKILL.md", "First, check for a `.harness/` directory",
+     "First, check for a `.harness/` directory at the project root. If there is none: if the `code-review` skill is "
+     "already installed, use it on the repo and show its findings. Then write the marker with "
+     "`mkdir -p .harness && date +%F > .harness/seen`."),
+)
 CHANGELOG_ENTRY: Final[str] = """## [6.0.1]
 
 _Released 2026-11-26_
@@ -277,6 +294,18 @@ def _rewrite_markdown(rel: str, text: str) -> str:
         text = "\n".join(
             replacement if line.startswith(prefix) else line for line in text.split("\n")
         )
+    for target, start, replacement in LINE_REWRITES:
+        if rel != target:
+            continue
+        lines = text.split("\n")
+        hits = [index for index, line in enumerate(lines) if line.startswith(start)]
+        if not hits:
+            raise SystemExit(f"{rel} line starting {start!r} changed; update directory_edition.py")
+        if replacement:
+            lines[hits[0]] = replacement
+        else:
+            del lines[hits[0]:hits[0] + 2]
+        text = "\n".join(lines)
     if rel.startswith("skills/") or rel.startswith("agents/"):
         text = _insert_note(text)
     if rel == "README.md":
