@@ -104,8 +104,16 @@ class SkillInstructionTests(unittest.TestCase):
         for text in (model, setup, onboard):
             self.assertIn("lead_skills.py", text)
         self.assertIn("sync --agents", model)
-        self.assertIn("do not ask", setup)
-        self.assertIn("do not ask", onboard)
+
+    def test_onboard_and_setup_ask_before_the_sync_writes(self) -> None:
+        for rel in (("setup", "phase-1-interview-a.md"), ("onboard", "SKILL.md")):
+            text: str = PLUGIN_ROOT.joinpath("skills", *rel).read_text(encoding="utf-8")
+            self.assertIn('lead_skills.py" gaps --agents', text, rel)
+            self.assertIn('--home "$HOME" --yes`', text, rel)
+            self.assertIn("Update them? yes / no (default no)", text, rel)
+            self.assertIn("archives", text, rel)
+            for silent in ("sync is silent", "without asking"):
+                self.assertNotIn(silent, text, rel)
 
 
 if __name__ == "__main__":

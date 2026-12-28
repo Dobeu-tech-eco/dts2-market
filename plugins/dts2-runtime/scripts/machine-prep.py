@@ -273,7 +273,8 @@ def run_change(args: argparse.Namespace, claude_home: Path, profile: dict, apply
     except UsageScanError as err:
         print(f"usage scan failed, nothing changed: {err}", file=sys.stderr)
         return 2
-    result: dict = tiers.tier_plan(settings, profile, synced_plugins(claude_home), usage, args.tier)
+    installed: set[str] = set(load_json(claude_home / "plugins" / INSTALL_RECORDS).get("plugins") or {})
+    result: dict = tiers.tier_plan(settings, profile, synced_plugins(claude_home), usage, args.tier, installed)
     planned: dict = result["settings"]
     changes: list[str] = diff_settings(settings, planned, result["protected"])
     print("\n".join(changes) if changes else "Already matches the profile.")
@@ -290,14 +291,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["audit", "plan", "apply"])
     parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE)
-    parser.add_argument("--home", type=Path, default=Path.home())
+    parser.add_argument("--home", type=Path)
     parser.add_argument("--claude-home", type=Path, help="Override, e.g. /mnt/c/Users/<you>/.claude from WSL")
     parser.add_argument("--tier", choices=list(tiers.TIERS), help="Default: profile claude.defaultTier")
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="Usage window for the usage counts")
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="Repo to check for project overrides")
     args = parser.parse_args()
     profile: dict = with_keep_list(load_json(args.profile), Path.cwd())
-    claude_home: Path = args.claude_home or args.home / ".claude"
+    # An explicit --claude-home or --home wins; else CLAUDE_CONFIG_DIR, where Claude Code then keeps its settings.
+    config_dir: str = "" if args.home else os.environ.get("CLAUDE_CONFIG_DIR", "")
+    args.home = args.home or Path.home()
+    claude_home: Path = args.claude_home or (Path(config_dir) if config_dir else args.home / ".claude")
     if args.command == "audit":
         return run_audit(args, claude_home, profile)
     return run_change(args, claude_home, profile, apply=args.command == "apply")

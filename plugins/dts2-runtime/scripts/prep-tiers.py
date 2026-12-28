@@ -63,9 +63,10 @@ def duplicate_skills(roots: dict[str, Path]) -> SkillMap:
     return {name: ids for name, ids in sorted(seen.items()) if len(ids) > 1}
 
 
-def plan_marketplace(current: dict[str, bool], keep: set[str], add_missing: bool = True) -> dict[str, bool]:
+def plan_marketplace(current: dict[str, bool], keep: set[str], installed: set[str] | None = None) -> dict[str, bool]:
+    """Keep-set plugins stay on. One absent from settings is added only when it is installed (None = not known)."""
     planned: dict[str, bool] = {k: (k in keep) for k in current if not k.endswith(SYNCED_SUFFIX)}
-    for key in keep if add_missing else set():
+    for key in keep if installed is None else keep & installed:
         planned.setdefault(key, True)
     return planned
 
@@ -88,17 +89,18 @@ def light_plugins(current: dict[str, bool], rules: dict, synced: list[dict[str, 
 
 
 def standard_plugins(current: dict[str, bool], rules: dict, synced: list[dict[str, str]],
-                     usage: dict[str, int]) -> dict[str, bool]:
+                     usage: dict[str, int], installed: set[str] | None = None) -> dict[str, bool]:
     count: int = int(rules.get("keepSyncedTopN", DEFAULT_TOP_N))
     kept: set[str] = top_synced(synced, usage, count) | set(rules.get("keepSyncedPlugins", []))
-    planned: dict[str, bool] = plan_marketplace(current, set(rules["enabledPlugins"]))
+    planned: dict[str, bool] = plan_marketplace(current, set(rules["enabledPlugins"]), installed)
     kept_flags: dict[str, bool] = {i: (i in kept) for i in switchable_ids(synced)}
     kept_current: dict[str, bool] = {k: v for k, v in current.items() if k.endswith(SYNCED_SUFFIX)}
     return {**planned, **kept_current, **kept_flags}
 
 
-def strict_plugins(current: dict[str, bool], rules: dict, synced: list[dict[str, str]]) -> dict[str, bool]:
-    planned: dict[str, bool] = plan_marketplace(current, set(rules["enabledPlugins"]))
+def strict_plugins(current: dict[str, bool], rules: dict, synced: list[dict[str, str]],
+                   installed: set[str] | None = None) -> dict[str, bool]:
+    planned: dict[str, bool] = plan_marketplace(current, set(rules["enabledPlugins"]), installed)
     kept_current: dict[str, bool] = {k: v for k, v in current.items() if k.endswith(SYNCED_SUFFIX)}
     per_id: dict[str, bool] = {i: False for i in switchable_ids(synced)}
     return {**planned, **kept_current, **per_id}
@@ -117,7 +119,7 @@ def protect(plugins: dict[str, bool], synced: list[dict[str, str]], patterns: li
 
 
 def tier_plan(settings: dict, profile: dict, synced: list[dict[str, str]],
-              usage: dict[str, int], tier: str | None = None) -> dict:
+              usage: dict[str, int], tier: str | None = None, installed: set[str] | None = None) -> dict:
     """Return {"settings": planned settings, "protected": [ids kept on for requiredByHarness], "tier": name}.
 
     Strict turns syncClaudeAiPlugins off unless a requiredByHarness plugin is synced; then it
@@ -132,9 +134,9 @@ def tier_plan(settings: dict, profile: dict, synced: list[dict[str, str]],
     if chosen == "light":
         plugins = light_plugins(current, rules, synced, usage)
     elif chosen == "standard":
-        plugins = standard_plugins(current, rules, synced, usage)
+        plugins = standard_plugins(current, rules, synced, usage, installed)
     else:
-        plugins = strict_plugins(current, rules, synced)
+        plugins = strict_plugins(current, rules, synced, installed)
         sync_off = not required_synced(synced, patterns)
         extra = {SKILLS_SYNC_KEY: False, **({SYNC_KEY: False} if sync_off else {})}
         extra.update({SYNC_KEY: True} if not sync_off and settings.get(SYNC_KEY) is False else {})
