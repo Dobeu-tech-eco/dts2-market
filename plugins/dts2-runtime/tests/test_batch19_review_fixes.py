@@ -398,6 +398,7 @@ class StopHookTests(StopHookCase):
 class PrReceiptApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = Path(tempfile.mkdtemp(prefix="dts2-b19r-"))
+        (self.dir / ".harness" / "runs").mkdir(parents=True)  # the receipt hook runs only in a repo that was set up
         gh = self.dir / "gh"
         gh.write_text(f'#!/usr/bin/env bash\necho "$*" >> "{self.dir}/gh.log"\nexit 1\n', encoding="utf-8")
         gh.chmod(0o755)
@@ -421,6 +422,10 @@ class PrReceiptApiTests(unittest.TestCase):
 
     def test_a_plain_listing_is_not_a_pr_create(self) -> None:
         self.assertFalse(self.reached_gh("gh api repos/o/r/pulls"))
+
+    def test_a_repo_that_was_never_set_up_is_left_alone(self) -> None:
+        (self.dir / ".harness" / "runs").rmdir()
+        self.assertFalse(self.reached_gh("gh api repos/o/r/pulls -X POST --input b.json"))
 
     def test_an_explicit_post_still_works(self) -> None:
         self.assertTrue(self.reached_gh("gh api repos/o/r/pulls -X POST --input b.json"))

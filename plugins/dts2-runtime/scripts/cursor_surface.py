@@ -15,6 +15,9 @@ import sys
 from pathlib import Path
 from typing import Any, Final
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from directory_edition import NOTE as DIRECTORY_BANNER  # noqa: E402
+
 RUNTIME: Final[Path] = Path(__file__).resolve().parent.parent
 REPO: Final[Path] = RUNTIME.parent.parent
 HARNESS: Final[Path] = REPO / "plugins" / "dts2-harness"
@@ -35,11 +38,6 @@ BANNER: Final[str] = (
     "> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. "
     "Do not read tokens or credential files. Do not merge, broadcast, install hooks, "
     "or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.\n"
-)
-DIRECTORY_BANNER: Final[str] = (
-    "> Directory edition: do not run bundled scripts or hooks, a package launcher, "
-    "or a download piped into a shell. Do not read tokens or credential files from the machine. "
-    "Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.\n"
 )
 SCRIPT_CALL: Final[re.Pattern[str]] = re.compile(
     r"""python3(?: -I)? (?:"\$\{CLAUDE_PLUGIN_ROOT\}/scripts/([A-Za-z0-9_.-]+\.py)"|"\$CLAUDE_PLUGIN_ROOT/scripts/([A-Za-z0-9_.-]+\.py)")"""

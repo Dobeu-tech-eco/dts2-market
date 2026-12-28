@@ -224,3 +224,10 @@ def test_package_version_follows_the_plugin() -> None:
     result = subprocess.run(["python3", "-c", code], cwd=PLUGIN_ROOT / "scripts", capture_output=True, text=True, check=True)
     package, plugin = result.stdout.split()
     assert package == plugin
+
+
+def test_every_page_carries_the_cursor_note_and_not_the_directory_one() -> None:
+    pages: list[Path] = [*(REPO / ".cursor").rglob("*.md"), *(PACKAGE / "skills").rglob("*.md"), *(PACKAGE / "commands").rglob("*.md")]
+    texts: dict[str, str] = {str(page.relative_to(REPO)): page.read_text(encoding="utf-8") for page in pages}
+    assert [name for name, text in texts.items() if "> Directory edition:" in text] == []
+    assert sum("> Cursor edition:" in text for text in texts.values()) > 100
