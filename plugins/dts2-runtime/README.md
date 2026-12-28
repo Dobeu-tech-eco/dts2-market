@@ -64,7 +64,7 @@ Uninstall:
 
 Uninstalling leaves your repos alone. `.harness/` folders, `.claude/dts2-harness.local.md` and `~/.dts2/` stay until you delete them.
 
-It also leaves the permission profile that `/dt:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added.
+It also leaves the permission profile that `/dt:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
 
 ### Coming from dts2 or dts2-harness
 
@@ -126,7 +126,7 @@ Which command to use when: [docs/GUIDE.md](docs/GUIDE.md). Exact invocation of e
 
 **Lanes.** A lane is one stream of work on its own git branch and worktree (a separate checkout of the repo). `/dt:dpp` runs several lanes in parallel. A head session plans them, supervises them, merges them in order and writes one report. Each lane is run by a headless worker that commits but never pushes. The docs call these workers "sons".
 
-**Receipts.** A receipt is the written record of a run: what was planned, built, checked and shipped. It is saved in `.harness/receipts/` and added to the pull request. Run records and receipts stay out of git.
+**Receipts.** A receipt is the written record of a run: what was planned, built, checked and shipped. It is saved as `.harness/runs/<stamp>/receipt.md` and added to the pull request. Run records and receipts stay out of git.
 
 **Lessons.** Reviewer findings become per-repo lessons in `.harness/lessons.md`. Later runs read them. `/dt:learn` consolidates them.
 
@@ -285,7 +285,7 @@ Copy `templates/TEAM.md` to `TEAM.md` at the repo root (or `.harness/TEAM.md`) w
 | `DTS2_BIN_GROK` | Full path to the `grok` binary when it is off your PATH. | No |
 | `DTS2_UNATTENDED` | Set to `1` to enable unattended mode, same as `autonomy: unattended`. | No |
 | `DTS2_KNOWLEDGE_TOKEN` | Token for the Cloudflare knowledge backend of `/dt:knowledge`. | Yes |
-| `DTS2_PR_RECEIPT_KEY_FILE` | Path to the key file that signs receipts. The hook fails closed if the file is unreadable or empty. | Yes (the file) |
+| `DTS2_PR_RECEIPT_KEY_FILE` | Path to the key file for `scripts/receipts_sign.py`, which you run by hand to sign or check a receipt. It stops when the file is unreadable or empty. No hook signs receipts. | Yes (the file) |
 
 Keep secrets out of chat, repos and the roster file. Secrets never go into logs or action items, and missing variables are recorded by name only. For API-key providers, store the key in your keyring and reference it with `apiKeyRef` (see [docs/API-AGENTS.md](docs/API-AGENTS.md)).
 
@@ -331,7 +331,7 @@ Run `python3 scripts/doctor.py` first. It reports Python, git, the `claude` CLI,
 
 - **`/dt:` commands do not appear.** Restart Claude Code or run `/reload-plugins`, then check that `/plugin` shows `dt` as enabled.
 - **Every role shows up twice.** An older `harness`, `harness-ops` or `dts2` copy is still enabled. Disable it under `/plugin`, Installed, or run `/dt:machine-prep`.
-- **Settings changes do nothing.** Edits to `.claude/dts2-harness.local.md` need a Claude Code restart.
+- **Settings changes do nothing.** Hooks read `.claude/dts2-harness.local.md` each time they run. If switching something off has no effect, check that git does not track the file: `git ls-files .claude`. A running `/dt:run` keeps the settings it started with.
 - **A merge or push was denied.** The policy gate or the merge guard is working as designed. Read the reason in `.harness/policy-gate.log` or `.harness/merge-guard.log`. If you want the merge, add your approval under `dts2_approvals` in `.claude/settings.local.json`. Details: [docs/GUIDE.md](docs/GUIDE.md).
 - **The first push to a new, empty repo is refused.** If the remote has no default branch yet, do the first push yourself in your own terminal: `git push -u origin main`.
 - **`dpp` on native Windows asks for `unsafe_no_sandbox`.** Claude Code has no OS sandbox there, so spawn needs that approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env still apply. WSL2 gives full sandboxing ([docs/RUNTIMES.md](docs/RUNTIMES.md)).

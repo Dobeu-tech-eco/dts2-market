@@ -21,6 +21,8 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Offer setup before the optional Composio question in `/dt:go` | A new repo is asked about an add-on first. |
 | Ask before setup installs the code review skill | It is the one thing setup installs before you answer anything. |
 | A small practice project | It lets people try a run without risking real code. |
+| One question for a teammate who clones a repo that already uses `dt` | They get the prompt queue and logs, but not the repo's own checks, and nothing tells them why. |
+| A repo check in `doctor.py` | It checks the machine only. It could say why a setting or an approval has no effect in this repo. |
 
 ## Commands
 
@@ -38,6 +40,16 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Remove old logs after a set time | Nothing expires today. |
 | Publish what a run costs, measured on real tasks | The README cannot answer that question yet. |
 | Compare `dt` with plain Claude Code on the same tasks | There is no measured evidence either way. |
+| A CI job that checks for a change receipt | The hooks run only on machines that have `dt`, so a team cannot require a receipt yet. |
+| Remember deletions in the Cloudflare knowledge store | A deleted entry comes back at the next sync. |
+
+## Hooks
+
+| Item | Why |
+|---|---|
+| Accept `git push -u origin "$(git branch --show-current)"` | The guard refuses it today, and agents write it often. |
+| Allow the first push to a remote with no branches | A person has to do it by hand today. |
+| One user setting that keeps the check and fleet hooks to repos that use `dt` | Today you switch them off repo by repo. |
 
 ## Platforms
 

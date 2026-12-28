@@ -39,7 +39,7 @@ It explains the roles and commands, then tells you where to start. It asks befor
 
 ## See real output
 
-This is what three of the scripts inside `dt` print. No AI model ran, so this shows the checks around the work, not a full session. It was captured on 2026-12-28 at version 6.8.3, from the root of a clone of this repository.
+This is what three of the scripts inside `dt` print. No AI model ran, so this shows the checks around the work, not a full session. It was captured on 2026-12-28, from the root of a clone of this repository.
 
 ```console
 # 1. How far along is the project? This is the script behind /dt:check-in.
@@ -73,7 +73,7 @@ The sample project is made up and lives in [docs/assets/demo](docs/assets/demo).
 
 | When | What changes |
 |---|---|
-| You install it | Its hooks run in every project. They check git and deploy commands, and run your type check and lint on changed files when a turn ends. In a repo you set up they also save a handoff note, and log the reason for each refused command, in `.harness/`. Some state goes in `~/.dts2/`. |
+| You install it | Its hooks run in every project. They check git and deploy commands, and run your type check and lint on changed files when a turn ends. In a repo where someone set up `dt` they also save a handoff note, and log the reason for each refused command, in `.harness/`. Some state goes in `~/.dts2/`. |
 | You run `/dt:onboard` | It copies the `dt` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It asks first, and moves any skill it replaces into that tool's `skills-archive` folder. |
 | You run `/dt:setup` in a repo | The first time, it installs a code review skill and shows what it finds. After you approve the end state, it writes `.harness/`, `.claude/dts2-harness.local.md`, lines in `.gitignore`, a marked block in `CLAUDE.md` or `AGENTS.md`, and starter CI and runbook files where none exist. |
 | You run `/dt:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dt` version and installs it. It also writes a permission profile to `.claude/settings.local.json`, so a run does not stop at every permission prompt, and keeps a backup next to it. |
@@ -99,7 +99,7 @@ The first line refreshes the catalog. The second one, typed in a terminal, moves
 
 This removes the plugin and its hooks. The files in the table above stay until you delete them. In `CLAUDE.md` and `AGENTS.md`, delete the block between `<!-- dts2:start -->` and `<!-- dts2:end -->`.
 
-Uninstalling does not remove the permission profile that `/dt:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove `autonomy: unattended` from `.claude/dts2-harness.local.md`.
+Uninstalling does not remove the permission profile that `/dt:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
 
 Coming from an older name? Uninstall the old plugin first (`/plugin uninstall dts2@dts2`, or `dts2-harness@dts2` before 4.0), then install `dt@dts2`. Settings and `.harness/` state are unchanged.
 

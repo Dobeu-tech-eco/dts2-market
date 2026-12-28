@@ -245,8 +245,21 @@ class SandboxRelaxTests(unittest.TestCase):
         self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
         self.assertFalse(self.record.exists())
 
+    def test_ensure_run_cli_changes_nothing_in_a_repo_that_was_never_set_up(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            err = io.StringIO()
+            with mock.patch.object(sys, "argv", ["unattended.py", "ensure-run", "--cwd", str(root)]), \
+                    mock.patch.object(unattended, "prepare_sandbox", return_value=None), \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(unattended.main(), 1)
+            self.assertIn("run /dt:setup first", err.getvalue())
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_ensure_run_cli_exits_nonzero_with_the_grant_instructions(self) -> None:
         self.revoke()
+        (self.root / ".harness").mkdir(exist_ok=True)
+        (self.root / ".harness" / "config.yaml").touch()
         err = io.StringIO()
         with mock.patch.object(sys, "argv", ["unattended.py", "ensure-run", "--cwd", str(self.root)]), \
                 mock.patch.object(unattended, "prepare_sandbox", return_value=PROBE_FAILURE), \

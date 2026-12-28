@@ -33,6 +33,7 @@ POLICY: Final[Path] = PLUGIN_ROOT / "templates" / "policy.json"
 SCOPES: Final[tuple[str, ...]] = ("project", "local", "user")
 LOCAL_SETTINGS: Final[str] = ".claude/dts2-harness.local.md"
 AUTONOMY_KEY: Final[str] = "autonomy"
+WORKSPACE_MANIFEST: Final[str] = ".harness-workspace.yaml"
 AUTONOMY_UNATTENDED: Final[str] = "unattended"
 ENV_VAR: Final[str] = "DTS2_UNATTENDED"
 # What the sandbox block becomes when the OS sandbox cannot start on this machine (verified on a confined Linux seat): the sandbox is
@@ -293,6 +294,11 @@ def relaxed_banner(relaxed: dict[str, Any]) -> str:
         "  The strict block returns on its own the next time a probe passes (re-run this command)."])
 
 
+def was_set_up(cwd: Path) -> bool:
+    """True when `cwd` or a folder above it holds a harness config or a workspace manifest: the same signs scope-check.py reads."""
+    return (cwd / CONFIG_REL).is_file() or any((folder / WORKSPACE_MANIFEST).is_file() for folder in (cwd, *cwd.parents))
+
+
 def ensure_run_profile(cwd: Path) -> dict[str, Any]:
     """Configure the permission profile and both autonomy flags for a harness run."""
     changed: list[str] = []
@@ -417,6 +423,8 @@ def main() -> int:
         return 0
     try:
         if args.command == "ensure-run":
+            if not was_set_up(cwd):  # writing the profile first would create a config, and the run would then skip setup
+                raise ProfileError("no harness in this folder, so nothing was changed; run /dt:setup first")
             result = ensure_run_profile(cwd)
         else:
             home: Path = Path(args.home).resolve() if args.home else Path.home()
