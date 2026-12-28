@@ -19,8 +19,8 @@ Use this package when you work in Cursor. Commands are `/dt-<name>`, not `/dt:<n
 
 | Piece | Path | Cursor name |
 |---|---|---|
-| Skills | `skills/dt-<name>/SKILL.md` (27) plus `skills/dt/SKILL.md` | `/dt-<name>` and `/dt`. `disable-model-invocation: true` so they run when invoked. |
-| Commands | `commands/dt-*.md` (27) | Same procedure as the matching skill |
+| Skills | `skills/dt-<name>/SKILL.md` (29) plus `skills/dt/SKILL.md` | `/dt-<name>` and `/dt`. `disable-model-invocation: true` so they run when invoked. |
+| Commands | `commands/dt-*.md` (29) | Same procedure as the matching skill |
 | Gate | `scripts/dt_gate.py` | Approvals, scaffold, preflight, check-in |
 | Rule | `rules/instruction-edition.mdc` | `alwaysApply: false`. It is not attached to every chat, and invoking a command does not prove the rule was attached. The gate enforces the stops. |
 | Logo | `assets/icon.png` | The existing listing icon |
@@ -78,8 +78,6 @@ cp -R /tmp/dts2-cursor-plugin/plugins/dt-cursor ~/.cursor/plugins/local/dt
 If `dt.previous` already exists, pick another name. The move keeps the previous folder.
 
 Use a real copy. Cursor skips a symlink in `~/.cursor/plugins/local` when the target sits outside that folder. Reload the window. Open Customize and confirm the skill `dt` and the command `dt-check-in`. On Enterprise, local imports stay off until an admin turns on Allow Local Plugin Imports. If a marketplace plugin named `dt` is already installed, that install wins over the local copy.
-
-Do not install the cached `dts2-harness` 2.1.0 tree at ref `c4f5e8d`. That cache has a Claude manifest and no Cursor commands, and the machines checked so far do not list it in `.cloud-plugin-manifest.json`.
 
 Leave `~/.claude/plugins` alone. Do not reset, clean, or check out another branch in an existing clone.
 
