@@ -1,6 +1,6 @@
 ---
 name: fullauto
-description: dpp-full with autopilot forced on, looping until a check-in reports nothing outstanding. Use when the user says fullauto, run everything, or finish the end state unattended.
+description: Finish everything outstanding, unattended. Runs dpp-full with autopilot forced on until a check-in reports nothing left. Use when the user says fullauto, run everything, or finish the end state unattended.
 disable-model-invocation: true
 ---
 

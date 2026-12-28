@@ -19,7 +19,7 @@ A scout report whose first line is `PARTIAL: hit turn cap at <step>` is not the 
 
 ## 2. GTM deep-dive
 Before the pipeline, run a short deep-dive.
-- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle: the rebrand direction is already approved, so treat it as fixed.
+- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle.
 - Ask one to three clarifying questions, only on what is still open: positioning angle, primary audience, launch goal and date, priority channels.
 - Offer to re-run the deep-interview project parse (the end-to-end sectioned parse) to feed GTM. If the user declines or is away, proceed from the existing end state.
 - Write the answers into `.agents/product-marketing-context.md` as inputs.
@@ -39,6 +39,8 @@ Canonical order (the full pipeline):
 6. `/marketing-skills:copy-editing`
 7. `/marketing-skills:launch-strategy`
 8. `/marketing-skills:analytics-tracking` — runs only when selected (analytics fact true).
+
+Current marketing-skills releases list four of these under other names. When a name above is not installed, run the matching one in the same position: use `product-marketing` for `product-marketing-context`, `cro` for `page-cro`, `launch` for `launch-strategy` and `analytics` for `analytics-tracking`.
 
 ## 5. Outputs
 Write to `.harness/gtm/<stamp>/` (`<stamp>` = `YYYYMMDD-HHMM`):

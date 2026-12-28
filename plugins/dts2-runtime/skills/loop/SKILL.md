@@ -1,6 +1,6 @@
 ---
 name: loop
-description: "Research one role instruction on a frozen receipt batch with fixed token and time caps, one metric, and mechanical keep or revert. Proposes improvements for dt:deliver; never approves effects."
+description: "Improve one role instruction by measured experiment. Replays past receipts under fixed token and time caps and keeps a change only if one metric improves. Proposes it for dt:deliver; never approves effects."
 ---
 
 # Loop — bounded research on one role
