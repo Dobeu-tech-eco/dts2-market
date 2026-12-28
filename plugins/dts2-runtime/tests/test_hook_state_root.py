@@ -1,0 +1,144 @@
+"""Hooks write state only at the git root of a repo that opted in, and read its settings from any subfolder."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from typing import Any, Final
+
+from helpers import PLUGIN_ROOT, make_tmp_home
+
+HOOKS: Final[Path] = PLUGIN_ROOT / "hooks"
+SETTINGS: Final[str] = ".claude/dts2-harness.local.md"
+FORCE_PUSH: Final[str] = "git push --force origin feature"
+PUSH_MAIN: Final[str] = "git push origin main"
+
+
+def run_hook(name: str, cwd: Path, body: dict[str, Any], *args: str, path: str | None = None) -> subprocess.CompletedProcess[str]:
+    env: dict[str, str] = {k: v for k, v in os.environ.items() if not k.startswith(("DTS2_", "CLAUDE_"))}
+    env |= {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "HOME": str(cwd), "PWD": str(cwd)}
+    if path is not None:
+        env["PATH"] = path
+    return subprocess.run([str(shutil.which("bash")), str(HOOKS / name), *args], input=json.dumps({"cwd": str(cwd), **body}),
+                          capture_output=True, text=True, cwd=str(cwd), env=env, check=False)
+
+
+def bash(command: str) -> dict[str, Any]:
+    return {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
+
+
+class StateRootTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.repo: Path = make_tmp_home().resolve()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
+        self.sub: Path = self.repo / "pkg" / "src"
+        self.sub.mkdir(parents=True)
+
+    def opt_in(self) -> None:
+        (self.repo / ".harness").mkdir()
+
+    def write(self, name: str, text: str) -> None:
+        path: Path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def assert_refused(self, name: str, cwd: Path, command: str) -> None:
+        self.assertIn('"deny"', run_hook(name, cwd, bash(command)).stdout)
+
+    def harness_folders(self) -> list[str]:
+        return sorted(str(p.relative_to(self.repo)) for p in self.repo.rglob(".harness"))
+
+    def test_a_refusal_in_a_repo_that_never_opted_in_writes_nothing(self) -> None:
+        for name in ("merge-guard.sh", "policy-gate.sh"):
+            self.assert_refused(name, self.repo, FORCE_PUSH)
+            self.assert_refused(name, self.sub, FORCE_PUSH)
+        self.assertEqual(self.harness_folders(), [])
+
+    def test_a_refusal_outside_git_writes_nothing(self) -> None:
+        folder: Path = make_tmp_home()
+        for name in ("merge-guard.sh", "policy-gate.sh"):
+            self.assert_refused(name, folder, FORCE_PUSH)
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_a_refusal_in_a_subfolder_is_logged_at_the_git_root(self) -> None:
+        self.opt_in()
+        for name, log in (("merge-guard.sh", "merge-guard.log"), ("policy-gate.sh", "policy-gate.log")):
+            self.assert_refused(name, self.sub, FORCE_PUSH)
+            self.assertIn("denied", (self.repo / ".harness" / log).read_text(encoding="utf-8"))
+        self.assertEqual(self.harness_folders(), [".harness"])
+
+    def test_the_settings_file_alone_counts_as_opting_in(self) -> None:
+        self.write(SETTINGS, "---\nenabled: true\n---\n")
+        self.assert_refused("merge-guard.sh", self.sub, FORCE_PUSH)
+        self.assertTrue((self.repo / ".harness" / "merge-guard.log").is_file())
+
+    def test_an_off_switch_at_the_root_holds_in_a_subfolder(self) -> None:
+        self.write(SETTINGS, "---\nmerge_guard: false\npolicy_gate: false\n---\n")
+        for name in ("merge-guard.sh", "policy-gate.sh"):
+            self.assertEqual(run_hook(name, self.sub, bash(FORCE_PUSH)).stdout, "")
+
+    def test_a_subfolder_cannot_switch_the_guards_off(self) -> None:
+        self.opt_in()
+        self.write(f"pkg/src/{SETTINGS}", "---\nenabled: false\n---\n")
+        for name in ("merge-guard.sh", "policy-gate.sh"):
+            self.assert_refused(name, self.sub, FORCE_PUSH)
+
+    def test_the_configured_default_branch_is_protected_from_a_subfolder(self) -> None:
+        self.write(".harness/config.yaml", "merge:\n  default_branch: trunk\n")
+        for folder in (self.repo, self.sub):
+            self.assert_refused("merge-guard.sh", folder, "git push origin HEAD:trunk")
+            self.assert_refused("policy-gate.sh", folder, "git push origin HEAD:trunk")
+
+    def test_an_approval_at_the_root_counts_in_a_subfolder(self) -> None:
+        self.opt_in()
+        self.write(".claude/settings.local.json", json.dumps({"dts2_approvals": {"merge": ["main"]}}))
+        self.assertEqual(run_hook("policy-gate.sh", self.sub, bash(PUSH_MAIN)).stdout, "")
+
+    def test_a_prompt_typed_in_a_subfolder_is_queued_at_the_root(self) -> None:
+        self.opt_in()
+        done = run_hook("prompt-intake.sh", self.sub, {"prompt": "Add pagination support to the invoices endpoint"})
+        self.assertIn("in-1 ", done.stdout)
+        self.assertTrue((self.repo / ".harness" / "intake.jsonl").is_file())
+        self.assertEqual(self.harness_folders(), [".harness"])
+
+    def test_a_permission_denial_in_a_subfolder_is_recorded_at_the_root(self) -> None:
+        self.opt_in()
+        run_hook("permission-denied.sh", self.sub, {"tool_name": "Bash", "reason": "no"})
+        self.assertTrue((self.repo / ".harness" / "action-items.md").is_file())
+        self.assertEqual(self.harness_folders(), [".harness"])
+
+
+class MissingPythonTests(unittest.TestCase):
+    """The guards cannot read a command without python3, so a session that starts without it is told once."""
+
+    def setUp(self) -> None:
+        self.repo: Path = make_tmp_home()
+        self.bin: Path = make_tmp_home()
+        for tool in ("bash", "cat", "dirname", "timeout"):
+            os.symlink(str(shutil.which(tool)), self.bin / tool)
+
+    def start(self, source: str = "startup", path: str | None = None) -> str:
+        return run_hook("session-cooldowns.sh", self.repo, {"hook_event_name": "SessionStart", "source": source},
+                        path=path or str(self.bin)).stdout
+
+    def test_the_session_is_told_that_the_guards_are_off(self) -> None:
+        out: dict[str, Any] = json.loads(self.start())
+        self.assertIn("Python 3", out["systemMessage"])
+        self.assertIn("merge guard", out["systemMessage"])
+        self.assertIn("Python 3", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_it_is_said_once_not_after_every_compact(self) -> None:
+        self.assertEqual(self.start("compact"), "")
+
+    def test_nothing_is_said_when_python_is_there_or_the_guards_are_switched_off(self) -> None:
+        self.assertNotIn("systemMessage", self.start(path=os.environ["PATH"]))
+        (self.repo / ".claude").mkdir()
+        (self.repo / SETTINGS).write_text("---\nmerge_guard: false\npolicy_gate: false\n---\n", encoding="utf-8")
+        self.assertEqual(self.start(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

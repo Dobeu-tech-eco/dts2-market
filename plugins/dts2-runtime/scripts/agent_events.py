@@ -23,6 +23,7 @@ from typing import Any, Final
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checks  # noqa: E402
 import state_io  # noqa: E402
+from hook_util import project_dir  # noqa: E402
 from state_ids import STAMP_PATTERN  # noqa: E402
 
 PREFIX: Final[str] = "dt:"
@@ -177,7 +178,7 @@ def main() -> int:
         payload: Any = json.load(sys.stdin)
         if not isinstance(payload, dict):
             return 0
-        cwd: Path = Path(str(payload.get("cwd") or Path.cwd()))
+        cwd: Path = project_dir(Path(str(payload.get("cwd") or Path.cwd())))
         if args.event == "subagent-stop":
             result: dict[str, Any] | None = subagent_stop(payload, cwd)
             if result:

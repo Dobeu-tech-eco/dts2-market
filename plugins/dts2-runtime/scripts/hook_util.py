@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from pathlib import Path
 from typing import Any, Final
 
 ENCODING: Final[str] = "utf-8"
@@ -23,12 +24,36 @@ BLOCK_TAIL_CHARS: Final[int] = 2000
 BLOCK_REASON: Final[str] = "dts2-harness stop checks are red; fix before stopping:\n"
 ROW_WINDOW: Final[int] = 3
 # UserPromptSubmit also fires on turns nobody typed. Claude Code wraps those in one of these tags; `poll_event` is the `source`
-# older versions set on code output.
-MACHINE_TAG: Final[str] = (r"(?:<(?:task-notification|cross-session-message|webhook-payload|teammate-message|routine-fire-payload|"
-                           r"github-trigger-context)\b|\[SYSTEM NOTIFICATION\b)")
+# older versions set on code output. A hand-back or a message from another session can also open with a plain sentence.
+MACHINE_TAG: Final[str] = (r"(?:<(?:task-notification|cross-session-message|webhook-payload|teammate-message|agent-message|"
+                           r"routine-fire-payload|github-trigger-context)\b|\[SYSTEM NOTIFICATION\b|Another Claude session sent a message\b)")
 MACHINE_ANYWHERE: Final[re.Pattern[str]] = re.compile(MACHINE_TAG)
 MACHINE_START: Final[re.Pattern[str]] = re.compile(r"(?:\s*<system-reminder>.*?</system-reminder>)*\s*" + MACHINE_TAG, re.S)
 MACHINE_SOURCES: Final[frozenset[str]] = frozenset({"poll_event"})
+# Spelled here, not imported: most hook processes import this module and none of them needs state_io for it.
+OPT_IN: Final[tuple[str, ...]] = (".harness", ".claude/dts2-harness.local.md")
+
+
+def git_root(cwd: Path) -> Path:
+    """The folder at or above `cwd` that holds `.git` (a file in a worktree); `cwd` itself outside git."""
+    start: Path = cwd.resolve()
+    return next((folder for folder in (start, *start.parents) if (folder / ".git").exists()), start)
+
+
+def opted_in(folder: Path) -> bool:
+    return any((folder / name).exists() for name in OPT_IN)
+
+
+def project_dir(cwd: Path) -> Path:
+    """Where a hook reads settings, approvals and state: the git root when it opted in, else `cwd` as given."""
+    root: Path = git_root(cwd)
+    return root if opted_in(root) else cwd
+
+
+def state_root(cwd: Path) -> Path | None:
+    """Where a hook may create `.harness` files: the git root when it opted in, else nowhere."""
+    root: Path = git_root(cwd)
+    return root if opted_in(root) else None
 
 
 def read_text(path: str) -> str:

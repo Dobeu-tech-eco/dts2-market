@@ -33,7 +33,8 @@ import agent_rules  # noqa: E402
 import approvals  # noqa: E402
 import guard  # noqa: E402
 import state_io  # noqa: E402
-from state_io import append_text, rel  # noqa: E402
+from hook_util import project_dir  # noqa: E402
+from state_io import rel  # noqa: E402
 
 POLICY_PATH: Final[Path] = Path(__file__).resolve().parent.parent / "templates" / "policy.json"
 LOG_REL: Final[str] = rel("policy-gate.log")
@@ -849,7 +850,7 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
-    cwd: Path = Path(args.cwd)
+    cwd: Path = project_dir(Path(args.cwd))
     try:
         reason: str | None = decide(payload, cwd)
     except Exception as exc:  # noqa: BLE001 - a crash must not let a command naming a policy tool through silently
@@ -861,11 +862,7 @@ def main() -> int:
         print(deny_output(reason))
         if args.deny_exit_code:
             print(reason, file=sys.stderr)
-        command: str = guard.command_of(payload)[:300]
-        try:  # a failed log write must not turn the refusal into exit 1, which lets the call through
-            append_text(cwd / LOG_REL, json.dumps({"event": "denied", "reason": reason, "command": command}) + "\n")
-        except OSError:
-            pass
+        guard.log_denial(cwd, LOG_REL, reason, payload)
     return args.deny_exit_code if reason is not None else 0
 
 

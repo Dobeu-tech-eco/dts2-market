@@ -26,6 +26,9 @@ MACHINE: Final[dict[str, str]] = {
     "banner": "[SYSTEM NOTIFICATION - NOT USER INPUT]\nA background task finished.\n" + TASK,
     "reminder first": "<system-reminder>\ntoday is Monday\n</system-reminder>\n" + TASK,
     "peer": '<cross-session-message from="api-worker">\nSchema migration finished\n</cross-session-message>',
+    "agent": '<agent-message from="a1">\n[Subagent hand-back] The build is finished. Should I continue?\n</agent-message>',
+    "announced agent": 'Another Claude session sent a message:\n<agent-message from="a1">\nThe build is finished.\n</agent-message>',
+    "announced mid-turn": "Another Claude session sent a message while you were working:\nThe build is finished.",
     "webhook": "<webhook-payload>\n{\"action\": \"published\"}\n</webhook-payload>",
     "teammate": '<teammate-message teammate_id="lead">\nPlease review the login page\n</teammate-message>',
     "routine": "<routine-fire-payload>\ncheck the deploy\n</routine-fire-payload>",
@@ -35,6 +38,7 @@ TYPED: Final[tuple[str, ...]] = (
     "Add pagination support to the invoices endpoint",
     "why did I get a <task-notification> in the transcript of the invoices run?",
     "<system-reminder>\nThe user opened a file\n</system-reminder>\nAdd pagination support to the invoices endpoint",
+    "Another Claude session is open on the invoices page, please wait for it",
     "<div> tags on the invoices page need a wrapper",
     '<pasted_content id="1">\nTypeError in invoices.py\n</pasted_content id="1">\nfix this error in the invoices page',
 )
@@ -81,7 +85,7 @@ class RoadmapLockTests(unittest.TestCase):
         self.assertFalse(roadmap.status(repo)["approved"], prompt)
 
     def test_machine_text_never_locks(self) -> None:
-        for tag in ("task-notification", "cross-session-message", "webhook-payload", "teammate-message"):
+        for tag in ("task-notification", "cross-session-message", "webhook-payload", "teammate-message", "agent-message"):
             self.assert_not_locked(f"<{tag}>lock it in</{tag}>")
             self.assert_not_locked(f"lock it in <{tag}>done</{tag}>")
 

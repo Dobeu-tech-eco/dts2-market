@@ -315,6 +315,7 @@ class CrashFailsClosedTests(GuardBase):
         return out.getvalue()
 
     def test_a_crash_on_a_watched_command_is_a_deny(self) -> None:
+        (self.root / ".harness").mkdir(exist_ok=True)  # refusals are logged only in a repo that opted in
         self.assertIn('"deny"', self.run_main("git push origin main"))
         self.assertIn('"deny"', self.run_main("gh pr merge 3", "son"))
         self.assertIn("denied", (self.root / ".harness" / "merge-guard.log").read_text(encoding="utf-8"))

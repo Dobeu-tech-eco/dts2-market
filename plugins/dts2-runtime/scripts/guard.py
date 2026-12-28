@@ -30,6 +30,7 @@ from typing import Any, Final
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_util import project_dir, state_root  # noqa: E402
 from son_launch import SON_RUNS_DIR, merge_config  # noqa: E402
 from state_io import MERGE_GUARD_LOG_REL, RUNS_REL, append_text  # noqa: E402
 
@@ -1592,6 +1593,18 @@ def command_of(payload: dict[str, Any]) -> str:
     return str(tool_input.get("command", "")) if isinstance(tool_input, dict) else ""
 
 
+def log_denial(cwd: Path, log: str, reason: str, payload: dict[str, Any]) -> None:
+    """Append a refusal to `log` at the git root, only in a repo that opted in. A failed write must not turn the refusal into
+    exit 1, which lets the call through."""
+    root: Path | None = state_root(cwd)
+    if root is None:
+        return
+    try:
+        append_text(root / log, json.dumps({"event": "denied", "reason": reason, "command": command_of(payload)[:300]}) + "\n")
+    except OSError:
+        pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("son", "merge"), required=True)
@@ -1606,7 +1619,7 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
-    cwd: Path = Path(args.cwd)
+    cwd: Path = project_dir(Path(args.cwd))
     try:
         reason: str | None = decide(payload, args.mode, cwd)
     except Exception as exc:  # noqa: BLE001 - an uncaught error exits non-zero, which lets the call through
@@ -1616,11 +1629,7 @@ def main() -> int:
         if args.deny_exit_code:
             print(reason, file=sys.stderr)
         if args.mode == "merge":
-            command: str = command_of(payload)[:300]
-            try:  # a failed log write must not turn the refusal into exit 1, which lets the call through
-                append_text(cwd / LOG_NAME, json.dumps({"event": "denied", "reason": reason, "command": command}) + "\n")
-            except OSError:
-                pass
+            log_denial(cwd, LOG_NAME, reason, payload)
     return args.deny_exit_code if reason is not None else 0
 
 

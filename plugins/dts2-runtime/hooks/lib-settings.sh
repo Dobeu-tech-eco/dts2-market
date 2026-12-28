@@ -3,6 +3,15 @@
 # Usage: setting <field> <default>
 # Parses exactly like lanes.read_setting: CRLF tolerated, the first `#` starts a comment (even inside quotes), outer quotes stripped.
 SETTINGS_FILE=".claude/dts2-harness.local.md"
+# A session's current folder follows its `cd`. Settings and `.harness` live at the git root, so a hook that starts in a subfolder of a
+# repo that opted in moves there. Anywhere else it stays where it is. Same rule as hook_util.project_dir.
+enter_project() {
+  local dir="$PWD"
+  while [[ -n "$dir" && ! -e "$dir/.git" ]]; do dir="${dir%/*}"; done
+  [[ -n "$dir" && "$dir" != "$PWD" ]] || return 0
+  if [[ -e "$dir/.harness" || -e "$dir/$SETTINGS_FILE" ]]; then cd -- "$dir" 2>/dev/null || return 0; fi
+}
+enter_project
 frontmatter_line() {
   local field="$1" line fence fences=0
   while IFS= read -r line || [[ -n "$line" ]]; do

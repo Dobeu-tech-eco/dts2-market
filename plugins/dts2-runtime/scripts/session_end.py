@@ -12,6 +12,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
+from hook_util import project_dir  # noqa: E402
 
 REASONS: Final[frozenset[str]] = frozenset({"logout", "prompt_input_exit", "other"})
 OWNER_KEY: Final[str] = "session_id"
@@ -47,7 +48,7 @@ def run(payload: dict[str, Any]) -> list[str]:
     session: str = str(payload.get("session_id") or "")
     if not session or payload.get("reason") not in REASONS:
         return []
-    repo: Path = Path(str(payload.get("cwd") or "."))
+    repo: Path = project_dir(Path(str(payload.get("cwd") or ".")))
     return release_session(repo, session) if repo.is_dir() else []
 
 
