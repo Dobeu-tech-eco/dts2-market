@@ -495,17 +495,22 @@ GH_READS: Final[frozenset[tuple[str, str]]] = frozenset((noun, verb) for noun, v
     "release": ("view", "list"), "repo": ("view", "list"), "workflow": ("view", "list"), "label": ("list",),
     "search": ("prs", "issues", "repos", "code", "commits")}.items() for verb in verbs)
 LOOP_TEXT_HEADS: Final[frozenset[str]] = frozenset({"echo", "printf", "jq", "grep", "head", "tail", "wc", "sort", "cut", "tr", "sleep", "true"})
-# A `for` loop over plain words is judged once per word, with the word in place of the variable. That is done only when its body
-# just reads (GH_READS, a gh api GET, text tools) and nothing on the line can set the variable another way or split its value;
-# otherwise the `$` stays and the gates refuse it.
+# A `for` loop over plain words is judged once per word, with the word in place of the variable. That is done only when the line holds
+# one loop and nothing the reader below could take for something else (LOOP_PLAIN, LOOP_WORDS), the body just reads (GH_READS, a gh api
+# GET, text tools) and nothing on the line can set the variable another way or split its value. Otherwise the `$` stays and the gates
+# refuse it.
 LOOP_HEAD: Final[re.Pattern[str]] = re.compile(
-    r"(?:^|(?<=[;&|(\n]))\s*for[ \t]+([A-Za-z_]\w*)[ \t]+in((?:[ \t]+[A-Za-z0-9][\w./@:+-]*)+)[ \t]*[;\n]\s*do\b")
-LOOP_END: Final[re.Pattern[str]] = re.compile(r"\bdone\b")
+    r"(?:^|(?<=[;&|\n]))[ \t\n]*for[ \t]+([A-Za-z_]\w*)[ \t]+in((?:[ \t]+[A-Za-z0-9][\w./@:+-]*)+)[ \t]*[;\n][ \t\n]*do(?=[ \t\n])")
+LOOP_END: Final[re.Pattern[str]] = re.compile(r"(?<=[;\n])[ \t\n]*done(?=[ \t\n;&|]|$)")
+LOOP_WORDS: Final[re.Pattern[str]] = re.compile(r"\b(?:for|do|done)\b")
+LOOP_NESTED: Final[re.Pattern[str]] = re.compile(r"\b(?:while|until|select(?!\()|case|esac|if|fi|then|elif|else)\b")
+# Text whose quotes all close and that holds, outside single quotes, no escape, substitution, parenthesis, comment or special `$`.
+LOOP_PLAIN: Final[re.Pattern[str]] = re.compile(
+    r"(?:'[^']*'|\"(?:[^\"\\`$]|\$(?=[A-Za-z_])|\$\{\w+\})*\"|[^'\"\\`$()#]|\$(?=[A-Za-z_])|\$\{\w+\})*")
 LOOP_UNSAFE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:IFS|eval|source|read|readarray|mapfile|declare|typeset|local|export|readonly|printf|let|getopts|set|unset|shift|select(?!\()|"
     r"function|wait|trap|alias|enable|exec|coproc|shopt)\b|(?:^|[;&|(\n])\s*\.\s")
 MAX_LOOP_WORDS: Final[int] = 50
-MAX_LOOPS: Final[int] = 4
 
 
 def runs_text(command: str) -> bool:
@@ -514,15 +519,15 @@ def runs_text(command: str) -> bool:
 
 
 def unroll(command: str) -> str:
-    """The line with each simple `for NAME in word word; do ...; done` written out, one copy of the body per word."""
-    if "<<" in command or runs_text(command) or LOOP_UNSAFE.search(command) or LOOP_UNSAFE.search(re.sub(r"[\\'\"]", "", command)):
+    """The line with its one simple `for NAME in word word; do ...; done` written out, one copy of the body per word; any other line
+    comes back as it is."""
+    bare: str = re.sub(r"[\\'\"]", "", command)
+    if "<<" in command or "#" in command or runs_text(command) or any(
+            LOOP_UNSAFE.search(text) or LOOP_NESTED.search(text) for text in (command, bare)):
         return command
-    for _ in range(MAX_LOOPS):
-        written: str | None = unroll_first(command)
-        if written is None:
-            break
-        command = written
-    return command
+    if any(sorted(LOOP_WORDS.findall(text)) != ["do", "done", "for"] for text in (command, bare)):
+        return command
+    return unroll_loop(command) or command
 
 
 def only_reads(words: list[str]) -> bool:
@@ -530,21 +535,22 @@ def only_reads(words: list[str]) -> bool:
     return head in LOOP_TEXT_HEADS or (head == "gh" and (tuple(words[1:3]) in GH_READS or (words[1:2] == ["api"] and not api_writes(words[2:]))))
 
 
-def unroll_first(command: str) -> str | None:
+def unroll_loop(command: str) -> str | None:
     head = LOOP_HEAD.search(command)
-    if head is None or re.search(r"['\"\\`#$<]", command[:head.start()]):
+    if head is None or re.search(r"['\"$<]", command[:head.start()]):
         return None
     done = LOOP_END.search(command, head.end())
     name, values = head.group(1), head.group(2).split()
     if done is None or len(values) > MAX_LOOP_WORDS:
         return None
     body: str = command[head.end():done.start()]
+    # Each stretch must be plain on its own: a quote opened in one and closed in the next would change what the others mean.
+    if not all(LOOP_PLAIN.fullmatch(text) for text in (command[:head.start()], body, command[done.end():])):
+        return None
     rest: str = command[:head.start()] + "\n" + command[done.end():]
     use: str = rf"\$(?:{name}(?![\w\[:])|\{{{name}\}})"
     if re.search(rf"\$\{{?[!#]?{name}\b", rest) or re.search(rf"(?<![\w.$/{{-]){name}\b", body + rest) \
             or re.search(rf"\$\{{[!#]?{name}\b(?!\}})", body):
-        return None
-    if "#" in body or ("'" in body and ("$(" in body or "`" in body)):
         return None
     pieces: list[str] = re.split(r"('[^']*'|\"(?:\\.|[^\"\\])*\"|\\.)", body, flags=re.S)
 

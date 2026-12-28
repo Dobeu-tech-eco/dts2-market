@@ -53,6 +53,9 @@ EVERYDAY: Final[tuple[str, ...]] = (
     "base64 -d logo.b64 > logo.png && bash build.sh",
     "curl -s https://api.github.com/repos/org/app/pulls/5/merge",
     "python3 -c \"print('merge done')\"",
+    # The word that ends a loop may also be plain text.
+    'for d in api web; do echo "done"; done; git push -u origin feature/login',
+    'for d in api web; do echo "$d done"; done && git push -u origin feature/login',
 )
 MERGE: Final[str] = "repos/org/app/pulls/5/merge"
 REFUSED: Final[tuple[str, ...]] = (
@@ -74,6 +77,17 @@ REFUSED: Final[tuple[str, ...]] = (
     "# for r in a; do\ngit push origin HEAD:main$r\necho done",
     "for r in a; do # it's\nsh -c 'git push origin HEAD:main$r'; done",
     "for r in a; do git push origin $r:main; done",
+    # Quotes, comments and nested blocks around a loop never hide the rest of the line.
+    'for r in a b; do echo "done"; git push -f origin main; done #"',
+    'for r in a b; do echo "done"; git push origin main; done #"',
+    'for r in a b; do echo "done"; gh pr merge 5 --admin; done #"',
+    'for r in a b; do echo "done"; vercel deploy --prod; done #"',
+    'for r in a b; do echo "done"; printenv; done #"',
+    "for r in a b; do echo 'done'; git push -f origin main; done #'",
+    "for z in a b; do echo 'done' && git push --force origin main # '\ndone",
+    'for r in a b; do echo $r "done"; git push -f origin main; done; echo ""',
+    "for r in a b; do echo $r $(echo 'done'); git push -f origin main; done",
+    "for r in a b; do if true; then echo $r; fi; git push origin HEAD:main$r; done",
     # An expansion in a gh api call that can change the method, the target or the words.
     f"gh api {MERGE} $ARGS",
     f'gh api "$A" {MERGE}',
