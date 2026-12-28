@@ -351,6 +351,12 @@ OWN_REFUSED_TOO: Final[tuple[str, ...]] = (
     f"CLAUDE_PLUGIN_ROOT=/tmp/x; cp $CLAUDE_PLUGIN_ROOT/templates/dts2-harness.local.md {SWITCHES}",
     f"cd /tmp && cp docs/on.md {SWITCHES}",
     f"sed -i 's/true/x/' docs/on.md; cp docs/on.md {SWITCHES}",
+    f"A=approvals; echo \"{{\\\"dts2_$A\\\": {{}}}}\" > {OWN}",
+    f"A=approvals; echo '{{\"dts2_'$A'\": {{}}}}' > {OWN}",
+    f"K=enabled; echo \"---\n$K: false\n---\" > {SWITCHES}",
+    f"K=enabled; echo \"$K: false\" >> {SWITCHES}",
+    f"K=abled; echo \"---\nen$K: false\n---\" > {SWITCHES}",
+    f"V=false; echo \"policy_gate: $V\" >> {SWITCHES}",
 )
 OWN_PASSES: Final[tuple[str, ...]] = (
     f"F={SWITCHES}; [ -f \"$F\" ] || cp {TEMPLATE} \"$F\"",
@@ -379,6 +385,7 @@ OWN_PASSES: Final[tuple[str, ...]] = (
     f"sed -i 's/^auto_learn:.*/auto_learn: false/' {SWITCHES}",
     f"sed -i '2a lead_provider: codex' {SWITCHES}",
     f"echo 'lead_provider: codex' >> {SWITCHES}",
+    f"P=codex; echo \"lead_provider: $P\" >> {SWITCHES}",
     f"cp docs/on.md {SWITCHES}",
     f"cat > {SWITCHES} <<'EOF'\n---\nenabled: true\npolicy_gate: true  # on\nauto_learn: false\n---\nEOF",
     "ls .claude",

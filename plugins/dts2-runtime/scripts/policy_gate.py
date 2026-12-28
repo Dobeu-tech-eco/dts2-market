@@ -876,8 +876,9 @@ def own_file_denial(command: str) -> str | None:
     if not OWN_FILE_HINT.search(re.sub(r"[\\'\"]", "", command)):
         return None
     docs: guard.Heredocs = guard.heredoc_view(command)
-    spaced: str = re.sub(r"\\+[nrt]", "\n", command)  # a written line end, as printf and `$'...'` read it
-    texts: tuple[str, ...] = (command, spaced, *(re.sub(r"[\\'\"]", "", text) for text in (command, spaced)))
+    filled: str = filled_in(command)
+    read: tuple[str, ...] = (command, filled, *(re.sub(r"\\+[nrt]", "\n", text) for text in (command, filled)))  # and with written line ends
+    texts: tuple[str, ...] = (*read, *(re.sub(r"[\\'\"]", "", text) for text in read))
     hidden_body: bool = UNQUOTED_HEREDOC.search(command) is not None and any(map(guard.expands, docs.bodies))
     writes: list[tuple[str, bool]] = own_file_writes(filled_in(docs.text.replace(">|", "> ")), docs.bodies, hidden_body)
     named: list[str] = [name for name in OWN_FILES if any(name in text.lower() for text in texts)]
