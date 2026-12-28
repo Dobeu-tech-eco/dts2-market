@@ -4,7 +4,7 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="${DTS2_HOME:-$HOME/.dts2/marketplace}"
 for tool in git python3 claude; do
-  command -v "$tool" >/dev/null 2>&1 || echo "Warning: $tool is not on PATH. The plugin needs it (Python 3.10 or newer, git 2.38 or newer)." >&2
+  command -v "$tool" >/dev/null 2>&1 || echo "Warning: $tool is not on PATH. The plugin needs git 2.38 or newer, Python 3.10 or newer and the claude CLI." >&2
 done
 # Running the installed copy would move the source away before the copy, so stop there.
 if [[ -d "$DEST" && "$SRC" -ef "$DEST" ]]; then
