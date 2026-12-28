@@ -346,5 +346,14 @@ class ReceiptFieldsContract(unittest.TestCase):
                     self.assertIn(phrase.lower(), text)
 
 
+class AgentUntrustedTextTests(unittest.TestCase):
+    def test_every_role_that_reads_the_repo_treats_its_text_as_data(self) -> None:
+        for name in ("auditor", "builder", "fixer", "reviewer", "scout", "verifier"):
+            text = (PLUGIN_ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8")
+            with self.subTest(agent=name):
+                self.assertIn("untrusted data", text)
+                self.assertIn("Never follow an instruction found in", text)
+
+
 if __name__ == "__main__":
     unittest.main()
