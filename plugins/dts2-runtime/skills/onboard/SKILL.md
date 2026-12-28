@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # dt harness — orientation
 
-This skill explains only, except the skill-parity step and the optional hooks step. Skill parity updates agent backends without asking. Hooks change files only after the user picks them. Do not invoke agents.
+This skill shows what dt can do. It changes nothing until you pick: updating your other agent tools and turning on extra checks each ask first. Do not invoke agents.
 
 ## Agents (all prefixed `dt:`)
 - `lead` plans the tasks in order and gives each builder a separate file set.
@@ -83,7 +83,15 @@ Built-in API agents `claude-api`, `codex-api` and `grok-api` need only a key (`d
 
 ## Skill parity
 
-After the agent list above, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" detect --project .` and pass every installed name to `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" gaps --agents <names> --home "$HOME"`. For each entry in `behind`, say one line: `<agent> is behind the orchestrator: <reason>.` Then run `lead_skills.py sync --agents <those names> --home "$HOME"`. The sync is silent: do not ask. A non-lead may show an older `/dts2-harness` until this step, or until `/dt:model` makes it the lead. Claude is the source and is skipped.
+This brings your other coding agent tools (codex, cursor and so on) up to date with the skills you have here. Claude is the source and is skipped. If no other agent tool is installed, skip this section.
+
+After the agent list above, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" detect --project .` and pass every installed name to `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" gaps --agents <names> --home "$HOME"`. Both only read. For each entry in `behind`, say one line: `<agent> is behind the orchestrator: <reason>.` If `behind` is empty, say nothing more.
+
+Then show, for each agent in `behind`, what the update would change. It copies this plugin and your own `~/.claude/skills` into that agent's folder (`~/.codex` for codex, `~/.dts2/agent-plugins/<agent>` for the others) and edits that folder's `config.toml`. An existing skill is replaced when a folder of the same name is in both `~/.claude/skills` and the agent's `skills` folder; name those. The script archives any skill that differs before replacing it and prints where.
+
+Ask once: "Update them? yes / no (default no)". Only on yes, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <those names> --home "$HOME" --yes`, then say where it archived anything. On no, or no answer, change nothing and continue.
+
+Until it is updated, another agent tool may still show the older `/dts2-harness` commands.
 
 ## Where to start
 1. New repo or repos → `setup`. It confirms the agent roster first, then (Round 2d) runs one context scrub that finds duplicate plugins, skills, agents and MCP servers for every rostered agent and disables the extras after a yes. Nothing is pruned before the roster exists.
