@@ -1,6 +1,6 @@
 ---
 name: evolve
-description: "Change the dts2 harness itself in its source repo: edit a skill, agent, hook, script, profile or template, validate, test, bump versions, commit; push only on an explicit yes. Use for evolve, improve the harness, or fix a dts2 skill."
+description: "Change this plugin (the dt harness) in its source repo. Edit a skill, agent, hook or script, test, bump the version, commit; push only on an explicit yes. Use for evolve, improve the harness, or fix a dts2 skill."
 ---
 
 # Evolve — change the harness at its source
@@ -23,7 +23,7 @@ State which checkout you are using. Work on a branch, not the default branch.
 Climb the hardening ladder: when a lesson or failure asks for a rule, first propose a hook, then a test, then a check in `checks.sh` or `scripts/`; write prose in a skill only when none of those can enforce it, and say in the proposal why. Edit under `plugins/dts2-runtime/`. Add or change a test first when behavior or required text changes. Keep one concern per change. The directory listing is generated from this tree: run `python3 plugins/dts2-runtime/scripts/directory_edition.py` after a change it publishes, and commit `plugins/dts2-harness` with it.
 
 ## 3. Validate and test
-Run all three; stop on any failure and fix before continuing:
+Run all of these; stop on any failure and fix before continuing:
 - `claude plugin validate plugins/dts2-runtime`
 - `claude plugin validate plugins/dts2-harness`
 - `claude plugin validate .`

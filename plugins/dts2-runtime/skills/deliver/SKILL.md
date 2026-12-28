@@ -5,12 +5,12 @@ description: "Ship a branch as a pull request: pre-check, repo checks, secret sc
 
 # Deliver — pre-check, verify, PR, then tidy branches and PRs
 
-`/dt:deliver [base]` takes whatever is on the current branch and turns it into a reviewed pull request. `base` defaults to `dev` when it exists on the remote, else the default branch. Ship never merges; merging is the user's call (or `autopilot`'s, under its own gate).
+`/dt:deliver [base]` takes whatever is on the current branch and turns it into a reviewed pull request. `base` defaults to `dev` when it exists on the remote, else the default branch. Deliver never merges; merging is the user's call (or `autopilot`'s, under its own gate).
 
 **One pipeline.** When `.harness/end-state.md` has `status: approved`, steps 2 to 6 run end to end without a separate question between them: commit the tree, check, scan, review, write the receipt, open the PR. The only stops are a real finding (a secret, a `do_not_touch` path, a red check, a CRITICAL or HIGH review finding), a PR with no roadmap link (step 5), and the repo being at its open-PR cap (step 6). With no approved end state, ship still asks at each decision as before.
 
 ## 1. Pre-check
-Run the run skill's **Pre-check (every run command)** exactly as written there (`scripts/skills-check.py <repo> --fix`). An upgrade it starts stops ship until the user reloads; the handoff records `Next action: /dt:deliver <base>` so the re-run resumes here.
+Run the run skill's **Pre-check (every run command)** exactly as written there (`scripts/skills-check.py <repo> --fix`). An upgrade it starts stops deliver until the user reloads; the handoff records `Next action: /dt:deliver <base>` so the re-run resumes here.
 
 Then run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/ship_guard.py" check --repo .`. When it prints `"guarded": false`, say once that Claude Code's built-in `/ship` is still on in this repo and can commit and push without this review, and offer `ship_guard.py apply --repo .` (it adds `.claude/settings.json` to this PR). A no is recorded in the receipt's Open risks; ship goes on either way.
 
