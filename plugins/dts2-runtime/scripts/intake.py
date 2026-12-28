@@ -15,7 +15,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
-from hook_util import machine_prompt, make_private  # noqa: E402
+from hook_util import NotIgnored, keep_out_of_git, machine_prompt, make_private  # noqa: E402
 
 FOLD: Final[str] = "fold"
 CLARIFY: Final[str] = "clarify"
@@ -187,7 +187,9 @@ def next_id(items: list[dict[str, Any]]) -> str:
 
 def locked(root: Path, tries: int | None = None) -> Any:
     """The intake ledger lock. Not re-entrant: callers hold it once and use the `*_in` helpers below.
-    `tries` is the number of acquire attempts; None keeps the store default (the CLI retries, the hook does not)."""
+    `tries` is the number of acquire attempts; None keeps the store default (the CLI retries, the hook does not).
+    Raises NotIgnored before any file is made when the queue would end up in git."""
+    keep_out_of_git(intake_path(root), md_path(root))
     store: Any = state_io.FileStore(root)
     if tries is None:
         return store.lock(state_io.INTAKE_REL)
@@ -396,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
         return int(COMMANDS[args.cmd](Path(args.root), args))
     except KeyError as error:
         print(str(error).strip("'\""), file=sys.stderr)
+        return EXIT_USAGE
+    except NotIgnored as error:
+        print(f"nothing written: {error}", file=sys.stderr)
         return EXIT_USAGE
 
 

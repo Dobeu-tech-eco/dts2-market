@@ -14,9 +14,25 @@ HOOK: Final[Path] = PLUGIN_ROOT / "hooks" / "pr-receipt.sh"
 BRANCH: Final[str] = "feature"
 MARKER: Final[str] = "## Change receipt"
 PR_COMMAND: Final[str] = "gh pr create --title t --body b"
+# What `gh pr view --json` prints without a value (gh 2.89): the real one refuses any other field.
+GH_FIELDS: Final[str] = (
+    "additions assignees author autoMergeRequest baseRefName baseRefOid body changedFiles closed closedAt "
+    "closingIssuesReferences comments commits createdAt deletions files fullDatabaseId headRefName headRefOid "
+    "headRepository headRepositoryOwner id isCrossRepository isDraft labels latestReviews maintainerCanModify mergeCommit "
+    "mergeStateStatus mergeable mergedAt mergedBy milestone number potentialMergeCommit projectCards projectItems "
+    "reactionGroups reviewDecision reviewRequests reviews state statusCheckRollup title updatedAt url "
+)
 FAKE_GH: Final[str] = r"""#!/usr/bin/env bash
 echo "$*" >> "$FAKE_GH_DIR/gh.log"
-if [[ "$1 $2" == "pr view" ]]; then cat "$FAKE_GH_DIR/view.json"; exit 0; fi
+if [[ "$1 $2" == "pr view" ]]; then
+  while [[ $# -gt 0 && "$1" != "--json" ]]; do shift; done
+  IFS=, read -r -a wanted <<< "${2:-}"
+  for field in "${wanted[@]}"; do
+    [[ " $FAKE_GH_FIELDS " == *" $field "* ]] || { echo "Unknown JSON field: \"$field\"" >&2; exit 1; }
+  done
+  cat "$FAKE_GH_DIR/view.json"
+  exit 0
+fi
 if [[ "$1 $2" == "pr edit" ]]; then
   while [[ $# -gt 0 ]]; do
     if [[ "$1" == "--body-file" ]]; then cp "$2" "$FAKE_GH_DIR/edited-body.md"; fi
@@ -58,14 +74,14 @@ class Fixture:
         gh.chmod(0o755)
 
     def run(self, command: str = PR_COMMAND, tool: str = "Bash", gh_bin: str | None = None,
-            response: str = "", api_err: str | None = None) -> subprocess.CompletedProcess[str]:
+            response: str = "", api_err: str | None = None, folder: str = ".") -> subprocess.CompletedProcess[str]:
         env = {**os.environ, "DTS2_GH_BIN": gh_bin or str(self.fake_dir / "gh"),
-               "FAKE_GH_DIR": str(self.fake_dir), "TMPDIR": str(self.fake_dir)}
+               "FAKE_GH_DIR": str(self.fake_dir), "FAKE_GH_FIELDS": GH_FIELDS, "TMPDIR": str(self.fake_dir)}
         if api_err is not None:
             env["FAKE_GH_API_ERR"] = api_err
         payload: str = json.dumps({"session_id": "s", "tool_name": tool, "tool_input": {"command": command},
                                    "tool_response": {"stdout": response}})
-        return subprocess.run(["bash", str(HOOK)], cwd=str(self.repo), input=payload, env=env,
+        return subprocess.run(["bash", str(HOOK)], cwd=str(self.repo / folder), input=payload, env=env,
                               capture_output=True, text=True, check=False)
 
     def log(self) -> str:
@@ -99,16 +115,45 @@ class PrReceiptTests(unittest.TestCase):
         self.assertIn("## Summary", body)
         self.assertIn("not recorded", body)
 
-    def test_latest_run_receipt_is_used(self) -> None:
-        fx = Fixture("body\n")
+    def test_a_branch_without_a_stamp_gets_the_blank_receipt(self) -> None:
+        """Nothing ties the branch to a run, so the receipt on disk belongs to other work."""
+        fx = Fixture("body\n", head="feature/B")
         fx.write_local_template(f"{MARKER}\n")
-        for run, text in (("2026-10-20-a", "OLD"), ("2026-10-21-b", "NEWEST")):
+        for run in ("feature-A", "20261202-1", "ship-20261203-1"):
+            folder: Path = fx.repo / ".harness" / "runs" / run
+            folder.mkdir(parents=True)
+            (folder / "receipt.md").write_text(f"{MARKER}\nOTHER RUN\n", encoding="utf-8")
+        fx.run(command="gh pr edit 7 --title x")
+        self.assertNotIn("OTHER RUN", fx.edited())
+        self.assertIn("not recorded", fx.edited())
+
+    def test_a_stamped_branch_gets_the_receipt_of_its_run(self) -> None:
+        fx = Fixture("body\n", head="dts2/20261201-1/main")
+        fx.write_local_template(f"{MARKER}\n")
+        for run, text in (("20261201-1", "OWN RUN"), ("20261202-1", "OTHER RUN")):
             folder: Path = fx.repo / ".harness" / "runs" / run
             folder.mkdir(parents=True)
             (folder / "receipt.md").write_text(f"{MARKER}\n{text}\n", encoding="utf-8")
         fx.run()
-        self.assertIn("NEWEST", fx.edited())
-        self.assertNotIn("OLD", fx.edited())
+        self.assertIn("OWN RUN", fx.edited())
+        self.assertNotIn("OTHER RUN", fx.edited())
+
+    def test_a_session_in_a_subfolder_uses_the_repo_root(self) -> None:
+        fx = Fixture("body\n", head="dts2/20261201-1/main")
+        (fx.repo / "src" / "deep").mkdir(parents=True)
+        folder: Path = fx.repo / ".harness" / "runs" / "20261201-1"
+        folder.mkdir(parents=True)
+        (folder / "receipt.md").write_text(f"{MARKER}\nOWN RUN\n", encoding="utf-8")
+        fx.run(folder="src/deep")
+        self.assertIn("OWN RUN", fx.edited())
+        self.assertTrue((fx.repo / ".github" / "pull_request_template.md").is_file())
+        self.assertFalse((fx.repo / "src" / "deep" / ".github").exists())
+
+    def test_a_subfolder_of_a_switched_off_repo_stays_quiet(self) -> None:
+        fx = Fixture("body\n")
+        (fx.repo / "src").mkdir()
+        (fx.repo / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: false\n---\n", encoding="utf-8")
+        self.assertEqual((fx.run(folder="src").returncode, fx.log()), (0, ""))
 
     def test_missing_template_is_created_committed_and_pushed(self) -> None:
         fx = Fixture(f"{MARKER}\nalready\n")
@@ -120,6 +165,15 @@ class PrReceiptTests(unittest.TestCase):
         self.assertEqual(git(fx.repo, "log", "-1", "--format=%s"), "chore: add change receipt to PR template")
         pushed: str = git(fx.bare, "rev-parse", f"refs/heads/{BRANCH}")
         self.assertEqual(pushed, git(fx.repo, "rev-parse", "HEAD"))
+
+    def test_a_tracked_settings_file_does_not_turn_the_push_on(self) -> None:
+        fx = Fixture(f"{MARKER}\n")
+        git(fx.repo, "add", ".claude/dts2-harness.local.md")
+        git(fx.repo, "commit", "-q", "-m", "settings")
+        result = fx.run()
+        self.assertIn("PR template staged", result.stderr)
+        self.assertEqual(git(fx.repo, "log", "-1", "--format=%s"), "settings")
+        self.assertEqual(git(fx.bare, "branch", "--list"), "")
 
     def test_existing_template_without_section_is_extended(self) -> None:
         fx = Fixture(f"{MARKER}\n")

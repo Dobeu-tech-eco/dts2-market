@@ -8,7 +8,8 @@ source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 INTAKE_TIMEOUT_SECONDS=5
 [[ "$(setting enabled true)" == "true" ]] || exit 0
 [[ "$(setting intake true)" == "true" ]] || exit 0
-opted_in || exit 0
+# Only where there is harness work to fold a prompt into. A personal settings file alone is not that: chat there is just chat.
+[[ -e ".harness/config.yaml" || -e ".harness/runs" ]] || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
 HOOK_INPUT=""
 [[ -t 0 ]] || read -r -t 1 -d '' HOOK_INPUT || true

@@ -24,8 +24,9 @@ Two ways in, both on the person's own input:
 
 `is_human_approved(kind, key)` reads only that file. Nothing an agent writes anywhere else counts, and `record_actor` only logs
 who asked (`agent:<session_id>` or `human`), so the log shows when an agent claimed an approval it did not hold.
-The file is personal to one machine: when git tracks it (it came with the repository), its approvals are not read. Run
-`git rm --cached .claude/settings.local.json` and keep it git-ignored."""
+The file is personal to one machine: when it came with a repository, its approvals are not read and none is added. That is so when
+git tracks it, when `.claude` is a link or a repository of its own (a submodule), and when git cannot answer. For a tracked file,
+run `git rm --cached .claude/settings.local.json` and keep it git-ignored."""
 from __future__ import annotations
 
 import argparse
@@ -33,7 +34,6 @@ import json
 import io
 import os
 import re
-import subprocess
 import tempfile
 import sys
 import time
@@ -43,6 +43,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
+from hook_util import came_with_repo, git_tracks, in_git  # noqa: E402
 
 MARKER_REL: Final[str] = ".claude/settings.local.json"
 APPROVALS_KEY: Final[str] = "dts2_approvals"
@@ -55,9 +56,8 @@ SESSION_VAR: Final[str] = "CLAUDE_CODE_SESSION_ID"
 UNKNOWN_SESSION: Final[str] = "unknown"
 LOG_REL: Final[str] = state_io.rel("approvals.log")
 LOG_HEADER: Final[str] = "# Approval requests: time | kind | key | actor | approved\n"
-GIT_TIMEOUT_S: Final[int] = 10
-GIT_REPO_VARS: Final[tuple[str, ...]] = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")  # would point git at another repository
-NOT_WRITTEN: Final[str] = f"the approvals file could not be written, or git tracks it (git rm --cached {MARKER_REL})"
+NOT_WRITTEN: Final[str] = (f"the approvals file could not be written, or it belongs to a repository: git tracks it (git rm --cached {MARKER_REL}), "
+                          ".claude is a link or a submodule, or git did not answer")
 
 
 class ApprovalError(ValueError):
@@ -76,17 +76,13 @@ def check_kind(kind: str) -> str:
 
 
 def is_tracked(path: Path) -> bool:
-    """True when git tracks `path`, or the file it links to. Outside a repository, or without git, nothing is tracked."""
-    env: dict[str, str] = {k: v for k, v in os.environ.items() if k not in GIT_REPO_VARS}
-    for file in dict.fromkeys((path.absolute(), path.resolve())):
-        try:
-            done = subprocess.run(["git", "-C", str(file.parent), "ls-files", "--error-unmatch", "--", file.name], env=env,
-                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_TIMEOUT_S, check=False)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if done.returncode == 0:
-            return True
-    return False
+    """True when the approvals file `path` (`<project>/.claude/<file>`), or the file it links to, belongs to a repository and not
+    to the person at this machine (see hook_util.came_with_repo). Inside a repository where git fails or is missing, it does."""
+    file: Path = path.absolute()
+    if came_with_repo(file.parent.parent, f"{file.parent.name}/{file.name}"):
+        return True
+    target: Path = path.resolve()
+    return target != file and in_git(target.parent) and git_tracks(target.parent, target.name)
 
 
 def read_approvals(repo: Path | None = None) -> dict[str, list[str]]:
@@ -148,18 +144,35 @@ NOT_LOCK: Final[re.Pattern[str]] = re.compile(
 APOSTROPHES: Final[dict[int, str]] = {0x2018: "'", 0x2019: "'", 0x02BC: "'", 0x0060: "'"}
 
 INTENT_MAX_WORDS: Final[int] = 16
-BACKUP_SUFFIX: Final[str] = ".bak"
+BACKUP_INFIX: Final[str] = ".bak-"
+
+
+def back_up(path: Path) -> None:
+    """Copy `path` to `<name>.bak-<UTC time>` (with `-1`, `-2` ... when taken), readable by the user only. Never replaces a file."""
+    base: str = f"{path.name}{BACKUP_INFIX}{time.strftime('%Y%m%d%H%M%S', time.gmtime())}"
+    counter: int = 0
+    while True:
+        try:
+            handle: int = os.open(path.with_name(f"{base}-{counter}" if counter else base), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            counter += 1
+            continue
+        with os.fdopen(handle, "wb") as copy:
+            copy.write(path.read_bytes())
+        return
 
 
 def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     """Append `key` under `kind` in the human file. The UserPromptSubmit hook calls this on text the person typed, and
     `lock_roadmap` calls it with `agent_lock=True` for an agent that passed the matching roadmap key.
     Refused (False, nothing written) inside a son launch (`DTS2_SON` set) unless `agent_lock`, when the existing file is not
-    a JSON object, or when git tracks it."""
+    a JSON object, or when the file would belong to a repository (see is_tracked)."""
     check_kind(kind)
     if os.environ.get("DTS2_SON") and not agent_lock:
         return False
     path: Path = human_marker_path(repo)
+    if is_tracked(path):
+        return False
     data: dict[str, Any] = {}
     existed: bool = path.is_file()
     if existed:
@@ -167,7 +180,7 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
             loaded: Any = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
-        if not isinstance(loaded, dict) or is_tracked(path):
+        if not isinstance(loaded, dict):
             return False
         data = loaded
     table: Any = data.get(APPROVALS_KEY)
@@ -181,7 +194,10 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     data[APPROVALS_KEY] = table
     path.parent.mkdir(parents=True, exist_ok=True)
     if existed:
-        path.with_name(path.name + BACKUP_SUFFIX).write_bytes(path.read_bytes())
+        try:
+            back_up(path)
+        except OSError:
+            return False
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".approvals-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:

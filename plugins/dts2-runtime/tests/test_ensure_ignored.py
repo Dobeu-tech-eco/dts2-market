@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import unittest
-
 import importlib.util
+import subprocess
+import unittest
 
 from helpers import PLUGIN_ROOT, make_tmp_home, run_script
 
@@ -29,6 +29,17 @@ class EnsureIgnoredTest(unittest.TestCase):
         lines = (repo / ".gitignore").read_text().splitlines()
         for name in ("intake.jsonl", "intake.md", "policy-gate.log", "merge-guard.log", "agents.jsonl", "briefs/", "action-items.md"):
             self.assertIn(f".harness/{name}", lines)
+
+    def test_git_ignores_the_personal_settings_and_every_backup_of_them(self) -> None:
+        repo = make_tmp_home()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        run_script("ensure-ignored.py", str(repo))
+        personal = (".claude/settings.local.json", ".claude/settings.local.json.bak", ".claude/settings.local.json.bak-20261228010203",
+                    ".claude/settings.local.json.bak-20261228010203-1", ".claude/dts2-harness.local.md",
+                    ".claude/dts2-harness.local.md.bak-20261228010203", ".harness/approvals.log")
+        shared = (".claude/settings.json", ".claude/agents/a.md", ".harness/config.yaml", ".harness/end-state.md")
+        done = subprocess.run(["git", "-C", str(repo), "check-ignore", *personal, *shared], capture_output=True, text=True, check=False)
+        self.assertEqual(done.stdout.splitlines(), list(personal))
 
     def test_preserves_missing_trailing_newline(self) -> None:
         repo = make_tmp_home()

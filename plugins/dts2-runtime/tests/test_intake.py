@@ -360,9 +360,90 @@ class ShellHookTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout), (0, ""), field)
             self.assertFalse((root / state_io.INTAKE_REL).exists(), field)
 
+    def test_a_personal_settings_file_alone_is_no_harness_work(self) -> None:
+        root: Path = make_tmp_home()
+        (root / ".claude").mkdir()
+        (root / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: true\n---\n", encoding="utf-8")
+        result = run_hook(root, json.dumps({"prompt": CLEAR}))
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        self.assertFalse((root / state_io.HARNESS).exists())
+
+    def test_a_harness_config_is_harness_work(self) -> None:
+        root: Path = make_tmp_home()
+        (root / state_io.HARNESS).mkdir()
+        (root / state_io.CONFIG_REL).write_text("project: x\n", encoding="utf-8")
+        self.assertIn("in-1", run_hook(root, json.dumps({"prompt": CLEAR})).stdout)
+
     def test_garbage_stdin_exits_zero_silently(self) -> None:
         result = run_hook(project(), "}{ garbage")
         self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+
+class OutOfGitTests(unittest.TestCase):
+    """The queue holds the person's own words: git must ignore it before the first one is written."""
+
+    def setUp(self) -> None:
+        self.root: Path = make_tmp_home().resolve()
+        self.git("init", "-q", "-b", "main")
+        (self.root / state_io.HARNESS).mkdir()
+        (self.root / state_io.CONFIG_REL).write_text("project: x\n", encoding="utf-8")
+        self.commit()
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.root, check=True,
+                              capture_output=True, text=True).stdout
+
+    def commit(self) -> None:
+        self.git("add", "-f", "-A")
+        self.git("commit", "-q", "-m", "c")
+
+    def prompt(self, root: Path | None = None) -> str:
+        return run_hook(root or self.root, json.dumps({"prompt": CLEAR})).stdout
+
+    def exclude(self) -> str:
+        return (self.root / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+
+    def test_a_clone_without_ignore_lines_gets_them_in_the_local_exclude_file(self) -> None:
+        self.assertIn("in-1", self.prompt())
+        self.assertEqual(self.git("status", "--porcelain", "-uall"), "")
+        before: str = self.exclude()
+        for name in (state_io.INTAKE_REL, state_io.INTAKE_MD_REL):
+            self.assertEqual(before.splitlines().count(f"/{name}"), 1)
+        self.assertIn("in-2", self.prompt())
+        self.assertEqual(self.exclude(), before)
+
+    def test_a_worktree_is_covered_too(self) -> None:
+        tree: Path = make_tmp_home().resolve() / "tree"
+        self.git("worktree", "add", "-q", str(tree))
+        self.assertIn("in-1", self.prompt(tree))
+        done = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=tree, capture_output=True, text=True, check=True)
+        self.assertEqual(done.stdout, "")
+
+    def test_nothing_is_added_when_the_repo_ignores_the_queue(self) -> None:
+        (self.root / ".gitignore").write_text(f"{state_io.HARNESS}/intake.*\n", encoding="utf-8")
+        before: str = self.exclude()
+        self.assertIn("in-1", self.prompt())
+        self.assertEqual(self.exclude(), before)
+
+    def test_a_tracked_queue_is_left_alone(self) -> None:
+        (self.root / state_io.INTAKE_REL).write_text("", encoding="utf-8")
+        self.commit()
+        before: str = self.exclude()
+        self.assertEqual(self.prompt(), "")
+        self.assertEqual((self.root / state_io.INTAKE_REL).read_text(encoding="utf-8"), "")
+        self.assertFalse((self.root / state_io.INTAKE_MD_REL).exists())
+        self.assertEqual(self.exclude(), before)
+        done = cli(self.root, "add", "--text", CLEAR)
+        self.assertEqual(done.returncode, intake.EXIT_USAGE)
+        self.assertIn("git", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+    def test_no_file_is_made_when_the_exclude_file_cannot_be_written(self) -> None:
+        exclude: Path = self.root / ".git" / "info" / "exclude"
+        exclude.unlink(missing_ok=True)
+        exclude.mkdir()
+        self.assertEqual(self.prompt(), "")
+        self.assertEqual([p.name for p in (self.root / state_io.HARNESS).iterdir()], ["config.yaml"])
 
 
 class ContractTests(unittest.TestCase):

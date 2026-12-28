@@ -29,9 +29,8 @@ ORG_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 ORG_LINE: Final[re.Pattern[str]] = re.compile(r"^org:[ \t\r\n\f\v]*([^ \t\r\n\f\v#]*)")
 LOCAL_TEMPLATE: Final[str] = ".github/pull_request_template.md"
 COMMIT_MESSAGE: Final[str] = "chore: add change receipt to PR template"
-STAMP_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9]{8}-[0-9]{1,6}$")  # same shape as state_ids.STAMP_PATTERN
-BRANCH_STAMP_RE: Final[re.Pattern[str]] = re.compile(r"^dts2/([0-9]{8}-[0-9]{1,6})/")
-VIEW_FIELDS: Final[str] = "number,body,headRefName,isCrossRepository,headRepositoryOwner,baseRepository"
+BRANCH_STAMP_RE: Final[re.Pattern[str]] = re.compile(r"^dts2/([0-9]{8}-[0-9]{1,6})/")  # the stamp has the shape of state_ids.STAMP_PATTERN
+VIEW_FIELDS: Final[str] = "number,body,headRefName,isCrossRepository"  # only fields gh knows: it refuses the whole call otherwise
 ENCODING: Final[str] = "utf-8"
 ERRORS: Final[str] = "surrogateescape"
 RECEIPT_TEMPLATE: Final[Path] = PLUGIN_DIR / "templates" / "receipt.md"
@@ -68,22 +67,6 @@ def branch_receipt(branch: str) -> Path | None:
     return next((c for c in candidates if c.is_file()), None)
 
 
-def newest_receipt() -> Path | None:
-    """Newest run folder holding a receipt: stamped runs (and ship-<stamp>) first, any other name only when none is stamped."""
-    runs: Path = Path(state_io.RUNS_REL)
-    best_key: str = ""
-    best: Path | None = None
-    folders: list[Path] = sorted(p for p in runs.glob("*") if p.is_dir()) if runs.is_dir() else []
-    for folder in folders:
-        if not (folder / "receipt.md").is_file():
-            continue
-        name: str = folder.name.removeprefix("ship-")
-        key: str = ("1" if STAMP_RE.match(name) else "0") + name
-        if not best_key or key > best_key:
-            best_key, best = key, folder / "receipt.md"
-    return best
-
-
 def fallback_receipt() -> str:
     """Template receipt with the tests table replaced by "not recorded"."""
     try:
@@ -105,9 +88,9 @@ def fallback_receipt() -> str:
 
 
 def build_receipt(branch: str) -> str:
-    """The receipt of the branch's own run; a branch with no stamp takes the newest one. A stamped branch whose run has no
-    receipt gets the blank template, never the receipt of another run."""
-    found: Path | None = branch_receipt(branch) or (None if BRANCH_STAMP_RE.match(branch) else newest_receipt())
+    """The receipt of the branch's own run. A branch that names no run, or a run without a receipt, gets the blank template: a
+    receipt on disk may belong to other work."""
+    found: Path | None = branch_receipt(branch)
     return read(found) if found else fallback_receipt()
 
 
@@ -210,8 +193,8 @@ def hook_enabled() -> bool:
 def template_push_enabled() -> bool:
     if os.environ.get("DTS2_SON") or os.environ.get("DTS2_SON_BRANCH_PREFIX"):
         return False
-    from lanes.planner import read_setting  # noqa: PLC0415 - only the push path needs it
-    return read_setting(Path.cwd(), SETTINGS_KEY, "false") == "true"
+    from hook_util import owner_setting  # noqa: PLC0415 - only the push path needs it
+    return owner_setting(Path.cwd(), SETTINGS_KEY, "false") == "true"
 
 
 def can_push_branch(branch: str, cross: str) -> bool:

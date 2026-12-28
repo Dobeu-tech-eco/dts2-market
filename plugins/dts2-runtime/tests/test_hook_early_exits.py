@@ -104,10 +104,14 @@ class EarlyExitTests(unittest.TestCase):
         seen.parent.mkdir()
         (home / "broadcasts.jsonl").write_text("{}\n", encoding="utf-8")
         self.assertEqual(runs(), 1, "a broadcast nobody has read")
-        seen.write_text("{}", encoding="utf-8")
+        size: int = (home / "broadcasts.jsonl").stat().st_size
+        seen.write_text(json.dumps({"mtime_ns": 1, "size": size, "ino": 1}, indent=1) + "\n", encoding="utf-8")
         now: float = time.time()
         os.utime(home / "broadcasts.jsonl", (now - 20, now - 20))
         self.assertEqual(runs(), 0, "every broadcast was read")
+        for text in (json.dumps({"mtime_ns": 1, "size": size - 1, "ino": 1}, indent=1), "{}", ""):
+            seen.write_text(text, encoding="utf-8")
+            self.assertEqual(runs(), 1, "the file is not the version that was read")
         os.utime(home / "broadcasts.jsonl", (now + 5, now + 5))
         self.assertEqual(runs(), 1, "a newer broadcast")
         (home / "broadcasts.jsonl").unlink()
@@ -115,6 +119,61 @@ class EarlyExitTests(unittest.TestCase):
         self.assertEqual(runs(), 1, "stale heartbeat")
         entry.write_text(json.dumps({"session_id": "s1", "state": "idle"}, indent=1), encoding="utf-8")
         self.assertEqual(runs(), 1, "an idle session starts working")
+
+    def test_a_stop_with_nothing_to_check_starts_no_python(self) -> None:
+        self.assertEqual(self.python_runs("stop-checks.sh", {}), 0, "clean tree")
+        (self.repo / "a.txt").write_text("a", encoding="utf-8")
+        self.assertEqual(self.python_runs("stop-checks.sh", {}), 0, "no check applies")
+
+    def test_the_stop_deadline_is_read_once_for_all_checks(self) -> None:
+        (self.repo / "a.txt").write_text("a", encoding="utf-8")
+        (self.repo / "package.json").write_text("{}", encoding="utf-8")
+        (self.repo / "tsconfig.json").write_text("{}", encoding="utf-8")
+        (self.repo / ".harness").mkdir()
+        (self.repo / ".harness" / "checks.sh").write_text("true\n", encoding="utf-8")
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: true\n---\n", encoding="utf-8")
+        tsc: Path = self.repo / "node_modules" / ".bin" / "tsc"
+        tsc.parent.mkdir(parents=True)
+        tsc.write_text("#!/bin/sh\n", encoding="utf-8")
+        tsc.chmod(0o755)
+        self.assertEqual(self.python_runs("stop-checks.sh", {}), 2, "the handoff and one read of the timeout")
+
+    def test_the_roadmap_lock_needs_a_roadmap(self) -> None:
+        body: dict[str, Any] = {"prompt": "update package-lock.json"}
+        self.assertEqual(self.python_runs("roadmap-lock.sh", body), 0, "never set up")
+        (self.repo / ".harness" / "runs").mkdir(parents=True)
+        self.assertEqual(self.python_runs("roadmap-lock.sh", body), 0, "no roadmap yet")
+        (self.repo / ".harness" / "end-state.md").write_text("# End state\n", encoding="utf-8")
+        self.assertEqual(self.python_runs("roadmap-lock.sh", body), 1, "the fake python prints no prompt, so the second one is not started")
+        self.assertEqual(self.python_runs("roadmap-lock.sh", {"prompt": "add a page"}), 0)
+
+    def test_a_session_start_says_nothing_in_a_folder_that_was_never_set_up(self) -> None:
+        for source in ("startup", "compact"):
+            self.assertEqual(self.python_runs("session-lessons.sh", {"source": source}), 0, source)
+            self.assertEqual(self.session_start(self.repo, source), "", source)
+
+    def test_a_session_start_names_the_workspace_without_python(self) -> None:
+        (self.tmp / ".harness-workspace.yaml").write_text("repos: []\n", encoding="utf-8")
+        deep: Path = self.tmp / "a b" / "c"
+        deep.mkdir(parents=True)
+        for folder in (self.repo, deep):
+            self.assertEqual(self.python_runs("session-lessons.sh", {"source": "startup"}, folder), 0)
+            self.assertEqual(self.session_start(folder), f"dts2-harness scope: you are inside {folder.name}, a member of workspace {self.tmp}. "
+                             f"Run /dt:run from {self.tmp} (run pivots there automatically).\n")
+        self.assertEqual(self.session_start(self.tmp), "")
+
+    def test_a_session_start_scope_line_needs_a_half_set_up_repo(self) -> None:
+        (self.repo / ".harness" / "runs").mkdir(parents=True)
+        self.assertEqual(self.python_runs("session-lessons.sh", {"source": "startup"}), 0)
+        self.assertIn("/dt:setup to start", self.session_start(self.repo))
+        (self.repo / ".harness" / "config.yaml").write_text("project: x\n", encoding="utf-8")
+        self.assertEqual(self.session_start(self.repo), "")
+
+    def session_start(self, folder: Path, source: str = "startup") -> str:
+        clean: dict[str, str] = {k: v for k, v in os.environ.items() if not k.startswith(("DTS2_", "CLAUDE"))}
+        return subprocess.run(["bash", str(PLUGIN_ROOT / "hooks" / "session-lessons.sh")], input=json.dumps({"source": source}), capture_output=True,
+                              text=True, check=False, cwd=folder, env={**clean, "HOME": str(self.tmp), "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}).stdout
 
     def test_a_switched_off_stop_check_starts_no_python(self) -> None:
         (self.repo / ".claude").mkdir()
