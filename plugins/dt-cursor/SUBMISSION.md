@@ -33,7 +33,7 @@ Team marketplace import is a separate, private way to distribute. It is not the 
 |---|---|---|
 | name | dt | Same name as the Claude Code plugin. |
 | description | DT: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls stay unexecuted. | |
-| version | 6.0.0 | Set in `plugins/dts2-runtime/scripts/cursor_surface.py`. It does not follow the runtime version. |
+| version | Same as the runtime plugin | `cursor_surface.py` reads it from the plugin manifest. |
 | author | Dobeu Tech Solutions LLC | Cursor's author fields are `name` and optional `email`. No email is given. |
 | homepage | https://dobeu.net | |
 | repository | https://github.com/Dobeu-tech-eco/dts2-marketplace | Public. |

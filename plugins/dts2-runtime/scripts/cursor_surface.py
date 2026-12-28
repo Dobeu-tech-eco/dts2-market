@@ -226,7 +226,7 @@ def _plugin_json() -> str:
     data = {
         "name": "dt",
         "displayName": DISPLAY_NAME,
-        "version": "6.0.0",
+        "version": METADATA["version"],
         "description": DESCRIPTION,
         "author": {"name": PUBLISHER},
         "homepage": METADATA["homepage"],

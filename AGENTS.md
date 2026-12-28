@@ -25,7 +25,7 @@ A Claude Code plugin marketplace that carries one plugin: `dt`, the harness. It 
 | `README.md`, `AGENTS.md`, `GLOSSARY.md`, `CHANGELOG.md`, `PRIVACY.md`, `LEGAL.md`, `skills-bundled/` | Marketplace-level pages. | Yes |
 | `.harness/` | `keep.yaml` (companion skills) and release records under `runs/`. There is no `ask-expert/` folder here: no review memos were copied into this repository. | `keep.yaml`, yes |
 
-The marketplace lists only `dt`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package keeps its own version, set in `cursor_surface.py`.
+The marketplace lists only `dt`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package takes the same version: `cursor_surface.py` reads it from the plugin manifest.
 
 How a change travels from the source to public `main`:
 
