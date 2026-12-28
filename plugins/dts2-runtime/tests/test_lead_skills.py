@@ -257,9 +257,9 @@ class SkillInstructionTests(unittest.TestCase):
         for rel in (("setup", "phase-1-interview-a.md"), ("onboard", "SKILL.md")):
             text: str = PLUGIN_ROOT.joinpath("skills", *rel).read_text(encoding="utf-8")
             self.assertIn('lead_skills.py" gaps --agents', text, rel)
-            self.assertIn('--home "$HOME" --yes`', text, rel)
+            self.assertIn('--home "$HOME" --apply`', text, rel)
             self.assertIn("Update them? yes / no (default no)", text, rel)
-            self.assertIn("archives", text, rel)
+            self.assertIn("skills-archive", text, rel)
             for silent in ("sync is silent", "without asking"):
                 self.assertNotIn(silent, text, rel)
 

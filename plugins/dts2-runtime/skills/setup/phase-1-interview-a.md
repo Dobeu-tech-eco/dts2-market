@@ -81,9 +81,9 @@ Record the chosen roster for Part 2.
 
 Once that roster is final, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" gaps --agents <names> --home "$HOME"` with the included agent names, comma-separated. Claude is the orchestrator and is never behind. For every agent in `behind`, say one line: `<agent> is behind the orchestrator: <reason>.` The `gaps` command only reads. If `behind` is empty, say nothing more.
 
-Then show, for each agent in `behind`, what the update would change. It copies this plugin and your own `~/.claude/skills` into that agent's folder (`~/.codex` for codex, `~/.dts2/agent-plugins/<agent>` for the others) and edits that folder's `config.toml`. An existing skill is replaced when a folder of the same name is in both `~/.claude/skills` and the agent's `skills` folder; name those. The script archives any skill that differs before replacing it and prints where.
+Then show, for each agent in `behind`, what the update would change. It copies this plugin and your own `~/.claude/skills` into that agent's folder (`~/.codex` for codex, `~/.dts2/agent-plugins/<agent>` for the others) and edits that folder's `config.toml`. Each `behind` row has a `plan`: name every skill under `replace_skills` and say what is under `skipped`. A skill that differs is moved to that agent's `skills-archive` folder first, never deleted.
 
-Ask once: "Update them? yes / no (default no)". Only on yes, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <those names> --home "$HOME" --yes`, then say where it archived anything. On no, or no answer, change nothing and continue. An agent left out of the roster is not updated.
+Ask once: "Update them? yes / no (default no)". Only on yes, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <those names> --home "$HOME" --apply`, then say where it archived anything. On no, or no answer, change nothing and continue. An agent left out of the roster is not updated.
 
 ### Round 2d — Context scrub
 
