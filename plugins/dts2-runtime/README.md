@@ -47,8 +47,11 @@ Update:
 
 ```
 /plugin marketplace update dts2
+claude plugin update dt@dts2
 /reload-plugins
 ```
+
+Run the middle line in your shell, not inside Claude Code. The first line refreshes the catalog; the second moves your installed plugin.
 
 The check that runs before every run command also refreshes marketplaces and upgrades the plugin in place when a newer version is published. It writes a handoff first, and the next run finishes the upgrade.
 
@@ -129,7 +132,7 @@ Which command to use when: [docs/GUIDE.md](docs/GUIDE.md). Exact invocation of e
 Plugin contents:
 
 - Roles: lead, builder, fixer, reviewer, verifier, scout, auditor, incident-reviewer
-- Skills: onboard, composio, machine-prep, setup, run, learn, evolve, loop, gtm, sdk, action-items, model, find-skills, check-in, ship, feature, autopilot, dpp, dpp-full, fullauto, ask-expert, repo-sweep, pr-sweep, fleet, cooldown, knowledge, incidents, steer, go
+- Skills: onboard, composio, machine-prep, setup, run, learn, evolve, loop, gtm, sdk, action-items, model, find-skills, deliver, check-in, ship, feature, autopilot, dpp, dpp-full, fullauto, ask-expert, repo-sweep, pr-sweep, fleet, cooldown, knowledge, incidents, steer, go
 - Hooks: session start (lessons, cooldowns), prompt intake, pre-compact handoff, stop checks (typecheck and lint), merge guard, policy gate, PR receipt, context guard, role report check, action-items ledger, session end
 - Settings: `.claude/dts2-harness.local.md` (template in `templates/`)
 
@@ -155,7 +158,7 @@ One profile per provider lives in `profiles/agents/`. `tokenBurn` is a relative,
 | grok | grok-4.7 / grok-4.7 / grok-4.7-build-fast | builder, reviewer, second opinion | 3 | medium |
 | opencode | CLI default | builder | 2 | medium |
 | copilot | CLI default | builder, security reviewer | 2 | medium |
-| muse | muse-spark-1.3 on every tier | builder, second opinion (Meta's Muse Code terminal tool) | 2 | medium |
+| muse | muse-wonder-1.0 / muse-spark-1.3 / muse-spark-1.3 | builder, second opinion (Meta's Muse Code terminal tool) | 2 | medium |
 | factory-droid | CLI default | builder, second opinion (Factory `droid exec`) | 2 | medium |
 | mistral-vibe | CLI default | builder (Mistral `vibe --prompt`) | 2 | medium |
 | kiro | CLI default | builder (`kiro-cli chat --no-interactive`) | 2 | medium |
@@ -168,7 +171,7 @@ Effort levels beyond `medium` are verified only for claude and codex. Every othe
 
 ## All commands
 
-Every slash command in the plugin (29). Commands marked "never starts on its own" run only when you type them. Exact flags are in [docs/COMMANDS.md](docs/COMMANDS.md).
+All 29 commands are below. `/dt:ship` also still works: it is the old name of `/dt:deliver`, kept for one release. Commands marked "never starts on its own" run only when you type them. Exact flags are in [docs/COMMANDS.md](docs/COMMANDS.md).
 
 | Command | What it does | Example |
 |---|---|---|
@@ -253,11 +256,18 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `delegation_strict` | `true` | Blocks ship if any builder ran a frontier model. |
 | `lead_provider` | `claude` | Provider that leads, advises and signs off. Set it with `/dt:model`. |
 
-Two more keys are documented in [docs/GUIDE.md](docs/GUIDE.md): `intake: false` turns off the prompt queue, and `autonomy: unattended` enables unattended mode when it is set in both `.claude/dts2-harness.local.md` and `.harness/config.yaml`.
+More keys, not in the template:
+
+- `intake: false` turns off the prompt queue ([docs/GUIDE.md](docs/GUIDE.md), section 1).
+- `autonomy: unattended` enables unattended mode. Set it in both this file and `.harness/config.yaml` (GUIDE section 7).
+- `incident_capture: false` stops incident recording. `incident_hung_minutes` (default 20) sets when a silent agent counts as hung.
+- `fleet: false` keeps this repo's sessions out of the fleet registry.
+- `subagent_report_check: false` turns off the check on role reports.
+- `merge_guard: false` turns off the merge guard hook. The policy gate stays on.
 
 Budgets, spend caps, council, merge target, shared files and the roster live in `<repo>/.harness/config.yaml`. See `templates/config-supervisor.yaml`.
 
-Approvals are not a setting. They are a top-level `dts2_approvals` key in `.claude/settings.local.json`, for example `{"dts2_approvals": {"merge": ["42"]}}`. Only a person edits that file, and `scripts/approvals.py` reads nothing else. The kinds are `recorded_yes`, `unsafe_no_sandbox`, `blocked_pr_done`, `lane_override` and `merge`. A merge that deploys production (`merge: deploys_production: true` in `.harness/config.yaml`) needs its PR number there.
+Approvals are not a setting. They are a top-level `dts2_approvals` key in `.claude/settings.local.json`, for example `{"dts2_approvals": {"merge": ["42"]}}`. `scripts/approvals.py` reads approvals from nowhere else. You write this file. The one exception is the roadmap lock (`roadmap`): the harness records it when you say so in chat, and an agent can record it after agents from two providers have signed the same roadmap. The kinds are `recorded_yes`, `unsafe_no_sandbox`, `blocked_pr_done`, `lane_override`, `merge`, `merge_policy` and `roadmap`. A merge that deploys production (`merge: deploys_production: true` in `.harness/config.yaml`) needs its PR number there.
 
 ### Team charter
 
@@ -285,7 +295,7 @@ Keep secrets out of chat, repos and the roster file. Secrets never go into logs 
 | `<repo>/.harness/config.yaml` | Budgets, council, merge target, shared files, timeouts. |
 | `<repo>/.harness/` (the rest) | Lessons, state, handoff, action items, receipts, run records. |
 | `<repo>/.claude/settings.local.json` | Your approvals under `dts2_approvals`. |
-| `~/.dts2/` | Machine-wide state: fleet registry, cooldowns, Composio map, repo backups, knowledge store. |
+| `~/.dts2/` | Machine-wide state: fleet registry, cooldowns, Composio map, your agent profiles, API-agent homes, repo backups, knowledge store. |
 
 ## Safety and limits
 
@@ -294,8 +304,8 @@ What it does without asking: the hooks run as soon as the plugin is installed, e
 What it will not do without you:
 
 - **Treat a team charter as permission.** `TEAM.md` chooses providers. It does not approve a merge, a deploy or a spend.
-- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, or when `merge_policy` includes `auto-when-green` and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dt:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log`.
-- **Run risky commands.** The policy gate denies force-push, `--admin`, deploy CLIs, `gh secret`, `vercel env` and a bare `env`, for the head session and every worker.
+- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, or when `merge_policy` includes `auto-when-green` and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dt:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log` and `.harness/policy-gate.log`.
+- **Run risky commands.** The policy gate denies force-push, `--admin`, the deploy commands of Vercel, Wrangler, Fly, Netlify and Supabase, `gh secret`, `gh repo delete`, `vercel env`, and a bare `env` or `printenv`, for the head session and every worker. The list is in `templates/policy.json`.
 - **Approve itself.** Workers cannot write `dts2_approvals`. Under `dpp`, workers commit a branch, and only the head pushes and opens PRs.
 - **Delete.** `/dt:machine-prep` disables and never deletes. `/dt:repo-sweep` never deletes in bulk. `/dt:evolve` pushes only on your yes.
 - **Update companion skills.** Skills pinned in `.harness/keep.yaml` stay put without your explicit yes. `npx skills update` never runs; updates arrive as proposals in `.harness/skill-updates.json`.
@@ -307,7 +317,7 @@ Tradeoffs:
 - Login state for gemini, grok, muse and opencode is self-reported by you. The harness cannot verify it.
 - Impeccable and marketing-skills are separate plugins. The harness uses them when installed and does not bundle them.
 - Grok review and builder commands (`roster.py command`) were exercised on 2026-10-22. Model ids stay marked unverified.
-- Muse Code CLI flags and the `muse-spark-1.3` model id are unverified and user-editable.
+- Muse Code CLI flags and the `muse-wonder-1.0` and `muse-spark-1.3` model ids are unverified and user-editable.
 - The factory-droid, mistral-vibe, kiro, pi and fx profiles come from public docs only. Their flags and model ids are unverified and user-editable, and none of them can lead.
 - The Sol 6.1 roster slot is user-editable. Check it matches what you run.
 
@@ -318,7 +328,7 @@ Run `python3 scripts/doctor.py` first. It reports Python, git, the `claude` CLI,
 - **`/dt:` commands do not appear.** Restart Claude Code or run `/reload-plugins`, then check that `/plugin` shows `dt` as enabled.
 - **Every role shows up twice.** An older `harness`, `harness-ops` or `dts2` copy is still enabled. Disable it under `/plugin`, Installed, or run `/dt:machine-prep`.
 - **Settings changes do nothing.** Edits to `.claude/dts2-harness.local.md` need a Claude Code restart.
-- **A merge or push was denied.** The policy gate or the merge guard is working as designed. Add your approval under `dts2_approvals` in `.claude/settings.local.json` and see `.harness/merge-guard.log`. Details: [docs/GUIDE.md](docs/GUIDE.md).
+- **A merge or push was denied.** The policy gate or the merge guard is working as designed. Read the reason in `.harness/policy-gate.log` or `.harness/merge-guard.log`. If you want the merge, add your approval under `dts2_approvals` in `.claude/settings.local.json`. Details: [docs/GUIDE.md](docs/GUIDE.md).
 - **`dpp` on native Windows asks for `unsafe_no_sandbox`.** Claude Code has no OS sandbox there, so spawn needs that approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env still apply. WSL2 gives full sandboxing ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 - **A run stopped midway, or a provider hit a usage limit.** `/dt:check-in` shows what is outstanding, `/dt:action-items` shows what waits on you, and `/dt:run resume` continues from the handoff file. `/dt:cooldown set <provider> <date or duration>` skips a limited provider everywhere until it resets.
 - **WSL cannot find your Claude settings.** If `claude` in WSL wraps `claude.exe`, the Windows home is the live one. `python3 scripts/env-detect.py` shows which.

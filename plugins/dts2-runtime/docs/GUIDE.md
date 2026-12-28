@@ -30,16 +30,17 @@ Sections 1 and 2 are written for you: how to phrase a request, and which command
 
 ## 1. Talking to the harness
 
-The harness is a Claude Code plugin. Every entry point is a slash command `/dt:<skill>`. There is no other interface. The plugin has 29 skills (section 2). Eight agents (`lead`, `builder`, `fixer`, `reviewer`, `verifier`, `scout`, `auditor`, `incident-reviewer`) are dispatched by the skills and never typed by the user. To dispatch one, call the Agent tool with `subagent_type: dt:<name>`.
+The harness is a Claude Code plugin. Every entry point is a slash command `/dt:<skill>`. There is no other interface. The plugin has 29 commands (section 2), plus `/dt:ship`, the old name of `/dt:deliver`, kept for one release. Eight agents (`lead`, `builder`, `fixer`, `reviewer`, `verifier`, `scout`, `auditor`, `incident-reviewer`) are dispatched by the skills and never typed by the user. To dispatch one, call the Agent tool with `subagent_type: dt:<name>`.
 
-Eight skills run only when you type them (`disable-model-invocation: true`): `composio`, `dpp-full`, `fullauto`, `knowledge`, `machine-prep`, `model`, `onboard`, `sdk`. The model may start the others when the conversation calls for them.
+Nine skills run only when you type them (`disable-model-invocation: true`): `composio`, `dpp-full`, `fullauto`, `knowledge`, `machine-prep`, `model`, `onboard`, `sdk` and the old name `ship`. The model may start the others when the conversation calls for them.
 
 Install and update:
 
 ```
 /plugin marketplace add Dobeu-tech-eco/dts2-marketplace
 /plugin install dt@dts2
-/plugin marketplace update dts2      # then /reload-plugins
+/plugin marketplace update dts2
+claude plugin update dt@dts2          # in your shell, then /reload-plugins
 ```
 
 Arguments go after the command name, separated by spaces. Quote a task that contains spaces. Examples:
@@ -99,7 +100,7 @@ For exact syntax (required arguments, flags, who may run it, what it writes) rea
 | Run many autopilot lanes at once | `dpp [dry-run] [--full] [resume]` | A head plans lanes from the check-in list, you approve the lanes, one headless son per lane, the head merges in order. `dry-run` plans only. |
 | Same, and let the head fill lanes itself | `dpp-full` | `dpp --full`: adds a delegation scan. Outside autopilot it asks before each new lane while `dpp_full_ask_each_lane` is true (the default). Autopilot and `fullauto` skip that ask. User-typed only. |
 | Wait for sons without polling | `lanes.py wait <stamp> --timeout N` | Head only. Returns on a phase change or a son's exit. |
-| Answer a son, or see what a son asked | `lanes.py mailbox <op> <stamp>` | Ops: ask, need-human, answer, check, wait, park, merge-go-check, rules, request, decide. A wait that runs out parks the lane. |
+| Answer a son, or see what a son asked | `lanes.py mailbox <op> <stamp> --lane <x>` | Ops: ask, need-human, answer, check, wait, park, merge-go-check, rules, request, decide. A wait that runs out parks the lane. |
 | Push a finished lane and open its PR | `lanes.py publish <stamp> --lane <x>` | Head only. Sons commit a branch and never push. Refused when the diff touches a protected path. |
 | Approve one new lane under `dpp-full` | `lanes.py approve-lane <stamp> --lane <x>` | Needed when `dpp_full_ask_each_lane` is true. |
 | Override a lane rule as the owner | `lanes.py override <lane> --reason ...` | Needs a human approval (`dts2_approvals`); refused in a son, a vote or the council. |
@@ -107,7 +108,7 @@ For exact syntax (required arguments, flags, who may run it, what it writes) rea
 | Cap a post-merge fix | `lanes.py fix-attempt <stamp> --lane <x> --reason ...` | After `post_merge_fix_attempts` it opens one revert PR. |
 | Close PRs a fold replaced | `lanes.py fold-close <stamp>` | After `fold --apply <group> --pr <n>`. |
 | Run the whole backlog unattended | `fullauto` | `dpp-full` with autopilot forced on, looping check-in until `lanes.py stop-check` says nothing is outstanding. User-typed only. Budget caps in `.harness/config.yaml` bound it. |
-| Open a PR for the branch you are on | `ship [base]` | Pre-check, repo checks, secret scan, verifier and reviewer, receipt, push, PR. Never merges. Then sweeps stale branches and PRs. Base defaults to `dev` when it exists. |
+| Open a PR for the branch you are on | `deliver [base]` | Pre-check, repo checks, secret scan, verifier and reviewer, receipt, push, PR. Never merges. Then sweeps stale branches and PRs. Base defaults to `dev` when it exists. |
 | See progress against the end state | `check-in` | Read-only checklist, `N of M complete`. |
 | Let the harness pick the next command | `go [status \| stop <reason>]` | A script reads the repo and names one rung of a fixed ladder; the skill runs that command and asks again. It stops at the roadmap approval, at `.harness/STOP`, and when a person is needed. |
 | See what needs a person | `action-items`, `action-items done <id>`, `add`, `assign` | Secrets, decisions, handoffs, deploy steps, promotions. |
@@ -230,9 +231,9 @@ Three roles run parallel work. The skills use these words the same way every tim
 
 1. `lanes.py plan --from-checkin --draft` turns outstanding check-in items into a lane manifest (`lanes.json`): one lane per disjoint file set, each with a spend estimate, `provides`/`consumes` contracts and a merge order; `lanes.py check` validates overlap and the plan graph; lockfiles, migrations, route tables and barrel files go to a final integration lane.
 2. Approval: the user under `dpp`, the three-provider vote under `autopilot`.
-3. `lanes.py preflight` pins the `claude` version and tests a real son launch; `lanes.py lease --lane <x> --epoch <n>` takes a lease per lane; `lanes.py spawn --lane <x> --worktree <dir>` starts the son with every cap (`--max-turns`, `--max-budget-usd`, fallback models, sandbox, tool allowlist, allowlisted environment).
+3. `lanes.py preflight` pins the `claude` version and tests a real son launch; `lanes.py lease <manifest> --lane <x> --epoch <n>` takes a lease per lane; `lanes.py spawn <manifest> --lane <x> --worktree <dir>` starts the son with every cap (`--max-turns`, `--max-budget-usd`, fallback models, sandbox, tool allowlist, allowlisted environment).
 4. Supervise: `lanes.py status <stamp>` (stall marks past `builder_timeout_min`), `lanes.py sendback` (at most two per lane), `lanes.py transition` (the one writer of a lane's phase), and head-answered questions. `questions/<n>.json` is the mailbox record that `check` and `answer` read. `questions/<n>.md` is the readable view of that same message. A son's question never reaches the user.
-5. Merge in order: `lanes.py merge-order`, then per lane `lanes.py merge-go --lane <x> --head <sha>` (refused when the branch touched files outside its owned set; `lanes.py audit` explains why), `gh pr merge` through the merge guard (per-PR approval, or the standing `merge_policy: auto-when-green` grant with a direct `--match-head-commit <sha>` merge once the required checks are green; see COMMANDS.md), `lanes.py merge-done`. Target is `merge.target` (default `dev`); the default branch needs `merge-target --yes-default-branch`.
+5. Merge in order: `lanes.py merge-order <manifest>`, then per lane `lanes.py merge-go <manifest> --lane <x> --head <sha>` (refused when the branch touched files outside its owned set; `lanes.py audit` explains why), `gh pr merge` through the merge guard (per-PR approval, or the standing `merge_policy: auto-when-green` grant with a direct `--match-head-commit <sha>` merge once the required checks are green; see COMMANDS.md), `lanes.py merge-done`. Target is `merge.target` (default `dev`); the default branch needs `merge-target --yes-default-branch`. If your repository has no `dev` branch, set `target: main` under `merge:` in `.harness/config.yaml`, or `merge-go` stops because it cannot read `origin/dev`.
 6. Fold: `lanes.py fold` groups blocked lanes into the fewest PRs; lessons and action items fold back; `dpp-report.md` (`lanes.py report-check`) and `task-ledger.py` close the run; `lanes.py shutdown` ends it gracefully.
 
 **Son.** One headless `autopilot --son <stamp>/<lane>` per lane, launched by the head in the lane's worktree on branch `dts2/<stamp>/lane-<x>`. It reads `.harness/runs/<stamp>/<lane>/brief.md` first (about 4 KB: lane id, lease epoch, branch, file set, task list, `MAX_BUNDLE`). A son:
@@ -316,7 +317,7 @@ Release history before 3.10: 3.9 parallel autopilot (`dpp`, `dpp-full`, `fullaut
 
 ## 6. Where state lives
 
-For bounded instruction research, use `/dt:loop <experiment.json>` with the inert example at `../templates/loop-experiment.example.json`. Freeze one role file, a past-month receipt batch, evaluator, metric, model/settings and both token and wall-clock caps before baseline. The runtime must enforce those caps; unsupported accounting stops before execution. Strict improvement keeps a proposal; ties, errors and over-budget attempts revert. No production experiment is started by installing this skill. Publication goes through `ship` and existing approvals and merge policy.
+For bounded instruction research, use `/dt:loop <experiment.json>` with the inert example at `../templates/loop-experiment.example.json`. Freeze one role file, a past-month receipt batch, evaluator, metric, model/settings and both token and wall-clock caps before baseline. The runtime must enforce those caps; unsupported accounting stops before execution. Strict improvement keeps a proposal; ties, errors and over-budget attempts revert. No production experiment is started by installing this skill. Publication goes through `/dt:deliver` and existing approvals and merge policy.
 
 | Path | Holds | Written by |
 |---|---|---|
@@ -333,6 +334,7 @@ For bounded instruction research, use `/dt:loop <experiment.json>` with the iner
 | `.harness/council.md` | Every council vote, dissent and decision | `council.py ledger` |
 | `.harness/runs/<stamp>/` | `lanes.json`, `run.json`, `builders.jsonl`, `ledger.jsonl`, `merge-journal.jsonl`, `merge-go.md`, per-lane `brief.md`, `report.md`, `questions/` | `lanes.py`, `checks.py` only |
 | `.harness/merge-guard.log` | Refused merges and pushes | `guard.py` |
+| `.harness/policy-gate.log` | Commands and tool calls the policy gate refused | `policy_gate.py` |
 | `.harness/research/<series>/` | Frozen definition and receipt snapshots, immutable artifacts, append-only `runs.jsonl` including invalid attempts; indexed in `.harness/state.md` | `loop` controller; never the candidate role |
 | `.harness/cache` | Shared build cache across lanes | sons |
 
