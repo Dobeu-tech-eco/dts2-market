@@ -13,7 +13,7 @@ Dispatch five Sonnet workers in parallel, one message, each with the `## Researc
 | Market sizer | Total, serviceable and obtainable market. Build bottom-up (customers times price) and cross-check top-down. A gap of more than 2x between the two is flagged. | startup-business-analyst `market-sizing-analysis`, `market-opportunity` |
 | Competitor analyst | Direct and indirect competitors and substitutes. Pricing pages, funding and revenue (SEC filings are exact; funding databases give estimates). | marketing-skills `competitor-profiling`, `competitor-alternatives`; `competitive-landscape` |
 | Money model | Pricing, unit economics (lifetime value, cost to win a customer, payback) and the effort to a first dollar. | marketing-skills `pricing-strategy`; `startup-financial-modeling` |
-| Template market | Listings and prices on Gumroad, ThemeForest, Vercel templates, Webflow and Framer marketplaces and similar, sales where shown, and the cost of preparing the repo for sale. | `product-marketing-context` |
+| Template market | Listings and prices on Gumroad, ThemeForest, Vercel templates, Webflow and Framer marketplaces and similar, sales where shown, and the cost of preparing the repo for sale. | `product-marketing` |
 | Fact checker | Checks every number in the other reports. | none |
 
 The skills are optional. The method above is enough on its own; the gtm skill's marketing-skills install is reused when present, and nothing is installed just for this.

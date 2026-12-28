@@ -31,16 +31,16 @@ Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/marketing-select.py" --facts '<json>
 Execute the selected skills back to back, feeding each the end state, the marketing-surface list, and `.agents/product-marketing-context.md`. Narrate it as a single GTM pass: do not announce each skill or present them as separate skills to the user. Each still writes its report behind the scenes.
 
 Canonical order (the full pipeline):
-1. `/marketing-skills:product-marketing-context` — auto-draft from the repo.
+1. `/marketing-skills:product-marketing` — auto-draft from the repo.
 2. `/marketing-skills:competitor-profiling`
 3. `/marketing-skills:seo-audit`
-4. `/marketing-skills:page-cro`
+4. `/marketing-skills:cro`
 5. `/marketing-skills:copywriting`
 6. `/marketing-skills:copy-editing`
-7. `/marketing-skills:launch-strategy`
-8. `/marketing-skills:analytics-tracking` — runs only when selected (analytics fact true).
+7. `/marketing-skills:launch`
+8. `/marketing-skills:analytics` — runs only when selected (analytics fact true).
 
-Current marketing-skills releases list four of these under other names. When a name above is not installed, run the matching one in the same position: use `product-marketing` for `product-marketing-context`, `cro` for `page-cro`, `launch` for `launch-strategy` and `analytics` for `analytics-tracking`.
+Releases of marketing-skills from before the rename call four of these `product-marketing-context`, `page-cro`, `launch-strategy` and `analytics-tracking`. When a name above is not installed, run the older one in the same position.
 
 ## 5. Outputs
 Write to `.harness/gtm/<stamp>/` (`<stamp>` = `YYYYMMDD-HHMM`):

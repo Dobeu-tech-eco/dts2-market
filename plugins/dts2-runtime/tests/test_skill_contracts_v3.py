@@ -9,8 +9,8 @@ from test_text_contracts import TextContractMixin
 
 SKILLS: Final = PLUGIN_ROOT / "skills"
 GTM_ORDER: Final[list[str]] = [
-    "product-marketing-context", "competitor-profiling", "seo-audit", "page-cro",
-    "copywriting", "copy-editing", "launch-strategy", "analytics-tracking",
+    "product-marketing", "competitor-profiling", "seo-audit", "cro",
+    "copywriting", "copy-editing", "launch", "analytics",
 ]
 
 

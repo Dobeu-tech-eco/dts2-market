@@ -14,9 +14,9 @@ from helpers import PLUGIN_ROOT
 
 SCRIPT: Final[Path] = PLUGIN_ROOT / "scripts" / "marketing-select.py"
 SKILL: Final[Path] = PLUGIN_ROOT / "skills" / "gtm" / "SKILL.md"
-ALWAYS_ON: Final[list[str]] = ["product-marketing-context", "competitor-profiling", "launch-strategy"]
-WEB_SKILLS: Final[list[str]] = ["seo-audit", "page-cro", "copywriting", "copy-editing"]
-ANALYTICS: Final[str] = "analytics-tracking"
+ALWAYS_ON: Final[list[str]] = ["product-marketing", "competitor-profiling", "launch"]
+WEB_SKILLS: Final[list[str]] = ["seo-audit", "cro", "copywriting", "copy-editing"]
+ANALYTICS: Final[str] = "analytics"
 
 
 def load_module() -> ModuleType:
@@ -49,7 +49,7 @@ class SelectMarketingTests(unittest.TestCase):
     def test_landing_adds_seo_and_cro_only(self) -> None:
         chosen: list[str] = self.mod.select_marketing({"has_landing": True})
         self.assertIn("seo-audit", chosen)
-        self.assertIn("page-cro", chosen)
+        self.assertIn("cro", chosen)
         self.assertNotIn("copywriting", chosen)
 
     def test_marketing_surface_adds_copy_only(self) -> None:
@@ -80,6 +80,15 @@ class SelectMarketingTests(unittest.TestCase):
         result = subprocess.run(["python3", "-I", str(SCRIPT), "--facts", "[1]"],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
+
+
+class SkillSuggestNameTests(unittest.TestCase):
+    def test_marketing_fact_suggests_current_upstream_names(self) -> None:
+        result = subprocess.run(
+            ["python3", "-I", str(PLUGIN_ROOT / "scripts" / "skill-suggest.py"), "--facts", '{"has_marketing": true}'],
+            capture_output=True, text=True, check=True)
+        self.assertIn("cro", json.loads(result.stdout))
+        self.assertNotIn("page-cro", result.stdout)
 
 
 class GtmSelfSufficientTests(unittest.TestCase):

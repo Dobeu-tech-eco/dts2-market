@@ -9,17 +9,17 @@ from typing import Any, Final
 
 # Canonical pipeline order; mirrors the pinned order in skills/gtm/SKILL.md.
 MARKETING_ORDER: Final[tuple[str, ...]] = (
-    "product-marketing-context", "competitor-profiling", "seo-audit", "page-cro",
-    "copywriting", "copy-editing", "launch-strategy", "analytics-tracking",
+    "product-marketing", "competitor-profiling", "seo-audit", "cro",
+    "copywriting", "copy-editing", "launch", "analytics",
 )
 ALWAYS_ON: Final[frozenset[str]] = frozenset(
-    {"product-marketing-context", "competitor-profiling", "launch-strategy"})
+    {"product-marketing", "competitor-profiling", "launch"})
 WEB_FACTS: Final[tuple[str, ...]] = ("has_web", "has_landing")
-WEB_SKILLS: Final[frozenset[str]] = frozenset({"seo-audit", "page-cro"})
+WEB_SKILLS: Final[frozenset[str]] = frozenset({"seo-audit", "cro"})
 COPY_FACTS: Final[tuple[str, ...]] = ("has_marketing_surface", "has_web")
 COPY_SKILLS: Final[frozenset[str]] = frozenset({"copywriting", "copy-editing"})
 ANALYTICS_FACT: Final[str] = "analytics"
-ANALYTICS_SKILL: Final[str] = "analytics-tracking"
+ANALYTICS_SKILL: Final[str] = "analytics"
 
 
 def any_fact(facts: dict[str, Any], keys: tuple[str, ...]) -> bool:
