@@ -1,10 +1,19 @@
 # Knowledge store on Cloudflare (Worker + D1)
 
-A small personal store for preferences and glossary terms that every device, and claude.ai on the web and phone,
-can reach. It runs as one Cloudflare Worker with a D1 (SQLite) database in your own Cloudflare account. It has zero
+A small personal store for preferences and glossary terms that each of your devices can reach. It runs as one Cloudflare Worker with a D1 (SQLite) database in your own Cloudflare account. It has zero
 npm dependencies: only `wrangler` is needed to deploy.
 
 Use it for preferences and glossary only. Secrets are refused on write (same guard as the local store).
+
+## For people
+
+Skip this page unless you chose Cloudflare in `/dt:knowledge setup`. To deploy, follow the steps under [Deploy](#deploy) in your own account. claude.ai on the web and phone may refuse to connect, because this Worker takes a bearer token and not OAuth.
+
+## For agents
+
+- Do not deploy, rotate a token or delete data unless the person asks.
+- Never print, log or store the token. It lives in the Worker secret and in `DTS2_KNOWLEDGE_TOKEN`.
+- `src/` is the Worker and `schema.sql` is the database. Change the REST or MCP tables here when you change the Worker.
 
 ## Deploy
 
