@@ -67,11 +67,11 @@ class PythonIsolationTests(unittest.TestCase):
 
     def test_session_lessons_ignores_planted_json(self) -> None:
         repo: Path = make_repo()
-        (repo / ".harness" / "lessons.md").write_text("- lesson one\n", encoding="utf-8")
+        (repo / ".harness" / "lessons.md").write_text("- [L-001] lesson one\n", encoding="utf-8")
         self.plant(repo)
         result = run_hook("session-lessons.sh", repo)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("dts2-harness scope", result.stdout)  # the scope-check python ran
+        self.assertIn("lesson one", result.stdout)  # the lessons python ran
         self.assertFalse((repo / "PLANTED-RAN").exists())
 
     def test_stop_checks_ignores_planted_json(self) -> None:

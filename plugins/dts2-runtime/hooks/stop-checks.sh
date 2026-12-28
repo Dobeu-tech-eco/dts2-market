@@ -18,7 +18,7 @@ hook_timeout_s() {
   [[ "$value" =~ ^[1-9][0-9]*$ ]] || value="$HOOK_TIMEOUT_DEFAULT_S"
   echo "$value"
 }
-DEADLINE_S=$(( $(hook_timeout_s) - DEADLINE_MARGIN_S ))
+DEADLINE_S=""  # begin_step fills it: most stops have nothing to check and need no python for it
 # Seconds left before the shared deadline (never negative).
 remaining_s() {
   local left=$(( DEADLINE_S - (SECONDS - START_S) ))
@@ -90,6 +90,7 @@ save_fingerprint() {
 }
 # begin_step: sets STEP_BUDGET; returns 1 (and marks the run timed out) when the shared deadline is spent.
 begin_step() {
+  [[ -n "$DEADLINE_S" ]] || DEADLINE_S=$(( $(hook_timeout_s) - DEADLINE_MARGIN_S ))
   STEP_BUDGET="$(step_budget_s)"
   if (( STEP_BUDGET <= 0 )); then
     TIMED_OUT=true

@@ -449,8 +449,10 @@ def hook_bash() -> str | None:
 
 @unittest.skipUnless(hook_bash(), "bash (Git Bash on Windows) is required")
 class HookTests(unittest.TestCase):
-    def run_hook(self, repo: Path, stdin: str, path: str | None = None) -> subprocess.CompletedProcess[str]:
-        env: dict[str, str] = {k: v for k, v in os.environ.items() if k != "DTS2_SON"}
+    def run_hook(self, repo: Path, stdin: str, path: str | None = None, project: Path | None = None) -> subprocess.CompletedProcess[str]:
+        env: dict[str, str] = {k: v for k, v in os.environ.items() if k not in ("DTS2_SON", "CLAUDE_PROJECT_DIR")}
+        if project is not None:
+            env["CLAUDE_PROJECT_DIR"] = str(project)
         env["CLAUDE_PLUGIN_ROOT"] = str(PLUGIN_ROOT)
         if path is not None:
             env["PATH"] = path
@@ -462,6 +464,24 @@ class HookTests(unittest.TestCase):
         result = self.run_hook(repo, payload(f"lock roadmap {key}"))
         self.assertEqual((result.returncode, result.stdout.strip()), (0, f"dt: roadmap {key} locked by the owner"))
         self.assertTrue(roadmap.status(repo)["approved"])
+
+    def test_the_lock_is_kept_at_the_project_root(self) -> None:
+        """From a subfolder, also before setup has written its config, and when the session has moved to another folder."""
+        for opted_in in (True, False):
+            for where in ("subfolder", "project in subfolder", "elsewhere"):
+                with self.subTest(opted_in=opted_in, where=where):
+                    repo: Path = make_repo()
+                    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+                    if opted_in:
+                        (repo / state_io.RUNS_REL).mkdir(parents=True)
+                    sub: Path = repo / "pkg" / "src"
+                    sub.mkdir(parents=True)
+                    cwd, project = {"subfolder": (sub, None), "project in subfolder": (sub, sub),
+                                    "elsewhere": (Path(tempfile.mkdtemp()), repo)}[where]
+                    result = self.run_hook(cwd, payload("lock it in"), project=project)
+                    self.assertIn("locked by the owner", result.stdout)
+                    self.assertTrue(roadmap.status(repo)["approved"])
+                    self.assertFalse((sub / ".claude").exists())
 
     @unittest.skipIf(os.name == "nt", "symlinked PATH needs a POSIX host")
     def test_locks_without_gnu_timeout(self) -> None:
