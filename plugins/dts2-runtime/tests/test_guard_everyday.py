@@ -228,6 +228,45 @@ API_PASSES: Final[tuple[str, ...]] = (
     f"gh api {API}/issues/5/comments -f body='Ready to merge?'",
 )
 
+# Judged through the hook script, whose shell filter decides whether the guard is started at all.
+HOOK_REFUSED: Final[tuple[str, ...]] = (
+    f"gh api -X PUT {API}/contents/a.md -f message=x -f content=eA==",
+    f"echo a\ngh api -X PUT {API}/contents/a.md -f content=eA==",
+    f"echo a\\\\\ngh api -X PUT {API}/contents/a.md -f content=eA==",
+    f"g'h' api -X PUT {API}/contents/a.md -f content=eA==",
+    f"gh -R org/app api -X DELETE {API}/branches/main/protection",
+    f"gh api -X DELETE {API}/branches/{{branch}}/protection",
+    f"gh api -X PUT {API}/pulls/5/%6Derge",
+    f'gh api -X POST "{API}/$P" -f head=x',
+    f'gh api -X PUT {API}/contents/a.md -f content=eA== -f "branch=$B"',
+    'gh api graphql -f query="$Q"',
+    "gh api graphql -F query=@q.graphql",
+    "echo x | xargs gh api -X PUT",
+    "git send-pack origin HEAD:refs/heads/main",
+    "git se''nd-pack origin main",
+    "/usr/lib/git-core/git-send-pack origin main",
+    "/usr/lib/git-core/git-push origin main",
+    "git push origin HEAD:heads/main",
+    "git pu''sh origin main",
+    "git pu\\\nsh origin main",
+    "gh pr mer''ge 5",
+    "gh pr me\\rge 5",
+)
+HOOK_PASSES: Final[tuple[str, ...]] = (
+    "gh api user",
+    "gh api $URL",
+    f"gh api {API}/contents/a.md --jq .content",
+    f"gh api -X GET {API}/contents/a.md -f ref=dev",
+    f"gh api '{API}/issues?labels=[a]'",
+    f'gh api {API}/issues/5/comments -f body="$BODY"',
+    'gh api "repos/$REPO/issues/$N/comments" -f body="$(cat notes.md)"',
+    'gh api -X PATCH "repos/$REPO/issues/comments/$ID" -f body="$BODY"',
+    "gh api repos/{owner}/{repo}/issues/5/comments -f body=hi",
+    f"gh api {API}/issues --input issue.json",
+    "gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }' -F id=\"$ID\"",
+)
+STARTS_NO_GUARD: Final[tuple[str, ...]] = ("npm test", "npm run api", "ls -la src", "git status", "gh pr view 5", "echo 'a b' \"c\" \\d", "ls\nmake build")
+
 
 class GateCase(unittest.TestCase):
     def setUp(self) -> None:
@@ -306,6 +345,32 @@ class EverydayTests(GateCase):
                     self.assertIn("denied for a son", guard.decide(payload, "son", self.repo) or "")
             payload = {"tool_name": "Bash", "tool_input": {"command": f"gh api -i --paginate {API}/issues --jq '.[].title'"}}
             self.assertIsNone(guard.decide(payload, "son", self.repo))
+
+    def test_the_hook_hands_every_guarded_line_to_the_guard(self) -> None:
+        for command in HOOK_REFUSED:
+            with self.subTest(command=command):
+                self.assertIn('"deny"', self.hook("merge-guard.sh", command, self.repo))
+        for command in HOOK_PASSES:
+            with self.subTest(command=command):
+                self.assertEqual(self.hook("merge-guard.sh", command, self.repo), "")
+
+    def test_a_plain_command_starts_no_python_for_the_merge_guard(self) -> None:
+        fake: Path = self.repo.parent / "bin" / "python3"
+        fake.parent.mkdir()
+        fake.write_text("#!/bin/sh\necho started\n", encoding="utf-8")
+        fake.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"}):
+            self.assertIn("started", self.hook("merge-guard.sh", "git push", self.repo))
+            for command in STARTS_NO_GUARD:
+                with self.subTest(command=command):
+                    self.assertEqual(self.hook("merge-guard.sh", command, self.repo), "")
+
+    def test_a_son_never_writes_to_the_remote_below_git_push(self) -> None:
+        with mock.patch.dict(os.environ, {"DTS2_SON_BRANCH_PREFIX": "feature/login"}):
+            for command in ("git send-pack origin feature/login", "/usr/lib/git-core/git-push origin feature/login"):
+                payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+                with self.subTest(command=command):
+                    self.assertIn("git push", guard.decide(payload, "son", self.repo) or "")
 
     def test_every_spelling_of_the_current_branch_counts(self) -> None:
         self.git("checkout", "-q", "main")

@@ -1362,6 +1362,10 @@ def is_force(args: list[str]) -> bool:
                or (a.startswith(":") and len(a) > 1) or re.match(r"^-[a-z]*f[a-z]*$", a) is not None for a in args)
 
 
+RAW_PUSH: Final[frozenset[str]] = frozenset({"send-pack", "http-push"})
+RAW_PUSH_DENIAL: Final[str] = "this command writes to the remote below `git push`, where the guard cannot check the branch; use `git push origin <branch>`"
+
+
 def push_targets(args: list[str]) -> list[str]:
     """Destination branch names named on a `git push` line (the refspec's right side)."""
     plain: list[str] = [a for a in args if not a.startswith("-")]
@@ -1375,12 +1379,16 @@ def son_bash_denial(words: list[str], prefix: str) -> str | None:
         sub, args, config = git_subcommand(words)
         if config:
             return "git -c / --config-env can switch hooks or external tools on and is denied for a son"
+        if sub in RAW_PUSH:
+            return RAW_PUSH_DENIAL
         if sub == "push":
             if is_force(args):
                 return "a son never force-pushes or deletes remote refs"
             targets: list[str] = push_targets(args)
             if not prefix or not targets or any(not own_branch(t, prefix) for t in targets):
                 return f"a son may push only its own lane branch ({prefix or 'none set'}*)"
+    if head.startswith("git-") and head[4:] in ("push", *RAW_PUSH):
+        return RAW_PUSH_DENIAL
     if head == "gh":
         rest, _repo = gh_words(words)
         if rest[:2] == ["pr", "merge"]:
@@ -1872,6 +1880,7 @@ def api_writes(args: list[str]) -> bool:
 
 SIMPLE_EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$(?:\w+|\{\w+\})")
 API_FREE_VALUES: Final[frozenset[str]] = frozenset({"--jq", "--template", "--preview", "--cache", "--field", "--raw-field"})  # in a GET
+API_REPO_PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{(?:owner|repo)\}")
 API_PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{(?:owner|repo|branch)\}")  # gh fills these in with the current repo
 API_VARIABLE_WRITE: Final[str] = ("a variable in a gh api call that can write hides what it writes to; write the endpoint and the "
                                   "fields out")
@@ -1902,6 +1911,41 @@ def api_variable_denial(args: list[str], words: Words) -> str | None:
     if any(word.startswith(("$", "`")) for word in plain):
         return ("a gh api argument starts with a variable, so it could be an option; write the start of the endpoint out and use double "
                 "quotes, as in \"repos/$NAME\"")
+    return None
+
+
+# The last part of an endpoint that a variable may stand for in a write: an item of a kind that never holds a branch or a merge.
+API_ITEM_KINDS: Final[frozenset[str]] = frozenset({"comments", "issues", "labels", "runs", "jobs", "releases", "reviews", "milestones", "check-runs",
+                                                   "caches", "artifacts"})
+API_BRANCH_FIELDS: Final[frozenset[str]] = frozenset({"base", "branch", "ref", "new_name"})
+
+
+def api_hidden_write(args: list[str], words: Words) -> str | None:
+    """`api_variable_denial` for a line that names no push, merge or ref: a read passes, and so does a write whose variables are double-quoted
+    values of an endpoint the guard can place. A variable that can set the method, the kind of target, a branch or the query does not."""
+    masked: list[str] = words.masked[-len(args):]
+    if not any(expands(word) for word in masked):
+        return None
+    options, plain = api_parts(masked)
+    if any(expands(name) or (name == "--method" and expands(value)) or (name == "--header" and expands(value.partition(":")[0]))
+           for name, value in options):
+        return API_VARIABLE_WRITE
+    if not api_writes(masked):
+        return None
+    if words.split or words.braces:
+        return ("a gh api write has a shell variable outside double quotes, which can add options to the call; put double quotes "
+                "around it, or write the value out")
+    fields: list[tuple[str, str]] = api_fields(masked)
+    path: str = api_path(next(iter(plain), ""))
+    if path.lower().endswith("/graphql"):
+        return API_VARIABLE_WRITE if any(expands(key) or (key == "query" and expands(value)) for key, value in fields) \
+            or any(name in ("--field", "--raw-field") and "=" not in value for name, value in options) else None
+    parent, _, last = path.rpartition("/")
+    if not last or (expands(last) and parent.rpartition("/")[2] not in API_ITEM_KINDS):
+        return API_VARIABLE_WRITE
+    if any(marker.rstrip("/") in path.lower() for marker in PROTECTED_API) and (
+            expands(path) or any(expands(key) or (key in API_BRANCH_FIELDS and expands(value)) for key, value in fields)):
+        return API_VARIABLE_WRITE
     return None
 
 
@@ -2006,7 +2050,7 @@ def push_refspecs(args: list[str], current: str) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
     for spec in push_specs(args):
         src, _, dst = (spec or current).lstrip("+").partition(":")
-        dst = (dst or src).removeprefix("refs/heads/")
+        dst = (dst or src).removeprefix("refs/").removeprefix("heads/")
         pairs.append(("HEAD" if src == "@" else src, current if dst in HEAD_NAMES else dst))
     return pairs
 
@@ -2189,7 +2233,37 @@ def hidden_tool_denial(command: str) -> str | None:
     return None
 
 
-def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False) -> str | None:
+HANDED_WORDS: Final[tuple[str, ...]] = ("push", "merge", "git/refs")
+
+
+def handed_over(command: str) -> bool:
+    """True for a line that names push, merge or a ref, quotes and backslashes left out: every gh api call on it gets the strict reading."""
+    bare: str = re.sub(r"[\\'\"]", "", join_continuations(command))
+    return any(word in text for word in HANDED_WORDS for text in (command, bare))
+
+
+def api_denial(rest: list[str], known: Words, cwd: Path, strict: bool) -> str | None:
+    """Judge a `gh api` call. `strict` is off on a line that is not `handed_over`: there a read passes as it is, and gh's own
+    `{owner}` and `{repo}` may stand in a write."""
+    args: list[str] = rest[1:]
+    if has_expansion(args):
+        reason: str | None = api_variable_denial(args, known) if strict else api_hidden_write(args, known)
+        if reason is not None:
+            return reason
+    writes: bool = api_writes(args)
+    if not strict and not writes:
+        return None
+    if writes and not api_endpoint(args):
+        return "this gh api call names no endpoint the guard can read; write the endpoint out"
+    if not strict:
+        args = [API_REPO_PLACEHOLDER.sub("x", arg) for arg in args]
+    endpoint: str = api_endpoint(args).split("?", 1)[0]
+    if has_glob([endpoint if writes else API_PLACEHOLDER.sub("", endpoint)]):
+        return "a glob or brace in this gh api endpoint hides what it calls; write the endpoint out"
+    return api_merge_denial(["api", *args], cwd)
+
+
+def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False, strict: bool = True) -> str | None:
     head: str = Path(words[0]).name
     known: Words = words if isinstance(words, Words) else Words(words, True)
     if head == "gh":
@@ -2204,14 +2278,7 @@ def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False) -
                 return "this merge does not name a pull request the guard can read; use its number, as in `gh pr merge 12`"
             return gate_pr(selector, repo_flag(rest[2:]) or repo, cwd, match_head_pin(rest[2:]), rest[2:])
         if rest[:1] == ["api"]:
-            args = rest[1:]
-            reason: str | None = api_variable_denial(args, known) if has_expansion(args) else None
-            if reason is not None:
-                return reason
-            endpoint: str = api_endpoint(args).split("?", 1)[0]
-            if has_glob([endpoint if api_writes(args) else API_PLACEHOLDER.sub("", endpoint)]):
-                return "a glob or brace in this gh api endpoint hides what it calls; write the endpoint out"
-            return api_merge_denial(rest, cwd)
+            return api_denial(rest, known, cwd, strict)
         return None
     if head == "git":
         sub, args, _ = git_subcommand(words)
@@ -2219,6 +2286,8 @@ def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False) -
             return "git -c alias.* and --config-env can hide a push or merge behind another name; run the command without them"
         if line_watched and sub is not None and sub not in GIT_BUILTINS:
             return f"git {sub} is not a git command the guard knows and may be an alias for push or merge; use the full command instead"
+        if sub in RAW_PUSH:
+            return RAW_PUSH_DENIAL
         if sub != "push":
             return None
         if has_expansion(args):
@@ -2226,7 +2295,7 @@ def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False) -
         if has_glob([a for a in args if not a.startswith("-")]):
             return "a glob or brace in this push hides where it goes; write the branch name out"
         return push_denial(args, cwd)
-    return None
+    return RAW_PUSH_DENIAL if head.startswith("git-") and head[4:] in ("push", *RAW_PUSH) else None
 
 
 def merge_denial(payload: dict[str, Any], cwd: Path) -> str | None:
@@ -2241,6 +2310,7 @@ def merge_denial(payload: dict[str, Any], cwd: Path) -> str | None:
     if reason is not None:
         return reason
     line_watched: bool = watched(command)
+    strict: bool = handed_over(str(tool_input.get("command", "")))
     reason = moved_push_denial(command, cwd)
     if reason is not None:
         return reason
@@ -2250,7 +2320,7 @@ def merge_denial(payload: dict[str, Any], cwd: Path) -> str | None:
     for words in lines:
         if "$" in words[0] and line_watched:
             return "the command name is a variable on a line that names push or merge; write the command name out"
-        reason = merge_bash_denial(words, cwd, line_watched)
+        reason = merge_bash_denial(words, cwd, line_watched, strict)
         if reason is not None:
             return reason
     return None
@@ -2319,7 +2389,8 @@ def main() -> int:
     try:
         reason: str | None = decide(payload, args.mode, cwd)
     except Exception as exc:  # noqa: BLE001 - an uncaught error exits non-zero, which lets the call through
-        reason = f"the guard failed ({type(exc).__name__}) on a command naming push or merge" if watched(command_of(payload)) else None
+        named: bool = handed_over(command_of(payload)) or bool(re.search(r"send-pack|\bgh\b.*\bapi\b", command_of(payload), re.S))
+        reason = f"the guard failed ({type(exc).__name__}) on a command that can push or merge" if named else None
     if reason is not None:
         print(deny_output(reason))
         if args.deny_exit_code:
