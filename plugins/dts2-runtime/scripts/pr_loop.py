@@ -360,6 +360,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "verify-body":
         return verify_body(Path(args.path))
     try:
+        git(Path(args.repo), "rev-parse", "--verify", "--quiet", args.base + "^{commit}")
+    except RuntimeError:
+        print(f"pr_loop: {args.base} is not a commit in {args.repo}; run inside the repo with that branch fetched",
+              file=sys.stderr)
+        return 2
+    try:
         sys.stdout.write(render(Path(args.repo), args.base, args.head, args.file_items))
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)

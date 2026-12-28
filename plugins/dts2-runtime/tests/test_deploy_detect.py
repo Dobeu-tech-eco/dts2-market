@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -95,9 +96,10 @@ class DeployDetectTests(unittest.TestCase):
         out: dict[str, Any] = detect({".harness/end-state.md": text})
         self.assertIsNone(out["productionUrl"])
 
-    def test_missing_repo_exits_zero(self) -> None:
-        out: dict[str, Any] = run_script(SCRIPT, "/nonexistent/dts2-repo")
-        self.assertEqual(out["provider"], "none")
+    def test_missing_repo_is_refused_not_reported_as_no_provider(self) -> None:
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            run_script(SCRIPT, "/nonexistent/dts2-repo")
+        self.assertEqual(caught.exception.returncode, 2)
 
     def test_constants(self) -> None:
         module: ModuleType = load_module()

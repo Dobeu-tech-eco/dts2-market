@@ -68,16 +68,7 @@ Two things to leave out:
 - License: MIT. Copyright (c) 2025 Corey Haines. [marketingskills license](https://github.com/coreyhaines31/marketingskills/blob/main/LICENSE)
 - Use: not bundled. `/dt:gtm` installs the repo and runs the publisher's skills. It does not reimplement them. `.agents/product-marketing-context.md` is the context file the harness may create for that pack.
 
-The harness still calls four names that are no longer in the repo. The license is unchanged. The live skill is the one to credit:
-
-| Name the harness calls | Live skill |
-|---|---|
-| `product-marketing-context` | [`product-marketing`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/product-marketing) |
-| `page-cro` | [`cro`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/cro) |
-| `launch-strategy` | [`launch`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/launch) |
-| `analytics-tracking` | [`analytics`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/analytics) |
-
-These names still match: [`competitor-profiling`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/competitor-profiling), [`seo-audit`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/seo-audit), [`copywriting`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/copywriting), [`copy-editing`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/copy-editing).
+Skills the harness calls: [`product-marketing`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/product-marketing), [`competitor-profiling`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/competitor-profiling), [`seo-audit`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/seo-audit), [`cro`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/cro), [`copywriting`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/copywriting), [`copy-editing`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/copy-editing), [`launch`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/launch), [`analytics`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/analytics).
 
 ### Paul Bakaus: design critique and polish
 

@@ -2,7 +2,12 @@
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dest = if ($env:DTS2_HOME) { $env:DTS2_HOME } else { Join-Path $env:USERPROFILE ".dts2\marketplace" }
+$dest = if ($env:DTS2_INSTALL_DIR) { $env:DTS2_INSTALL_DIR } else { Join-Path $env:USERPROFILE ".dts2\marketplace" }
+# DTS2_HOME is the state folder. Older installs used it for the copy, so keep that only where a copy already is.
+if (-not $env:DTS2_INSTALL_DIR -and $env:DTS2_HOME -and (Test-Path (Join-Path $env:DTS2_HOME ".claude-plugin\marketplace.json"))) {
+  $dest = $env:DTS2_HOME
+  Write-Host "Note: using the copy in DTS2_HOME ($dest). Set DTS2_INSTALL_DIR to choose the install folder."
+}
 $sep = [IO.Path]::DirectorySeparatorChar
 $srcFull = [IO.Path]::GetFullPath($src).TrimEnd($sep)
 $destFull = [IO.Path]::GetFullPath($dest).TrimEnd($sep)
@@ -13,7 +18,7 @@ if ($destFull -eq $srcFull) {
   exit 0
 }
 if (($destFull + $sep).StartsWith($srcFull + $sep, [StringComparison]::OrdinalIgnoreCase)) {
-  Write-Error "DTS2_HOME ($dest) is inside this folder ($src). Choose a folder outside it."
+  Write-Error "The install folder ($dest) is inside this folder ($src). Choose a folder outside it."
 }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
 if (Test-Path $dest) {

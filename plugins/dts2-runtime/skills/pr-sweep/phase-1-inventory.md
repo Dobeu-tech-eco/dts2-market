@@ -30,7 +30,7 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/pr_sweep.py" classify --inventory .har
 ## Buckets
 Put each PR in exactly one bucket with one line of evidence. The script gives A to D and G; you settle E, F and H from its candidates and the diff.
 
-| | Bucket | Meaning | Action |
+| Letter | Bucket | Meaning | Action |
 |---|---|---|---|
 | A | GREEN | checks green, mergeable, not draft | merge |
 | B | NEEDS REBASE | conflicts or behind base, CI otherwise fine | worker rebases, re-run CI |

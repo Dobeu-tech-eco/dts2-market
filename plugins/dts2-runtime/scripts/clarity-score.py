@@ -47,7 +47,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ratings")
     args = parser.parse_args()
-    ratings: dict[str, Any] = json.loads(Path(args.ratings).read_text(encoding="utf-8"))
+    try:
+        ratings: dict[str, Any] = json.loads(Path(args.ratings).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"clarity-score: cannot read {args.ratings}: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(score_ratings(ratings)))
     return 0
 

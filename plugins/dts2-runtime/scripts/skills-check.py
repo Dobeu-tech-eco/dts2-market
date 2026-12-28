@@ -750,6 +750,8 @@ def main() -> int:
     parser.add_argument("--home", default=str(Path.home()))
     parser.add_argument("--plugin-root", default=os.environ.get("CLAUDE_PLUGIN_ROOT", str(PLUGIN_ROOT)))
     args = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     repo, home, root = Path(args.repo).resolve(), Path(args.home), Path(args.plugin_root)
     # The expensive freshness sweep runs the first time each day (or on demand); the rest of the day is
     # a cheap presence check that still installs anything missing and acts on a detected upgrade.

@@ -75,7 +75,10 @@ class DedupeOnlyAfterWrite(unittest.TestCase):
         repo = self.repo()
         flags = ("--stamp", "20261105-0000", "--step", "s1", "--attempt", "1")
         (repo / ".harness" / "lessons.md").write_text("# L\n\n- [L-001] A. (seen 2x, last 2026-10-17, source: r)\n", encoding="utf-8")
-        self.assertFalse(run_script("lessons.py", str(repo), "regress", "L-001", *flags)["ok"])  # not promoted: nothing written
+        refused = subprocess.run(["python3", "-I", str(PLUGIN_ROOT / "scripts" / "lessons.py"), str(repo), "regress", "L-001", *flags],
+                                 capture_output=True, text=True)  # not promoted: nothing written
+        self.assertEqual(refused.returncode, 1)
+        self.assertFalse(json.loads(refused.stdout)["ok"])
         run_script("lessons.py", str(repo), "promote", "L-001")
         retry = run_script("lessons.py", str(repo), "regress", "L-001", *flags)
         self.assertNotIn("duplicate", retry)

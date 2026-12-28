@@ -217,3 +217,10 @@ class TestPackage:
             check=False,
         )
         assert result.returncode == 0, result.stderr
+
+
+def test_package_version_follows_the_plugin() -> None:
+    code = "import json, cursor_surface as c; print(json.loads(c._plugin_json())['version'], c.METADATA['version'])"
+    result = subprocess.run(["python3", "-c", code], cwd=PLUGIN_ROOT / "scripts", capture_output=True, text=True, check=True)
+    package, plugin = result.stdout.split()
+    assert package == plugin

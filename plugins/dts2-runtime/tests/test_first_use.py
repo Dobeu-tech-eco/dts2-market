@@ -40,8 +40,30 @@ class InstallShTests(unittest.TestCase):
         self.dest = self.tmp / "home" / "market"
 
     def install(self, script_dir: Path, dest: Path | None = None) -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "HOME": str(self.tmp / "home"), "DTS2_HOME": str(dest or self.dest)}
+        return self.install_with(script_dir, DTS2_INSTALL_DIR=str(dest or self.dest))
+
+    def install_with(self, script_dir: Path, **variables: str) -> subprocess.CompletedProcess[str]:
+        env = {k: v for k, v in os.environ.items() if k not in ("DTS2_HOME", "DTS2_INSTALL_DIR")}
+        env.update({"HOME": str(self.tmp / "home"), **variables})
         return run(["bash", str(script_dir / "install.sh")], env)
+
+    def test_the_state_folder_variable_is_not_the_install_folder(self) -> None:
+        state = self.tmp / "state"
+        state.mkdir()
+        (state / "composio.json").write_text("{}", encoding="utf-8")
+        done = self.install_with(self.src, DTS2_HOME=str(state))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([p.name for p in state.iterdir()], ["composio.json"])
+        self.assertTrue((self.tmp / "home" / ".dts2" / "marketplace" / "install.sh").is_file())
+
+    def test_an_existing_copy_under_dts2_home_is_still_updated(self) -> None:
+        (self.dest / ".claude-plugin").mkdir(parents=True)
+        (self.dest / ".claude-plugin" / "marketplace.json").write_text("{}", encoding="utf-8")
+        done = self.install_with(self.src, DTS2_HOME=str(self.dest))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((self.dest / "install.sh").is_file())
+        self.assertIn("DTS2_INSTALL_DIR", done.stdout)
+        self.assertFalse((self.tmp / "home" / ".dts2" / "marketplace").exists())
 
     def test_running_the_installed_copy_keeps_it(self) -> None:
         self.assertEqual(self.install(self.src).returncode, 0)
@@ -131,6 +153,13 @@ class EntrySkillTests(unittest.TestCase):
         self.assertIn("## What next", text)
         self.assertIn("/dt:run <task>", text)
         self.assertIn("first push", text)
+
+
+class BlueprintProfileTests(unittest.TestCase):
+    def test_profile_points_at_no_outside_repository(self) -> None:
+        raw = (PLUGIN_ROOT / "profiles" / "blueprint.json").read_text(encoding="utf-8")
+        self.assertNotIn("source", json.loads(raw))
+        self.assertNotIn("origin.cursor.com", raw)
 
 
 if __name__ == "__main__":

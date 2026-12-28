@@ -2,7 +2,12 @@
 # Install the dts2 marketplace on Linux, macOS, or WSL.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
-DEST="${DTS2_HOME:-$HOME/.dts2/marketplace}"
+DEST="${DTS2_INSTALL_DIR:-$HOME/.dts2/marketplace}"
+# DTS2_HOME is the state folder. Older installs used it for the copy, so keep that only where a copy already is.
+if [[ -z "${DTS2_INSTALL_DIR:-}" && -n "${DTS2_HOME:-}" && -f "$DTS2_HOME/.claude-plugin/marketplace.json" ]]; then
+  DEST="$DTS2_HOME"
+  echo "Note: using the copy in DTS2_HOME ($DEST). Set DTS2_INSTALL_DIR to choose the install folder."
+fi
 for tool in git python3 claude; do
   command -v "$tool" >/dev/null 2>&1 || echo "Warning: $tool is not on PATH. The plugin needs git 2.38 or newer, Python 3.10 or newer and the claude CLI." >&2
 done
@@ -13,7 +18,7 @@ if [[ -d "$DEST" && "$SRC" -ef "$DEST" ]]; then
   exit 0
 fi
 case "$DEST/" in
-  "$SRC"/*) echo "DTS2_HOME ($DEST) is inside this folder ($SRC). Choose a folder outside it." >&2; exit 1 ;;
+  "$SRC"/*) echo "The install folder ($DEST) is inside this folder ($SRC). Choose a folder outside it." >&2; exit 1 ;;
 esac
 mkdir -p "$(dirname "$DEST")"
 if [[ -d "$DEST" ]]; then

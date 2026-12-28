@@ -64,6 +64,8 @@ Uninstall:
 
 Uninstalling leaves your repos alone. `.harness/` folders, `.claude/dts2-harness.local.md` and `~/.dts2/` stay until you delete them.
 
+It also leaves the permission profile that `/dt:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added.
+
 ### Coming from dts2 or dts2-harness
 
 The plugin used to be called `dts2` (before 4.0, `dts2-harness`). Commands are now `/dt:<command>`. Your settings and `.harness/` state are unchanged.
@@ -84,13 +86,14 @@ On a version before 4.0 the installed plugin is `dts2-harness`. Run `/plugin uni
 - `git` (2.38 or newer) and bash for the hooks. On Windows, Git Bash works, and Claude Code already uses it.
 - The `gh` CLI, signed in, for anything that opens or sweeps pull requests (`deliver`, `pr-sweep`, `dpp`, `autopilot`).
 - Linux, macOS, native Windows (the `unsafe_no_sandbox` approval is required), WSL2 or T3 Code for parallel runs. WSL2 gives full sandboxing. See [docs/RUNTIMES.md](docs/RUNTIMES.md).
+- For `/dt:run` on Linux, WSL and Docker: `bubblewrap` and `socat`, which the command sandbox needs. On Debian or Ubuntu: `sudo apt install bubblewrap socat`.
 - Optional: `claude-agent-sdk` for the headless runner. Optional: the command-line tools for other AI providers (`codex`, `gemini`, `grok`, `opencode`, `copilot`, `muse`, `droid`, `vibe`, `kiro-cli`, `pi`, `fx`) if you want them on the roster. `autopilot` votes across three providers, so it needs three installed and signed in.
 
 To check all of this on your machine, run `python3 scripts/doctor.py` from the plugin folder, or `make doctor` in a clone of the marketplace repo.
 
 ## Quick start
 
-1. `/dt:onboard` explains the roles and commands and recommends where to start. One step runs without asking: it copies the plugin and your `~/.claude/skills` into other agent tools it finds, replacing skills there with the same name. For Codex it also edits `~/.codex/config.toml`.
+1. `/dt:onboard` explains the roles and commands and recommends where to start. If it finds other agent tools, it offers to copy the plugin and your `~/.claude/skills` into them and asks first. A skill it replaces there is moved to that tool's `skills-archive` folder. For Codex it also edits `~/.codex/config.toml`.
 2. `/dt:setup` (in a repo) interviews you until you approve an end state, then scaffolds `.harness/`. Pass several paths, or a workspace file, for a multi-repo project.
 3. `/dt:run add rate limiting to the public API` plans the work. You answer `approve`, `edit` or `stop` at the plan, let it build, then answer again at the ship summary.
 4. `/dt:check-in` shows progress against the end state, such as `3 of 8 complete`. It is read-only.
@@ -176,13 +179,13 @@ All 29 commands are below. `/dt:ship` also still works: it is the old name of `/
 | Command | What it does | Example |
 |---|---|---|
 | **Getting started** | | |
-| `/dt:onboard` | Tour of the plugin, its roles and commands. Also copies the plugin and your skills into other agent tools without asking (see Quick start). Optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dt:onboard` |
+| `/dt:onboard` | Tour of the plugin, its roles and commands. Offers to copy the plugin and your skills into other agent tools, and asks first (see Quick start). Optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dt:onboard` |
 | `/dt:machine-prep` | Audits installed plugins, tools and skills, then disables overlap (never deletes; settings backed up first). Never starts on its own. | `/dt:machine-prep` |
 | `/dt:composio` | Optional Composio setup: connects your account, maps toolkits, offers to disable tools Composio already covers. Never starts on its own. | `/dt:composio` |
 | `/dt:setup` | Interviews you until the end state is approved, then scaffolds `.harness/` for one repo, several repos or a workspace. | `/dt:setup` or `/dt:setup --scaffold-only` |
 | `/dt:model` | Chooses which provider (Claude, Codex, Gemini) leads, advises and signs off; adds and renames roster providers. Never starts on its own. | `/dt:model` |
 | **Everyday work** | | |
-| `/dt:run` | One task end to end: plan, parallel build, review, verify, receipt and PR. You approve the plan and the ship. | `/dt:run add rate limiting to the API`, `/dt:run resume` |
+| `/dt:run` | One task end to end: plan, parallel build, review, verify, receipt and PR. You approve the plan and the ship. Writes a permission profile to `.claude/settings.local.json` so a run does not stop at every permission prompt, and keeps a backup next to it (see Update and uninstall). | `/dt:run add rate limiting to the API`, `/dt:run resume` |
 | `/dt:steer` | Redirects a running task without losing work: checkpoint, re-plan, resume. | `/dt:steer use the Postgres schema instead` |
 | `/dt:feature` | Puts a feature on the roadmap and opens a plan PR. Builds nothing. | `/dt:feature "nightly report email"` |
 | `/dt:deliver` | Turns your branch into a checked PR (checks, secret scan, review, receipt). Never merges. | `/dt:deliver` |
@@ -329,6 +332,7 @@ Run `python3 scripts/doctor.py` first. It reports Python, git, the `claude` CLI,
 - **Every role shows up twice.** An older `harness`, `harness-ops` or `dts2` copy is still enabled. Disable it under `/plugin`, Installed, or run `/dt:machine-prep`.
 - **Settings changes do nothing.** Edits to `.claude/dts2-harness.local.md` need a Claude Code restart.
 - **A merge or push was denied.** The policy gate or the merge guard is working as designed. Read the reason in `.harness/policy-gate.log` or `.harness/merge-guard.log`. If you want the merge, add your approval under `dts2_approvals` in `.claude/settings.local.json`. Details: [docs/GUIDE.md](docs/GUIDE.md).
+- **The first push to a new, empty repo is refused.** If the remote has no default branch yet, do the first push yourself in your own terminal: `git push -u origin main`.
 - **`dpp` on native Windows asks for `unsafe_no_sandbox`.** Claude Code has no OS sandbox there, so spawn needs that approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env still apply. WSL2 gives full sandboxing ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 - **A run stopped midway, or a provider hit a usage limit.** `/dt:check-in` shows what is outstanding, `/dt:action-items` shows what waits on you, and `/dt:run resume` continues from the handoff file. `/dt:cooldown set <provider> <date or duration>` skips a limited provider everywhere until it resets.
 - **WSL cannot find your Claude settings.** If `claude` in WSL wraps `claude.exe`, the Windows home is the live one. `python3 scripts/env-detect.py` shows which.
