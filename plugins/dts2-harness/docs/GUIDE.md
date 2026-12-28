@@ -65,7 +65,7 @@ You never type scripts. Skills call them as `python3 -I "${CLAUDE_PLUGIN_ROOT}/s
 
 The harness answers in a fixed shape:
 
-- A run ends with a receipt (`.harness/receipts/<stamp>.md`) and a PR link, or a parked state with the reason.
+- A run ends with a receipt (`.harness/runs/<stamp>/receipt.md`) and a PR link, or a parked state with the reason.
 - A checkpoint is a question with the plan or the ship summary and the words `approve`, `edit` or `stop`. Under `run` you answer. Under `autopilot` three frontier providers vote and the latest frontier Claude Chairman breaks a tie.
 - Anything that needs a person is an action item (`/dt:action-items`): a missing secret, a decision, a handoff, a deploy step. The item names the command that resolves it.
 - Progress is always readable without side effects: `/dt:check-in`.
@@ -327,7 +327,7 @@ For bounded instruction research, use `/dt:loop <experiment.json>` with the iner
 | `.harness/lessons.md` | Lessons every run reads | `learn` (sons report instead) |
 | `.harness/state.md`, `.harness/handoff/latest.md` | Current state and the resume pointer | `run`, hooks (PreCompact, SessionEnd) |
 | `.harness/action-items.md` | Secrets, Decisions, Handoff, Deploy, Promotions | `action-items.py` |
-| `.harness/receipts/<stamp>.md` | Ship receipts | `run`, `deliver`, `autopilot` |
+| `.harness/runs/<stamp>/receipt.md` | Ship receipts | `run`, `deliver`, `autopilot` |
 | `.harness/ask-expert/<repo>/` | Goal answers, `goal.json`, comparison, panel record, research, `report.md`; `sweep-<stamp>.jsonl` and `todo.md` beside them | `ask-expert`, `repo-sweep`, `ask_expert.py` |
 | `~/.dts2/repo-backups/` | `git bundle` backups written before any repo delete (outside the repo) | `ask_expert.py backup` |
 | `.harness/pr-sweep/<stamp>/` | `inventory.json`, `inventory.md`, `buckets.md`, `flaky.md`, `ledger.jsonl`, `report.md` | `pr-sweep`, `pr_sweep.py` |

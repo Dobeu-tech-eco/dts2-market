@@ -96,7 +96,7 @@ Registered in `hooks/hooks.json`. Every hook script honors the `enabled` setting
 | SessionStart | `hooks/session-cooldowns.sh` | Prints which agents are cooling down after a usage limit (do not call them) and which just came back. Silent when nothing is paused. | `cooldowns.py session-note` | new |
 | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd | `hooks/fleet-session.sh` | Registers the session in the shared fleet home and keeps its state and heartbeat (`working`, `idle`, `ended`); delivers unexpired broadcasts once per session (prompt, throttled tool check, stop for `handoff` and `pause`, later session start). Never blocks except the one `handoff`/`pause` keep-going at Stop. | `fleet.py` | new |
 | Stop | `hooks/stop-checks.sh` | Refreshes `.harness/handoff/latest.md`, then a quick typecheck and lint on changed files with `node_modules/.bin/tsc` and `eslint` only (never a package launcher; skipped when absent or the diff is unchanged), under one deadline 5 s below the hook timeout; a timed-out run saves a partial fingerprint. `.harness/checks.sh` runs only when your own settings file (`.claude/dts2-harness.local.md`, not tracked by git) is present, and never in son mode. Warns on stderr; with `stop_checks_block: true` a red check blocks the stop once (never when `stop_hook_active`). | `handoff-write.py` | changed |
-| PostToolUse (`Bash`, `gh pr create *`, `gh pr edit *` and `gh api *`) | `hooks/pr-receipt.sh` | Makes sure the PR body has a `## Change receipt` (receipt picked by the `dts2/<stamp>/` branch, else the newest stamped or `ship-<stamp>` run) and the repo PR template has the section; a `gh api .../pulls -X POST` counts as a PR create. Commits and pushes the template to the PR's own head branch only with `pr_receipt_template_push: true`, never in son mode. Never blocks. | `pr_payload.py` | changed |
+| PostToolUse (`Bash`, `gh pr create *`, `gh pr edit *` and `gh api *`) | `hooks/pr-receipt.sh` | Makes sure the PR body has a `## Change receipt` (the receipt of the run named in the `dts2/<stamp>/` branch, else the blank template) and the repo PR template has the section; a `gh api .../pulls -X POST` counts as a PR create. Commits and pushes the template to the PR's own head branch only with `pr_receipt_template_push: true`, never in son mode. Never blocks. | `pr_payload.py` | changed |
 | PostToolUse (`Bash\|Edit\|Write\|Agent`) | `hooks/context-guard.sh` | Stops a run on a context spike before the plan checkpoint, or when started in a member repo. Only in a repo that was set up, a worktree, a son or a workspace member. Limits: `context_guard_tool_calls` (default 250), `context_guard_mb` (default 12); `context_guard` switches it off. | `context-guard.py` | changed |
 | PostToolBatch | `hooks/context-guard.sh` | The same guard, once per batch of parallel tool calls; only the current run's `plan.md` counts as a plan checkpoint. `context_guard_stop: true` adds `continue:false` and a `stopReason` to the guard's output. | `context-guard.py` | new |
 | PostToolUse (`SubagentHandback`) | `hooks/subagent-report.sh handback` | Blocks once per agent when a builder, reviewer or verifier report lacks the sections its contract names. | `subagent_report.py --event handback` | new |
@@ -111,7 +111,7 @@ Registered in `hooks/hooks.json`. Every hook script honors the `enabled` setting
 | PermissionDenied | `hooks/permission-denied.sh` | Appends a Handoff action item naming the denied tool and reason; deduplicated. | `agent_events.py permission-denied` | new |
 | SubagentStart, SubagentStop, PreToolUse (`Agent`), PostToolUse (`Edit\|Write\|MultiEdit\|Agent\|SubagentHandback`), Stop, SessionStart, SessionEnd | `hooks/agent-telemetry.sh <event>` | Records every agent start and stop in `.harness/agents.jsonl`, detects incidents (thin brief, no or partial or incomplete report, rework of another agent's file, hung spawn), injects up to 3 matching lessons into a starting subagent, queues one-line corrections for the lead, and writes the end-of-run brief and debrief. Never blocks. | `incidents.py hook <event>` | new |
 | SessionEnd | `hooks/session-end.sh` | Releases only the lane leases this session took (reasons `logout`, `prompt_input_exit`, `other`), then refreshes the handoff. Lease expiry stays the guarantee. | `session_end.py`, `handoff-write.py` | new |
-| UserPromptSubmit | `hooks/prompt-intake.sh` | Never blocks. In a repo that was set up, appends each prompt typed while the harness works to the intake queue (`.harness/intake.jsonl`, readable by you only), classifies it as fold, clarify or steer, and injects a one-line instruction for the agent. Timeout 10 s. Off with `intake: false` in `.claude/dts2-harness.local.md`. | `intake.py hook` | new |
+| UserPromptSubmit | `hooks/prompt-intake.sh` | Never blocks. In a repo with `.harness/config.yaml` or `.harness/runs`, appends each prompt typed while the harness works to the intake queue (`.harness/intake.jsonl`, readable by you only), classifies it as fold, clarify or steer, and injects a one-line instruction for the agent. Timeout 10 s. Off with `intake: false` in `.claude/dts2-harness.local.md`. | `intake.py hook` | new |
 | UserPromptSubmit | `hooks/roadmap-lock.sh` | Never blocks. When the owner types a lock, either `lock roadmap <key>` (the key `roadmap.py status` prints) or a short message in their own words such as "lock it in" while the roadmap waits for approval (questions, negations and conditions never lock), records the roadmap approval in `.claude/settings.local.json` through `approvals.py grant-from-prompt` and prints one confirmation line. Text Claude Code marks as machine-made (task notices, messages from other sessions) never locks. The model never writes that file. Timeout 10 s. | `approvals.py grant-from-prompt` | new |
 
 `hooks/lib-settings.sh` is a shared helper (`setting <field> <default>`), not a registered hook. The son-side deny list is `scripts/guard.py --mode son`, wired into headless sons by `lanes.py spawn`, not through `hooks.json`.
@@ -444,7 +444,7 @@ Keys of `templates/dts2-harness.local.md`, copied to `<repo>/.claude/dts2-harnes
 
 | Key | Default | Effect |
 |---|---|---|
-| `enabled` | `true` | Master switch for every hook. Like `merge_guard` and `policy_gate`, off counts only while git does not track the settings file. |
+| `enabled` | `true` | Master switch for every hook. Like `merge_guard` and `policy_gate`, off counts only in your own settings file. A file came with the repo when git tracks it, or when `.claude` is a link or its own git repo. |
 | `merge_guard` | `true` | Merge guard on or off. |
 | `subagent_report_check` | `true` | Checks that a role's report has its sections. |
 | `session_end_release` | `true` | Releases this session's leases and refreshes the handoff when it ends. |
@@ -457,8 +457,8 @@ Keys of `templates/dts2-harness.local.md`, copied to `<repo>/.claude/dts2-harnes
 | `incident_capture` | `true` | Agent telemetry and incident capture. |
 | `incident_hung_minutes` | `20` | Minutes after which a started agent with no stop is logged as hung. |
 | `spawn_dry_run` | `false` | `true` makes the `Agent` dry-run hook deny the dispatch and print the prompt. |
-| `autonomy` | unset | `unattended` turns on unattended mode (also `DTS2_UNATTENDED=1`). |
-| `pr_receipt_template_push` | `false` | Receipt hook commits and pushes the PR template (never in a son). |
+| `autonomy` | unset | `unattended` turns on unattended mode (also `DTS2_UNATTENDED=1`). Counts only in your own settings file, not one that came with the repo. |
+| `pr_receipt_template_push` | `false` | Receipt hook commits and pushes the PR template (never in a son). Counts only in your own settings file, not one that came with the repo. |
 | `auto_scale` | `true` | `run` picks tier S/M/L/XL itself. |
 | `max_builders` | `4` | Builders in parallel. |
 | `max_reviewers` | `4` | Reviewers in parallel. |
@@ -470,7 +470,7 @@ Keys of `templates/dts2-harness.local.md`, copied to `<repo>/.claude/dts2-harnes
 | `fullauto_freeze_scope` | `true` | `fullauto` freezes the approved item set at its first plan. |
 | `post_merge_fix_attempts` | `2` | Post-merge fixes per lane before a revert PR opens. |
 | `son_model` | `sonnet` | Model every dpp son runs on. |
-| `install_scripts` | `false` | Whether the lane bootstrap lets package lifecycle scripts run (`npm`/`pnpm`/`bun` get `--ignore-scripts` otherwise). The install runs outside the son sandbox, without the Claude login, so turn this on only for a repo you trust. |
+| `install_scripts` | `false` | Counts only in your own settings file, not one that came with the repo. Whether the lane bootstrap lets package lifecycle scripts run (`npm`/`pnpm`/`bun` get `--ignore-scripts` otherwise). The install runs outside the son sandbox, without the Claude login, so turn this on only for a repo you trust. |
 | `use_worktrees` | `auto` | `auto`, `always` or `never` for builder worktrees. |
 | `second_opinion` | `none` | `none`, `codex` or `gemini` for the sdk runner. |
 | `profile` | `blueprint` | `machine-prep` profile name or path. |
