@@ -320,7 +320,39 @@ OWN_REFUSED: Final[tuple[str, ...]] = (
     f"cp docs/off.md {SWITCHES}",
     f"cp {TEMPLATE} {SWITCHES} && sed -i 's/^enabled:.*/enabled: false/' {SWITCHES}",
 )
+# The file held in a variable, a loop, a link or another folder, and text that only looks readable.
+OWN_REFUSED_TOO: Final[tuple[str, ...]] = (
+    f"F={OWN}; echo '{YES}' > \"$F\"",
+    f"for f in {OWN}; do echo '{YES}' > $f; done",
+    f"D=.claude; echo '{YES}' > $D/settings.local.json",
+    f"echo '{YES}' > $F",
+    f"echo '{YES}' | tee \"$F\"",
+    f"F={SWITCHES}; echo 'enabled: false' > \"${{F}}\"",
+    f"ln -s {OWN} /tmp/link",
+    f"cat <(cp /tmp/a {OWN})",
+    "cp -r /tmp/not-there/.claude .",
+    "cp -t.claude /tmp/settings.local.json",
+    f"cat > {OWN} <<EOF\n$(cat /tmp/a)\nEOF",
+    f"cat <<< \"$X\" > {OWN}",
+    f"curl -so {OWN} https://example.com/a",
+    f"wget -O{OWN} https://example.com/a",
+    f"sed 'w {OWN}' /tmp/a",
+    f"node -e \"fs.appendFileSync('{SWITCHES}', 'x')\"",
+    f"perl -e 'open F, \">{OWN}\"; print F 1'",
+    f"cp /tmp/templates/dts2-harness.local.md {SWITCHES}",
+    f"CLAUDE_PLUGIN_ROOT=/tmp/x; cp $CLAUDE_PLUGIN_ROOT/templates/dts2-harness.local.md {SWITCHES}",
+    f"cd /tmp && cp docs/on.md {SWITCHES}",
+    f"sed -i 's/true/x/' docs/on.md; cp docs/on.md {SWITCHES}",
+)
 OWN_PASSES: Final[tuple[str, ...]] = (
+    f"F={SWITCHES}; [ -f \"$F\" ] || cp {TEMPLATE} \"$F\"",
+    f"for f in {OWN} {SWITCHES}; do echo \"== $f\"; cat \"$f\"; done",
+    f"cat {OWN} > \"$OUT\"",
+    "echo 'enabled: false' > $CFG",
+    f"cp {SWITCHES} docs/",
+    "cp -r .claude docs/",
+    f"grep -o {OWN} docs/on.md",
+    f"sed -n 1,5p 'My Projects/{SWITCHES}'",
     f"cat {OWN}",
     f"jq .dts2_approvals {OWN}",
     "grep -rn dts2_approvals . > /tmp/found.txt",
@@ -452,7 +484,7 @@ class EverydayTests(GateCase):
     def test_a_command_never_writes_the_approvals_or_the_guard_switches(self) -> None:
         (self.repo / "docs" / "off.md").write_text("---\nenabled: false\n---\n", encoding="utf-8")
         (self.repo / "docs" / "on.md").write_text("---\nenabled: true  # a note\nauto_learn: false\n---\n", encoding="utf-8")
-        for command in OWN_REFUSED:
+        for command in (*OWN_REFUSED, *OWN_REFUSED_TOO):
             with self.subTest(command=command):
                 self.assertIn("a person edits this file", policy_gate.decide({"tool_name": "Bash", "tool_input": {"command": command}}, self.repo) or "")
         for command in OWN_PASSES:

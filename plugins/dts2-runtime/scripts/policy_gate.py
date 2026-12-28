@@ -661,12 +661,20 @@ LOOSE_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<!\w)(?<!: )(?<!:)(?:true|f
 SAFE_EDIT: Final[re.Pattern[str]] = re.compile(r"(?:\d+)?s(?P<mark>[/|#,])\^?(?P<key>\w+):.*(?P=mark)(?P=key):.*(?P=mark)[gI]*|(?:\d+|\$|/[^/]*/)\s*[ai]\\?\s*\w+:.*", re.S)
 PLAIN_WRITERS: Final[frozenset[str]] = frozenset({"echo", "printf", "cat", "tee"})
 QUIET_HEADS: Final[frozenset[str]] = PLAIN_WRITERS | {"cd", "mkdir", "ls", "true", "test", "[", "touch"}
+MOVERS: Final[frozenset[str]] = frozenset({"cd", "pushd", "popd"})
 COPIERS: Final[frozenset[str]] = frozenset({"cp", "mv", "install", "rsync", "ln", "scp"})
 IN_PLACE: Final[frozenset[str]] = frozenset({"sed", "gsed", "perl", "ruby", "yq", "awk", "gawk"})
 EDITORS: Final[frozenset[str]] = frozenset({"ed", "ex", "vi", "vim", "nvim", "sponge", "truncate", "patch"})
 OUTPUT_FLAGS: Final[frozenset[str]] = frozenset({"-o", "-O", "--output", "--output-document"})
+GLUED_OUTPUT: Final[re.Pattern[str]] = re.compile(r"(?:-[oO]|--output(?:-document)?=)(.+)")
 CODE_WRITES: Final[re.Pattern[str]] = re.compile(
-    r"write|\bdump\(|open\([^)]*,\s*(?:mode\s*=\s*)?['\"][rwaxbt]*[wax+]|copy|move|rename|os\.replace|symlink|system|subprocess|\bexec", re.I)
+    r"write|append|\bdump\(|open\([^)]*,\s*(?:mode\s*=\s*)?['\"][rwaxbt]*[wax+]|\.open\(\s*(?:mode\s*=\s*)?['\"][rwaxbt]*[wax+]|['\"]\s*\+?>"
+    r"|copy|move|rename|os\.replace|link|truncate|system|subprocess|\bexec", re.I)
+OWN_TEMPLATE: Final[re.Pattern[str]] = re.compile(r"\$(?:CLAUDE_PLUGIN_ROOT|\{CLAUDE_PLUGIN_ROOT\})/templates/" + re.escape(SWITCH_FILE))
+ASSIGNED: Final[re.Pattern[str]] = re.compile(r"(?<![\w$-])([A-Za-z_]\w*)=(\"[^\"$`\\]*\"|'[^'$`\\]*'|[^\s;&|()<>$`\"'\\]+)(?=[\s;&|)]|$)")
+LOOP_LIST: Final[re.Pattern[str]] = re.compile(r"\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)")
+WHOLE_VARIABLE: Final[re.Pattern[str]] = re.compile(r"\$(?:\w+|\{[^{}]*\})")
+UNQUOTED_HEREDOC: Final[re.Pattern[str]] = re.compile(r"(?<!<)<<-?[ \t]*[^\s'\"\\<]")
 OWN_FILE_REASONS: Final[dict[str, str]] = {
     APPROVALS_FILE: ("own-approval: .claude/settings.local.json holds the person's approvals, so a command may not write dts2_approvals there, or text the "
                      "gate cannot see; a person edits this file"),
@@ -699,6 +707,7 @@ def copied(words: list[str], cwd: Path) -> list[tuple[str, str]]:
         if flag in words[:-1]:
             into = words[words.index(flag) + 1]
             plain = [w for w in plain if w != into]
+    into = into or next((w[2:] for w in words if re.match(r"-t.", w)), None)
     if into is None:
         if len(plain) < 2:
             return []
@@ -706,15 +715,21 @@ def copied(words: list[str], cwd: Path) -> list[tuple[str, str]]:
     name: str | None = own_file(into)
     if name is not None:
         return [(name, source) for source in plain]
+    inside: bool = into in (".", "./") or guard.expands(into) or (cwd / into).resolve().name.lower() == ".claude"  # the folder both files live in
+    if not (inside or into.endswith("/") or into == ".." or (cwd / into).is_dir()):
+        return []
     found: list[tuple[str, str]] = []
-    folder: bool = into.endswith("/") or into in (".", "..") or Path(into).name.lower() == ".claude" or (cwd / into).is_dir()
-    for source in plain if folder else []:
+    for source in plain:
         name = own_file(source)
-        if name is not None:
+        if name is not None and inside:
             found.append((name, source))
         held: Path = cwd / source.removesuffix("*")
+        tree: bool = held.name.lower() == ".claude" and held.resolve() != (cwd / ".claude").resolve()  # not a copy of this project's own folder
         if held.is_dir():
-            found += [(own, str(held / own)) for own in OWN_FILES if (held / own).is_file()]
+            folders: list[Path] = [held / ".claude", *([held] if inside or tree else [])]
+            found += [(own, str(folder / own)) for folder in folders for own in OWN_FILES if (folder / own).is_file()]
+        elif tree:
+            found += [(own, "$") for own in OWN_FILES]  # a folder that is not there yet cannot be looked into
     return found
 
 
@@ -745,7 +760,7 @@ def safe_edit(words: list[str]) -> bool:
 
 def switches_on(source: str, cwd: Path) -> bool:
     """True when a copied settings file leaves the guards on: the plugin's own template, or a file that can be read and says so."""
-    if source.endswith(f"/templates/{SWITCH_FILE}"):
+    if OWN_TEMPLATE.fullmatch(source):
         return True
     try:
         return not guard.expands(source) and not switched_off((cwd / Path(source).expanduser()).read_text(encoding="utf-8"))
@@ -760,6 +775,8 @@ def switched_off(text: str) -> bool:
 def shown(words: list[str], redirects: list[tuple[str, str]], name: str) -> bool:
     """True when the text a command prints can be read on the line: `echo`, `printf` without a format, or `cat` of a heredoc."""
     head: str = Path(words[0]).name if words else ""
+    if any(op == "<<<" and (guard.expands(text) or "\\" in text) for op, text in redirects):
+        return False
     if head == "cat":
         return not [w for w in words[1:] if not w.startswith("-")] and any(op.startswith("<<") for op, _ in redirects)
     if head not in ("echo", "printf"):
@@ -774,37 +791,82 @@ def shown(words: list[str], redirects: list[tuple[str, str]], name: str) -> bool
     return True
 
 
-def own_file_writes(command: str, cwd: Path) -> list[tuple[str, bool]]:
+def filled_in(command: str) -> str:
+    """`command` with the variables it sets to a literal filled in, so `F=path; ... > "$F"` reads as the path. A name set more than once keeps
+    its variable, unless one of its values is an own file: then it counts as that file."""
+    values: dict[str, list[str]] = {}
+    for name, value in ASSIGNED.findall(command):
+        values.setdefault(name, []).append(value.strip("'\""))
+    for name, words in LOOP_LIST.findall(command):
+        values.setdefault(name, []).extend(["", *re.sub(r"['\"]", "", words).split()])
+    for name, given in values.items():
+        value: str = next((v for v in given if own_file(v)), given[0] if len(given) == 1 else "")
+        if value:
+            command = re.sub(rf"\$(?:{name}(?!\w)|\{{{name}\}})", lambda _, value=value: value, command)
+    return command
+
+
+def own_file_writes(command: str, bodies: tuple[str, ...], hidden_body: bool) -> list[tuple[str, bool]]:
     """(own file, whether its new text can be seen) for every write to one of `OWN_FILES` on the line."""
     parts: list[tuple[list[str], list[tuple[str, str]]]] = guard.parts_of(command, 0)
+    for inner in re.findall(r"[<>]\(([^()]*)\)", command):
+        parts += guard.parts_of(inner, 0)
     parts += [([w for w in words[i + 1:] if w not in (";", "\\;", "+")], []) for words, _ in parts for i, word in enumerate(words[:-1])
               if word in ("-exec", "-execdir", "-ok", "-okdir")]
+    heads: list[str] = [Path(words[0]).name if words else "" for words, _ in parts]
+    cwd: Path = Path.cwd()
+    moved: bool = any(head in MOVERS for head in heads)
+    printed: bool = any(APPROVALS_KEY.search(text) for text in (*bodies, *(" ".join(w) for (w, _), head in zip(parts, heads) if head in ("echo", "printf"))))
     grouped: bool = re.search(r"\)\s*\d*&?>", guard.QUOTED_SPAN.sub("q", command)) is not None  # `(a; b) > file` holds what both print
-    heads: set[str] = {Path(words[0]).name for words, _ in parts if words}
+
+    def named(word: str) -> str | None:
+        """The own file a written path names. A path held in an unknown variable counts when the line prints the approvals key."""
+        return own_file(word) or (APPROVALS_FILE if printed and WHOLE_VARIABLE.fullmatch(word) else None)
+
+    def on(source: str) -> bool:
+        """A copied source that leaves the guards on. It is read as it is now, so the line may not change it or the folder first."""
+        fixed: bool = OWN_TEMPLATE.fullmatch(source) is not None and "CLAUDE_PLUGIN_ROOT=" not in command
+        still: bool = command.count(source) == 1 and (not moved or Path(source).is_absolute())
+        return switches_on(source, cwd) and (fixed or still)
+
+    def visible(words: list[str], redirects: list[tuple[str, str]], name: str) -> bool:
+        return shown(words, redirects, name) and not (hidden_body and any(op.startswith("<<") for op, _ in redirects))
+
     found: list[tuple[str, bool]] = []
-    for words, redirects in parts:
-        head: str = Path(words[0]).name if words else ""
+    for (words, redirects), head in zip(parts, heads):
         plain: list[str] = [w for w in words[1:] if not w.startswith("-")]
+        editor: bool = head in ("sed", "gsed")
         for op, target in redirects:
-            name: str | None = own_file(target) if ">" in op else None
-            if name is not None:
-                edits: bool = name == SWITCH_FILE and head in ("sed", "gsed") and safe_edit(words) and all(switches_on(s, cwd) for s in plain[1:]) and len(plain) > 1
-                copies: bool = name == SWITCH_FILE and head == "cat" and bool(plain) and all(switches_on(source, cwd) for source in plain)
-                seen: bool = edits or copies or (shown(words, redirects, name) and not (name == APPROVALS_FILE and ">>" in op))
-                found.append((name, seen and not grouped))
+            name: str | None = named(target) if ">" in op else None
+            if name is None:
+                continue
+            seen: bool = visible(words, redirects, name) and not (name == APPROVALS_FILE and ">>" in op)
+            if name == SWITCH_FILE and editor:
+                seen = safe_edit(words) and len(plain) > 1 and all(map(on, plain[1:]))
+            elif name == SWITCH_FILE and head == "cat" and plain:
+                seen = all(map(on, plain))
+            found.append((name, seen and not grouped))
+        writers: list[str] = [name for name in map(named, plain) if name]
         if head == "tee":
-            seen = heads <= QUIET_HEADS and all(shown(w, r, SWITCH_FILE) for w, r in parts if w and Path(w[0]).name in ("echo", "printf", "cat"))
-            found += [(name, seen and name == SWITCH_FILE or (seen and any(op.startswith("<<") for op, _ in redirects)))
-                      for name in map(own_file, plain) if name]
+            seen = set(heads) <= QUIET_HEADS and all(visible(w, r, SWITCH_FILE) for (w, r), h in zip(parts, heads) if h in ("echo", "printf", "cat"))
+            found += [(name, seen and (name == SWITCH_FILE or any(op.startswith("<<") for op, _ in redirects))) for name in writers]
         elif head in COPIERS:
-            found += [(name, name == SWITCH_FILE and head != "ln" and switches_on(source, cwd)) for name, source in copied(words, cwd)]
+            found += [(name, name == SWITCH_FILE and head != "ln" and on(source)) for name, source in copied(words, cwd)]
+            found += [(name, False) for name in map(own_file, plain[:-1] if len(plain) > 1 else plain) if name and head == "ln"]  # a second name
         elif head in EDITORS or (head in IN_PLACE and in_place(words)):
-            found += [(name, name == SWITCH_FILE and head in ("sed", "gsed", "perl") and safe_edit(words)) for name in map(own_file, plain) if name]
+            found += [(name, name == SWITCH_FILE and (editor or head == "perl") and safe_edit(words)) for name in writers]
         elif head == "dd":
-            found += [(name, False) for name in (own_file(w[3:]) for w in words if w.startswith("of=")) if name]
+            found += [(name, False) for name in (named(w[3:]) for w in words if w.startswith("of=")) if name]
         elif guard.is_interpreter(head) and CODE_WRITES.search(" ".join(plain)):
             found += [(name, False) for name in OWN_FILES if name in " ".join(plain).lower()]
-        found += [(name, False) for flag, value in zip(words, words[1:]) if flag in OUTPUT_FLAGS and (name := own_file(value))]
+        if head in IN_PLACE:  # a script that names the file writes it itself (`w file`, `print > "file"`)
+            scripts: list[str] = [*edit_scripts(words), *(word for word in plain if re.search(r"(?<!\$)\{|>", word))]
+            found += [(name, False) for name in OWN_FILES if any(name in script.lower() for script in scripts)]
+        if head in TEXT_HEADS:
+            continue
+        flags: list[str] = [re.sub(r"^-[A-Za-z]+(?=[oO]$)", "-", word) for word in words]  # `-so file` is `-s -o file`
+        found += [(name, False) for flag, value in zip(flags, words[1:]) if flag in OUTPUT_FLAGS and (name := named(value))]
+        found += [(name, False) for word in words if (glued := GLUED_OUTPUT.fullmatch(word)) and (name := own_file(glued.group(1)))]
     return found
 
 
@@ -816,7 +878,8 @@ def own_file_denial(command: str) -> str | None:
     docs: guard.Heredocs = guard.heredoc_view(command)
     spaced: str = re.sub(r"\\+[nrt]", "\n", command)  # a written line end, as printf and `$'...'` read it
     texts: tuple[str, ...] = (command, spaced, *(re.sub(r"[\\'\"]", "", text) for text in (command, spaced)))
-    writes: list[tuple[str, bool]] = own_file_writes(docs.text.replace(">|", "> "), Path.cwd())
+    hidden_body: bool = UNQUOTED_HEREDOC.search(command) is not None and any(map(guard.expands, docs.bodies))
+    writes: list[tuple[str, bool]] = own_file_writes(filled_in(docs.text.replace(">|", "> ")), docs.bodies, hidden_body)
     named: list[str] = [name for name in OWN_FILES if any(name in text.lower() for text in texts)]
     if guard.unparsable(docs.text, 0) and re.search(r">|\b(?:tee|cp|mv|sed|perl)\b", command):
         writes += [(name, name == SWITCH_FILE) for name in named]
