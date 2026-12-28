@@ -141,6 +141,53 @@ READING_PASSES: Final[tuple[str, ...]] = (
     "case $1 in a) echo a;; esac",
 )
 
+# A push that names no branch is judged with the branch checked out now, so the line may not change branch, folder or push settings first.
+MOVED: Final[tuple[str, ...]] = (
+    "git checkout main && git push",
+    "git switch main; git push",
+    "git switch - && git push -u origin",
+    "git checkout main\ngit push",
+    "git checkout main # it's\ngit push",
+    "git checkout main && git push origin HEAD",
+    "git checkout main && git push origin @",
+    "git checkout main && git push origin HEAD:main",
+    "(git checkout main; git push)",
+    "bash -c 'git checkout main && git push'",
+    "echo $(git checkout main) && git push",
+    "for i in 1 2; do git push; git checkout main; done",
+    "p() { git push; }; git checkout main; p",
+    "gh pr checkout 5 && git push",
+    "git branch -m main && git push",
+    "git rebase origin/main main && git push",
+    "cd ../other && git push",
+    "cd && git push",
+    'cd "$D" && git push',
+    "pushd ../other && git push",
+    "cd docs && cd ../.. && git push",
+    "rm -rf docs && ln -s ../other docs && cd docs && git push",
+    "git -C ../other push",
+    "git --git-dir=../other/.git push",
+    "GIT_DIR=../other/.git git push",
+    "env -C ../other git push",
+    "git -c push.default=matching push",
+    "git -c remote.origin.push=HEAD:refs/heads/main push origin",
+    "git config push.default matching && git push",
+)
+NOT_MOVED: Final[tuple[str, ...]] = (
+    "git push && git checkout main",
+    "git checkout -- a.py && git push",
+    "git checkout -b feature/x && git push -u origin feature/x",
+    "git checkout main && git push origin feature/login",
+    "git checkout feature/x && git push origin HEAD:feature/x",
+    'cd docs && git add . && git commit -m "fix(login): switch to main()" && git push',
+    "git -C docs push",
+    "git pull --rebase && git push",
+    "git fetch && git rebase origin/main && git push",
+    "git config user.name x && git push",
+    "git push origin HEAD",
+    "git push -o ci.skip origin feature/login",
+)
+
 
 class GateCase(unittest.TestCase):
     def setUp(self) -> None:
@@ -191,6 +238,27 @@ class EverydayTests(GateCase):
         for command in READING_PASSES:
             with self.subTest(command=command):
                 self.assertEqual(self.judge(command), "")
+
+    def test_a_push_without_a_branch_is_run_on_its_own_after_a_move(self) -> None:
+        for command in MOVED:
+            payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+            with self.subTest(command=command):
+                self.assertIn("run the push as its own command", guard.decide(payload, "merge", self.repo) or "")
+                self.assertIn("run the push as its own command", policy_gate.decide(payload, self.repo) or "")
+        for command in NOT_MOVED:
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
+    def test_every_spelling_of_the_current_branch_counts(self) -> None:
+        self.git("checkout", "-q", "main")
+        for command in ("git push", "git push origin @", "git push origin HEAD", "git push -o ci.skip origin", "git push --push-option x origin"):
+            with self.subTest(command=command):
+                self.assertNotEqual(self.judge(command), "")
+
+    def test_a_shortened_force_option_is_a_force_option(self) -> None:
+        for command in ("git push --al origin", "git push --mir origin", "git push --del origin feature/login", "git push --branches origin"):
+            with self.subTest(command=command):
+                self.assertIn("force", self.judge(command))
 
     def test_a_bare_variable_in_a_merge_is_refused_whatever_stands_before_it(self) -> None:
         for quoted in ('"$(echo a)"', "\"$(echo '(')\"", '"$(echo \\()"', '"`echo a`"'):

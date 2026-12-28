@@ -83,7 +83,7 @@ DONE_PHASE: Final[str] = "done"
 SAFE_SRC: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_./@~^][A-Za-z0-9._/@~^-]*$")
 GIT_TIMEOUT_S: Final[int] = 10
 FORCE_FLAGS: Final[frozenset[str]] = frozenset({"-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror",
-                                                "--delete", "-d", "--prune", "--all"})
+                                                "--delete", "-d", "--prune", "--all", "--branches"})
 SECRET_DIRS: Final[frozenset[str]] = frozenset({".ssh", ".aws", ".azure", ".kube", ".gnupg", ".docker"})
 SECRET_FILES: Final[frozenset[str]] = frozenset({".netrc", "credentials.json", "application_default_credentials.json",
                                                  "id_rsa", "id_ed25519", "id_ecdsa"})
@@ -1352,7 +1352,8 @@ def git_alias_config(words: list[str]) -> bool:
 
 
 def is_force(args: list[str]) -> bool:
-    return any(a in FORCE_FLAGS or a.startswith(("--force", "--delete")) or (a.startswith("+") and len(a) > 1)
+    return any(a in FORCE_FLAGS or a.startswith(("--force", "--delete"))
+               or (len(a) > 3 and any(flag.startswith(a.split("=", 1)[0]) for flag in FORCE_FLAGS)) or (a.startswith("+") and len(a) > 1)
                or (a.startswith(":") and len(a) > 1) or re.match(r"^-[a-z]*f[a-z]*$", a) is not None for a in args)
 
 
@@ -1970,17 +1971,150 @@ def git_ref_sha(ref: str, cwd: Path) -> str | None:
     return out or None
 
 
+PUSH_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"-o", "--push-option", "--receive-pack", "--exec", "--repo"})
+HEAD_NAMES: Final[frozenset[str]] = frozenset({"HEAD", "@"})
+
+
+def push_specs(args: list[str]) -> list[str]:
+    """The refspecs of a push as written, after its remote. The value of an option (`-o ci.skip origin`) may look like the remote, so a
+    push that names nothing once those values are skipped gives an empty spec too, which stands for the current branch."""
+    specs: list[str] = [a for a in args if not a.startswith("-")][1:]
+    plain: list[str] = []
+    rest: list[str] = list(args)
+    while rest:
+        arg: str = rest.pop(0)
+        if arg == "--":
+            plain += rest
+            break
+        if arg in PUSH_VALUE_FLAGS:
+            rest = rest[1:]
+        elif not arg.startswith("-"):
+            plain.append(arg)
+    return [*specs, *([] if plain[1:] else [""])]
+
+
 def push_refspecs(args: list[str], current: str) -> list[tuple[str, str]]:
     """(source ref, destination branch) for each refspec of a push; no refspec pushes the current branch, and a bare
     name pushes the same name."""
-    plain: list[str] = [a for a in args if not a.startswith("-")]
-    specs: list[str] = plain[1:] or [current]
     pairs: list[tuple[str, str]] = []
-    for spec in specs:
-        src, _, dst = spec.lstrip("+").partition(":")
+    for spec in push_specs(args):
+        src, _, dst = (spec or current).lstrip("+").partition(":")
         dst = (dst or src).removeprefix("refs/heads/")
-        pairs.append((src, current if dst == "HEAD" else dst))
+        pairs.append(("HEAD" if src == "@" else src, current if dst in HEAD_NAMES else dst))
     return pairs
+
+
+# A push that names no branch sends the branch checked out when it runs, which is not the one checked out now when the same line
+# changes branch or folder first.
+MOVED_PUSH: Final[str] = ("this line changes the branch, the folder or git's push settings and then pushes without naming a branch, so the guard "
+                          "cannot tell what the push sends; run the push as its own command, or name the branch: git push origin <branch>")
+PUSH_CONFIG: Final[re.Pattern[str]] = re.compile(r"^(?:remote|push|branch|url|include|includeif|alias)\.", re.I)
+BRANCH_MOVES: Final[frozenset[str]] = frozenset({"-m", "-M", "--move", "-u", "--set-upstream-to", "--unset-upstream"})
+MOVE_ANYWHERE: Final[re.Pattern[str]] = re.compile(  # what comes later in the text can run earlier, or again
+    r"\b(?:for|while|until|select|function|trap|coproc|alias)\b|\(\s*\)|(?<![&><])&(?![&>])")
+MOVE_VARIABLES: Final[re.Pattern[str]] = re.compile(r"\bGIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)\b|\b(?:env|sudo)\b[^;|&\n]*\s(?:-C|-D|--chdir)")
+KEEPS_FOLDER: Final[frozenset[str]] = frozenset({"echo", "ls", "pwd", "true", "cat", "head", "tail", "wc", "grep"})
+KEEPS_FOLDER_GIT: Final[frozenset[str]] = frozenset({"add", "commit", "status", "diff", "log", "fetch", "show", "rev-parse", "push"})
+
+
+def git_folder(words: list[str]) -> list[str] | None:
+    """The `-C` values before the subcommand of a git call; None when an option moves it to another repo in another way or sets
+    something a push reads."""
+    folders: list[str] = []
+    i: int = 1
+    while i < len(words) and words[i].startswith("-"):
+        word: str = words[i]
+        value: str = words[i + 1] if i + 1 < len(words) else ""
+        if word.startswith(("--git-dir", "--work-tree", "--namespace", "--config-env")):
+            return None
+        if word == "-C":
+            folders.append(value)
+        elif word.startswith("-c") and PUSH_CONFIG.match(value if word == "-c" else word[2:]):
+            return None
+        i += 2 if word in ("-C", "-c", "--exec-path") else 1
+    return folders
+
+
+def same_repo(folders: list[str], bases: set[Path], root: Path | None) -> set[Path] | None:
+    """The folders the line may be in after going to `folders` one after the other from any of `bases`; None unless each is a plain
+    path that exists now and every way there stays in the work tree `root`. A step that fails leaves the line where it was."""
+    reached: set[Path] = set(bases)
+    for folder in folders:
+        if not re.fullmatch(r"(?!-)[\w./@:+ -]+", folder) or (os.environ.get("CDPATH") and not folder.startswith(("/", "./", "../"))):
+            return None
+        targets: set[Path] = {(base / folder).resolve() for base in reached if (base / folder).is_dir()}
+        if not targets or any(git_root(target) != root for target in targets):
+            return None
+        reached |= targets
+    return reached
+
+
+def moves_branch(words: list[str]) -> bool:
+    """True when a command can leave another branch checked out, or change what a bare push sends."""
+    if Path(words[0]).name == "gh":
+        rest: list[str] = gh_words(words)[0]
+        return rest[:2] in (["pr", "checkout"], ["pr", "co"]) or rest[:1] == ["co"]
+    if Path(words[0]).name != "git":
+        return False
+    sub, args, _ = git_subcommand(words)
+    if sub in ("checkout", "switch"):
+        flags: list[str] = args[:args.index("--")] if "--" in args else args
+        restores: bool = sub == "checkout" and "--" in args[:-1] and not any(re.match(r"-[a-zA-Z]*[bBdt]|--(?:orp|de|tra)", f) for f in flags)
+        return not restores
+    if sub == "branch":
+        return any(a.split("=", 1)[0] in BRANCH_MOVES or re.match(r"-[a-zA-Z]*[mMu]", a) for a in args)
+    if sub == "stash":
+        return args[:1] == ["branch"]
+    if sub == "config":
+        reads: bool = args[:1] in (["get"], ["list"]) or any(a == "-l" or a.startswith(("--get", "--list")) for a in args)
+        return not reads and any(PUSH_CONFIG.match(a) for a in args)
+    if sub == "rebase":
+        return len([a for a in args if not a.startswith("-")]) > 1 or any(a.startswith(("--c", "--a", "--s", "--q")) for a in args)
+    return sub in ("symbolic-ref", "bisect") or (sub is not None and sub not in GIT_BUILTINS)
+
+
+def moved_push_denial(command: str, cwd: Path) -> str | None:
+    """Refuse a push that names no branch (or only `HEAD`) on a line that may run it on another branch, in another folder or with
+    other push settings than the ones the guard can see. A `cd` or `-C` to a folder of the same work tree is no move."""
+    if "push" not in command:
+        return None
+    bare: str = re.sub(r"[\\'\"]", "", command)
+    root: Path | None = git_root(Path.cwd()) if git_root(Path.cwd()) == git_root(cwd) else None
+    for text, source in views(command):
+        hidden: list[list[str]] = [w for inner in substitutions(join_continuations(source)) for w, _ in parts_of(inner, 1) if w]
+        lines: list[list[str]] = [w for part in split_segments(join_continuations(text)) for w, _ in parts_of(part, 0) if w]
+        anywhere: bool = bool(hidden) or MOVE_ANYWHERE.search(bare) is not None
+        moved: bool = MOVE_VARIABLES.search(bare) is not None
+        folders: set[Path] = {Path.cwd()}
+        # While only commands ran that change no folder, a folder is what it is now. A redefined `cd` ends that too.
+        plain: bool = "CDPATH" not in bare and not re.search(r"\(\s*\)|\b(?:function|alias)\b", QUOTED_SPAN.sub("q", text))
+        pushes: list[bool] = []  # for each push that names no branch: may something have moved before it
+        for words in [*hidden, *lines]:
+            head: str = Path(words[0]).name
+            sub, args, _ = git_subcommand(words) if head == "git" else (None, [], False)
+            if sub == "push" and not names_branch(args, cwd):
+                steps: list[str] | None = git_folder(words)
+                pushes.append(moved or steps is None or (steps != [] and not (plain and same_repo(steps, folders, root))))
+            if head in ("cd", "pushd", "popd"):
+                reached: set[Path] | None = same_repo(words[1:], folders, root) if head == "cd" and plain and len(words) == 2 else None
+                moved = moved or reached is None
+                folders = reached or folders
+            moved = moved or moves_branch(words)
+            plain = plain and (head in KEEPS_FOLDER or head == "cd" or sub in KEEPS_FOLDER_GIT)
+        if any(pushes) or (pushes and moved and anywhere):
+            return MOVED_PUSH
+    return None
+
+
+def names_branch(args: list[str], cwd: Path) -> bool:
+    """True when a push writes out where every refspec goes: a branch by name, or `HEAD:<branch>` with an unprotected one, for which the
+    checked-out branch does not matter."""
+    protected: set[str] = protected_branches(cwd)
+    for spec in push_specs(args):
+        src, _, dst = spec.lstrip("+").partition(":")
+        if not spec or (src in HEAD_NAMES and (dst in ("", *HEAD_NAMES) or dst.removeprefix("refs/").removeprefix("heads/") in protected)):
+            return False
+    return True
 
 
 def push_denial(args: list[str], cwd: Path) -> str | None:
@@ -2100,6 +2234,9 @@ def merge_denial(payload: dict[str, Any], cwd: Path) -> str | None:
     if reason is not None:
         return reason
     line_watched: bool = watched(command)
+    reason = moved_push_denial(command, cwd)
+    if reason is not None:
+        return reason
     lines: list[list[str]] = segments(command)
     if runs_text(command):
         paste(lines)

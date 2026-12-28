@@ -653,7 +653,12 @@ def bash_denial(payload: dict[str, Any], cwd: Path, policy: dict[str, Any]) -> s
     if payload.get("tool_name") != "Bash" or not isinstance(tool_input, dict):
         return None
     command: str = str(tool_input.get("command", ""))
-    return deny_reason(policy, command) or approval_denial(policy, command, cwd) or scanner_denial(policy, command)
+    return deny_reason(policy, command) or moved_push(command, cwd) or approval_denial(policy, command, cwd) or scanner_denial(policy, command)
+
+
+def moved_push(command: str, cwd: Path) -> str | None:
+    reason: str | None = guard.moved_push_denial(guard.unroll(guard.heredoc_view(command).text), cwd)
+    return f"moved-push: {reason}" if reason else None
 
 
 def tool_path(payload: dict[str, Any], key: str) -> str:
