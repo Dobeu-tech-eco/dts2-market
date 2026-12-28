@@ -29,7 +29,7 @@ def run(args: list[str], env: dict[str, str], cwd: str | None = None) -> subproc
 @unittest.skipUnless(os.name == "posix" and INSTALL_SH.is_file(), "needs bash and the marketplace checkout")
 class InstallShTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp(prefix="dts2-install-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="dts2-install-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.src = self.tmp / "checkout"
         for rel in ("plugins/dts2-runtime/hooks/a.sh", "plugins/dts2-runtime/scripts/env-detect.py",

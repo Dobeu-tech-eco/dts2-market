@@ -78,6 +78,15 @@ class WhoseFileTests(unittest.TestCase):
         (self.repo / approvals.MARKER_REL).symlink_to("../shared/x.json")
         self.assert_not_the_persons()
 
+    @unittest.skipIf(os.name == "nt", "symlinks need extra rights on Windows")
+    def test_a_folder_outside_git_linked_to_a_tracked_one_does_not_count(self) -> None:
+        self.write(f"shared/{NAME}")
+        git(self.repo, "add", "shared")
+        outside: Path = make_tmp_home().resolve()
+        (outside / ".claude").symlink_to(self.repo / "shared")
+        self.repo = outside
+        self.assert_not_the_persons()
+
     def test_nothing_counts_in_a_repo_where_git_cannot_answer(self) -> None:
         self.write(approvals.MARKER_REL)
         with mock.patch.dict(os.environ, {"PATH": str(make_tmp_home())}):

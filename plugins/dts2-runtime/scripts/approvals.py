@@ -81,8 +81,11 @@ def is_tracked(path: Path) -> bool:
     file: Path = path.absolute()
     if came_with_repo(file.parent.parent, f"{file.parent.name}/{file.name}"):
         return True
+    # A link further up, such as macOS's /var or a linked ~/code, says nothing about whose file it is.
+    if not file.is_symlink() and not file.parent.is_symlink():
+        return False
     target: Path = path.resolve()
-    return target != file and in_git(target.parent) and git_tracks(target.parent, target.name)
+    return in_git(target.parent) and git_tracks(target.parent, target.name)
 
 
 def read_approvals(repo: Path | None = None) -> dict[str, list[str]]:

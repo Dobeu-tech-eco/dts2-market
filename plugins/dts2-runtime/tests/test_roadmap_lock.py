@@ -483,6 +483,17 @@ class HookTests(unittest.TestCase):
                     self.assertTrue(roadmap.status(repo)["approved"])
                     self.assertFalse((sub / ".claude").exists())
 
+    @unittest.skipIf(os.name == "nt", "making a link needs extra rights on Windows")
+    def test_a_project_reached_through_a_linked_folder_can_be_locked(self) -> None:
+        """macOS temp folders and a linked ~/code: the path to the repo holds a link, and `.claude` does not exist yet."""
+        repo: Path = make_repo()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        link: Path = Path(tempfile.mkdtemp()) / "code"
+        link.symlink_to(repo.parent, target_is_directory=True)
+        result = self.run_hook(link / repo.name, payload("lock it in"), project=link / repo.name)
+        self.assertIn("locked by the owner", result.stdout)
+        self.assertTrue(roadmap.status(repo)["approved"])
+
     @unittest.skipIf(os.name == "nt", "symlinked PATH needs a POSIX host")
     def test_locks_without_gnu_timeout(self) -> None:
         """Stock macOS has no timeout or gtimeout; the hook must still lock."""
