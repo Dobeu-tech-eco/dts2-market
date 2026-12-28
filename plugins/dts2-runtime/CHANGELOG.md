@@ -21,7 +21,7 @@ A review of the whole plugin: first use, hooks, commands, docs and tests. Nothin
 - `install.sh` and `install.ps1` read `DTS2_INSTALL_DIR`. `DTS2_HOME` stays the state folder.
 
 ### Changed
-- Most hooks start Python only when there is something to judge. In a model session measured on one Linux machine, hook time fell from 67 to 11 seconds in a repo that was never set up, and from 69 to 49 seconds in one that was. Checks on `git` and `gh` commands take as long as before.
+- Most hooks start Python only when there is something to judge. In a model session measured on one Linux machine, hook time fell from 66 to 10 seconds in a repo that was never set up, and from 74 to 50 seconds in one that was. Checks on `git` and `gh` commands take as long as before.
 - Hooks write state only at the root of a repo you set up. A bare `.harness` folder no longer counts as setup.
 - Messages from other agents, sessions and tools are not recorded as your prompts and do not lock a roadmap. Prompts are queued only in a repo with a harness config or a run, and the queue and the refusal logs stay out of git.
 - `/dt:onboard`, `/dt:setup` and `/dt:model` show the plan and ask before they update your other agent tools. A skill that differs is moved to `skills-archive`, never deleted, and `config.toml` keeps a backup.
