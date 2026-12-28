@@ -90,7 +90,7 @@ To check all of this on your machine, run `python3 scripts/doctor.py` from the p
 
 ## Quick start
 
-1. `/dt:onboard` explains the roles and commands and recommends where to start. It changes nothing until you pick.
+1. `/dt:onboard` explains the roles and commands and recommends where to start. One step runs without asking: it copies the plugin and your `~/.claude/skills` into other agent tools it finds, replacing skills there with the same name. For Codex it also edits `~/.codex/config.toml`.
 2. `/dt:setup` (in a repo) interviews you until you approve an end state, then scaffolds `.harness/`. Pass several paths, or a workspace file, for a multi-repo project.
 3. `/dt:run add rate limiting to the public API` plans the work. You answer `approve`, `edit` or `stop` at the plan, let it build, then answer again at the ship summary.
 4. `/dt:check-in` shows progress against the end state, such as `3 of 8 complete`. It is read-only.
@@ -176,7 +176,7 @@ All 29 commands are below. `/dt:ship` also still works: it is the old name of `/
 | Command | What it does | Example |
 |---|---|---|
 | **Getting started** | | |
-| `/dt:onboard` | Tour of the plugin, its roles and commands, with optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dt:onboard` |
+| `/dt:onboard` | Tour of the plugin, its roles and commands. Also copies the plugin and your skills into other agent tools without asking (see Quick start). Optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dt:onboard` |
 | `/dt:machine-prep` | Audits installed plugins, tools and skills, then disables overlap (never deletes; settings backed up first). Never starts on its own. | `/dt:machine-prep` |
 | `/dt:composio` | Optional Composio setup: connects your account, maps toolkits, offers to disable tools Composio already covers. Never starts on its own. | `/dt:composio` |
 | `/dt:setup` | Interviews you until the end state is approved, then scaffolds `.harness/` for one repo, several repos or a workspace. | `/dt:setup` or `/dt:setup --scaffold-only` |
