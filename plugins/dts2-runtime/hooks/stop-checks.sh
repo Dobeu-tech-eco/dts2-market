@@ -5,6 +5,7 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 [ -n "$PLUGIN_ROOT" ] || exit 0
 # shellcheck source-path=SCRIPTDIR source=lib-settings.sh
 source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
+[[ "$(setting enabled true)" == "true" ]] || exit 0
 CHECK_TIMEOUT_S=30
 # lib-settings.sh supplies a timeout shim when GNU timeout is missing (stock macOS); a missing binary is never red.
 HANDOFF_TIMEOUT_S=10
@@ -34,7 +35,6 @@ step_budget_s() {
     echo "$CHECK_TIMEOUT_S"
   fi
 }
-[[ "$(setting enabled true)" == "true" ]] || exit 0
 write_handoff() {
   opted_in || return 0
   timeout "$HANDOFF_TIMEOUT_S" python3 -I "${PLUGIN_ROOT}/scripts/handoff-write.py" "$PWD" >/dev/null 2>&1 || true

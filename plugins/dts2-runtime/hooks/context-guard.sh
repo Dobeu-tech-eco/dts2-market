@@ -5,6 +5,17 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 [ -n "$PLUGIN_ROOT" ] || exit 0
 # shellcheck source-path=SCRIPTDIR source=lib-settings.sh
 source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
+# Only a repo that was set up has a run to guard. A son, a worktree (its .harness may be in the main folder) and a folder inside a
+# workspace are always checked.
+in_workspace() {
+  local dir="$PWD"
+  while [[ -n "$dir" ]]; do
+    [[ -f "$dir/.harness-workspace.yaml" ]] && return 0
+    dir="${dir%/*}"
+  done
+  return 1
+}
+opted_in || [[ -n "${DTS2_SON:-}${DTS2_SON_BRANCH_PREFIX:-}" || -f "$GIT_TOP/.git" ]] || in_workspace || exit 0
 TOOL_CALLS_DEFAULT=250
 MB_DEFAULT=12
 [[ "$(setting enabled true)" == "true" ]] || exit 0

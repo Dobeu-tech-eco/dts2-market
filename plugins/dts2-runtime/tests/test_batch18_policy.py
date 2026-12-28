@@ -419,6 +419,7 @@ class LeadWiringTests(unittest.TestCase):
         self.assertIn("sess-1", args)
 
     def test_context_guard_hook_outside_a_son_does_not_park(self) -> None:
+        (self.repo / state_io.RUNS_REL).mkdir(parents=True, exist_ok=True)  # the guard only looks at repos that were set up
         plugin = Path(tempfile.mkdtemp()) / "plugin"
         (plugin / "scripts").mkdir(parents=True)
         (plugin / "hooks").mkdir()
