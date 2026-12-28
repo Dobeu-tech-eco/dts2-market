@@ -71,6 +71,10 @@ def entry(key: str, value: str, updated: str, kind: str = "preference") -> dict[
     return {"key": key, "kind": kind, "value": value, "aliases": [], "tags": [], "updated": updated, "by": "laptop"}
 
 
+def entry_file_text(value: str, updated: str, extra: str = "") -> str:
+    return f"---\n{extra}updated: {updated}\n---\n{value}\n"
+
+
 @contextlib.contextmanager
 def serve() -> Iterator[str]:
     FakeWorker.entries = {}
@@ -166,6 +170,68 @@ class BackendTest(unittest.TestCase):
         FakeWorker.entries["bad"] = entry("../escape", "x", NEW)
         self.assertEqual(self.backend.sync(self.tmp), 0)
         self.assertFalse((self.tmp.parent / "escape.md").exists())
+
+    def copies(self) -> list[str]:
+        return [p.read_text() for p in sorted(self.tmp.rglob("*.conflict-*.md"))]
+
+    def hand_file(self, text: str, key: str = "style", kind: str = "term") -> Path:
+        path = self.tmp / "entries" / kind / f"{key}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def test_a_hand_written_entry_takes_key_and_kind_from_its_path(self) -> None:
+        path = self.hand_file(f"---\nupdated: {NEW}\n---\nmine\n")
+        FakeWorker.entries["style"] = entry("style", "older remote", OLD, kind="term")
+        self.assertEqual(self.backend.sync(self.tmp), 1)
+        self.assertIn("mine", path.read_text())
+        self.assertEqual(FakeWorker.entries["style"]["value"], "mine")
+        self.assertEqual(FakeWorker.entries["style"]["kind"], "term")
+
+    def test_a_replaced_value_keeps_a_conflict_copy(self) -> None:
+        cases = {
+            "older": entry_file_text("mine", OLD),
+            "no front matter": "mine, typed by hand\n",
+            "wrong key": entry_file_text("mine", NEW, "key: other\n"),
+            "only the aliases differ": entry_file_text("theirs", OLD, "aliases: a, b\n"),
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                for old in self.tmp.rglob("*.md"):
+                    old.unlink()
+                path = self.hand_file(text)
+                FakeWorker.entries["style"] = entry("style", "theirs", NEW, kind="term")
+                self.backend.sync(self.tmp)
+                self.assertIn("theirs", path.read_text())
+                self.assertEqual(self.copies(), [text])
+
+    def test_no_conflict_copy_when_only_the_timestamp_differs(self) -> None:
+        kc.write_local(self.tmp, entry("style", "same", OLD, kind="term"), None)
+        FakeWorker.entries["style"] = entry("style", "same", NEW, kind="term")
+        self.backend.sync(self.tmp)
+        self.assertEqual(self.copies(), [])
+
+    def test_two_replacements_in_one_second_keep_both_copies(self) -> None:
+        kc.write_local(self.tmp, entry("style", "one", OLD, kind="term"), None)
+        with unittest.mock.patch.object(kc, "file_stamp", return_value="20260101T000000Z", create=True):
+            for value in ("two", "three"):
+                kc.write_local(self.tmp, entry("style", value, NEW, kind="term"), None)
+        self.assertEqual(sorted(kc.parse_entry(t)["value"] for t in self.copies()), ["one", "two"])
+        self.assertEqual(kc.read_local(self.tmp)["style"][0]["value"], "three")
+
+    def test_a_kind_change_keeps_the_differing_old_value(self) -> None:
+        kc.write_local(self.tmp, entry("shift", "mine", OLD, kind="preference"), None)
+        FakeWorker.entries["shift"] = entry("shift", "theirs", NEW, kind="term")
+        self.backend.sync(self.tmp)
+        self.assertEqual([kc.parse_entry(t)["value"] for t in self.copies()], ["mine"])
+        self.assertFalse((self.tmp / "entries" / "preference" / "shift.md").exists())
+
+    def test_a_failed_write_leaves_the_entry_as_it_was(self) -> None:
+        path = self.hand_file(entry_file_text("mine", OLD))
+        with unittest.mock.patch("os.replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            kc.write_local(self.tmp, entry("style", "theirs", NEW, kind="term"), path)
+        self.assertEqual(path.read_text(), entry_file_text("mine", OLD))
+        self.assertEqual(list(self.tmp.rglob("*.tmp")), [])
 
     def test_token_never_written_to_store(self) -> None:
         FakeWorker.entries["a"] = entry("a", "alpha", NEW)

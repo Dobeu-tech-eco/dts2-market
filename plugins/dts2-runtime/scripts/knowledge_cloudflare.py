@@ -2,7 +2,8 @@
 """Client for the Cloudflare-hosted personal knowledge store (templates/knowledge-cloudflare).
 
 The bearer token comes only from the environment (DTS2_KNOWLEDGE_TOKEN) and is never written to disk. The store
-directory uses the same entry-file layout as scripts/knowledge.py: <store>/entries/<kind>/<key>.md.
+directory uses the same entry-file layout as scripts/knowledge.py: <store>/entries/<kind>/<key>.md. A sync that
+replaces a differing local value first keeps it beside the entry as <key>.conflict-<stamp>.md.
 
 Library: CloudflareBackend (list / get / put / delete / context / meta / sync / describe).
 CLI: python3 knowledge_cloudflare.py --url URL ping|list|pull STORE (manual testing)."""
@@ -14,6 +15,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -58,21 +60,21 @@ def entry_text(entry: Entry) -> str:
     return "\n".join(head) + "\n" + str(entry["value"]).strip() + "\n"
 
 
-def parse_entry(text: str) -> Entry | None:
-    """Parse an entry file; None when it is not a valid entry."""
+def parse_entry(text: str, kind: str = "", key: str = "") -> Entry | None:
+    """Parse an entry file; None when it is not a valid entry. `kind` and `key` come from the file's path and stand
+    in for a `key:` or `kind:` line that a hand-written file leaves out, as in knowledge.py."""
     lines = text.split("\n")
     if not lines or lines[0].strip() != FRONT_FENCE:
         return None
-    try:
-        end = lines.index(FRONT_FENCE, 1)
-    except ValueError:
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == FRONT_FENCE), None)
+    if end is None:
         return None
     meta: dict[str, str] = {}
     for line in lines[1:end]:
         name, sep, rest = line.partition(":")
         if sep:
             meta[name.strip()] = rest.strip()
-    key, kind = meta.get("key", ""), meta.get("kind", "")
+    key, kind = meta.get("key") or key, meta.get("kind") or kind
     if not KEY_PATTERN.match(key) or kind not in KINDS:
         return None
     return {
@@ -101,18 +103,83 @@ def read_local(store: Path) -> dict[str, tuple[Entry, Path]]:
         for path in sorted((store / "entries" / kind).glob("*.md")):
             if CONFLICT_MARK in path.name:
                 continue
-            entry = parse_entry(path.read_text(encoding=ENCODING))
+            try:
+                entry = parse_entry(path.read_text(encoding=ENCODING), kind, path.stem)
+            except (OSError, UnicodeDecodeError):
+                continue
             if entry and entry["kind"] == kind and path.stem == entry["key"]:
                 found[entry["key"]] = (entry, path)
     return found
 
 
+def file_stamp() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _substance(text: str) -> tuple[Any, ...]:
+    """What the user wrote in an entry file: the value and every field a sync does not set itself."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == FRONT_FENCE), None)
+    if lines[0].strip() != FRONT_FENCE or end is None:
+        return ("unparsed", text)
+    fields = []
+    for line in lines[1:end]:
+        name, _, rest = line.partition(":")
+        name, rest = name.strip(), rest.strip()
+        if name in ("key", "kind", "updated", "by") or rest in ("", "[]"):
+            continue
+        items = _json_list(rest)
+        fields.append((name, json.dumps(items) if items else rest))
+    return ("\n".join(lines[end + 1:]).strip(), tuple(sorted(fields)))
+
+
+def keep_conflict_copy(path: Path, entry: Entry) -> None:
+    """Before `entry` replaces the file at `path`, save the file beside it unless it says the same."""
+    data = path.read_bytes()
+    try:
+        if _substance(data.decode(ENCODING)) == _substance(entry_text(entry)):
+            return
+    except UnicodeDecodeError:
+        pass  # not text we can compare, so keep it
+    stamp = file_stamp()
+    number = 0
+    while True:
+        suffix = f"-{number}" if number else ""
+        try:
+            with open(path.with_name(f"{path.stem}{CONFLICT_MARK}{stamp}{suffix}.md"), "xb") as handle:
+                handle.write(data)
+            return
+        except FileExistsError:
+            number += 1
+
+
+def atomic_write(target: Path, text: str) -> None:
+    """Temp file in the same folder, fsync, os.replace. A linked entry file is written through the link."""
+    target = Path(os.path.realpath(target))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding=ENCODING) as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temp_name, 0o644)
+        os.replace(temp_name, target)
+    except BaseException:
+        Path(temp_name).unlink(missing_ok=True)
+        raise
+
+
 def write_local(store: Path, entry: Entry, old_path: Path | None) -> None:
     target = store / "entries" / entry["kind"] / f"{entry['key']}.md"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(entry_text(entry), encoding=ENCODING)
-    if old_path is not None and old_path != target and old_path.exists():
-        old_path.unlink()
+    moved = old_path if old_path is not None and old_path != target and old_path.exists() else None
+    for path in (target, moved):
+        if path is not None and path.is_file():
+            keep_conflict_copy(path, entry)
+    atomic_write(target, entry_text(entry))
+    if moved is not None:
+        moved.unlink()
 
 
 def newer(a: Entry, b: Entry) -> bool:

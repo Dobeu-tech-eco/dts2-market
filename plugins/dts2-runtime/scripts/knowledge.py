@@ -548,6 +548,14 @@ def write_readme(store: Path, owner: str) -> None:
     atomic_write(store / README_FILE, f"{README_TEXT}\nOwner: {owner}\n")
 
 
+def readme_is_ours(store: Path, replace_owner: bool) -> bool:
+    """True when the README is still the generated text, so writing it again loses nothing. A README the user wrote
+    or edited is never replaced."""
+    text: str = (store / README_FILE).read_text(encoding=ENCODING, errors="replace")
+    owner_line: str = r"\nOwner: [^\n]*\n" if replace_owner else ""
+    return re.fullmatch(re.escape(README_TEXT) + (f"(?:{owner_line})?" if owner_line else ""), text) is not None
+
+
 def create_store(
     store: Path, owner: str, backend: str, remote: str | None, adopt: bool = False,
 ) -> tuple[int, list[str]]:
@@ -557,7 +565,7 @@ def create_store(
     notes: list[str] = init_store(store, remote if is_git else None, clone=adopt, use_git=is_git)
     if not adopt or read_marker(store) is None:
         write_marker(store, owner)
-    if not adopt or "Owner:" not in (store / README_FILE).read_text(encoding=ENCODING):
+    if readme_is_ours(store, replace_owner=not adopt):
         write_readme(store, owner)
     save_profile(owner, backend, store, remote if is_git or backend == BACKEND_CLOUDFLARE else None)
     code: int = EXIT_OK

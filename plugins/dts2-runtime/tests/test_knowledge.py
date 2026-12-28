@@ -353,6 +353,19 @@ class ProfileAndBackendTests(KnowledgeCase):
         self.assertIn("already holds a store", err)
         self.ok("setup", "--owner", "two", "--backend", "local", "--force")
         self.assertEqual(json.loads((self.store / "store.json").read_text(encoding="utf-8"))["owner"], "two")
+        self.assertIn("Owner: two", (self.store / "README.md").read_text(encoding="utf-8"))
+
+    def test_setup_keeps_a_readme_that_is_already_there(self) -> None:
+        for backend, command in (("folder", "setup"), ("local", "setup"), ("git", "init")):
+            with self.subTest(backend):
+                drive: Path = self.root / f"drive-{backend}"
+                drive.mkdir()
+                (drive / "README.md").write_bytes(b"# My notes\r\nkeep me\r\n")
+                if command == "init":
+                    self.ok("init", store=drive)
+                else:
+                    self.ok("setup", "--owner", "acme", "--backend", backend, "--path", str(drive))
+                self.assertEqual((drive / "README.md").read_bytes(), b"# My notes\r\nkeep me\r\n")
 
     def test_setup_folder_requires_path_and_syncs_as_noop(self) -> None:
         self.assertEqual(self.run_cli("setup", "--owner", "acme", "--backend", "folder")[0], 2)
