@@ -11,13 +11,13 @@
 
 **Use it if** you are a developer or small team already on Claude Code, and you want larger changes (several files, several steps) done the same careful way each time.
 
-**Skip it if** your task fits in one prompt, you do not use Claude Code or GitHub, or you do not want a plugin that can refuse a git command.
+**Skip it if** your task fits in one prompt, you do not use Claude Code or GitHub, you do not want a plugin that can refuse a git command, or the built-in `/code-review` and pull request features of Claude Code already do what you need.
 
 Begin with [Quick start](#quick-start). After that, the [guide](plugins/dts2-runtime/docs/GUIDE.md) says which command to use when, and the [plugin README](plugins/dts2-runtime/README.md) is the full manual.
 
 ## Quick start
 
-You need Claude Code with plugin support, `git` 2.38 or newer, Python 3.10 or newer, and the `gh` CLI signed in to GitHub.
+You need Claude Code with plugin support, `git` 2.38 or newer, Python 3.10 or newer, and the `gh` CLI signed in to GitHub. On Linux, WSL and Docker, `/dt:run` also needs `bubblewrap` and `socat` (Debian or Ubuntu: `sudo apt install bubblewrap socat`).
 
 Type these inside Claude Code, one at a time:
 
@@ -35,7 +35,7 @@ Restart Claude Code. **Your next step is one command:**
 /dt:onboard
 ```
 
-It explains the roles and commands, then tells you where to start. It asks before it adds anything to your project. If you also have other AI coding tools installed, it copies the current `dt` skills to them without asking ([details](#what-it-changes-on-your-machine)).
+It explains the roles and commands, then tells you where to start. It asks before it adds anything to your project. If you also have other AI coding tools installed, it offers to copy the current `dt` skills to them and asks first ([details](#what-it-changes-on-your-machine)).
 
 ## See real output
 
@@ -74,9 +74,9 @@ The sample project is made up and lives in [docs/assets/demo](docs/assets/demo).
 | When | What changes |
 |---|---|
 | You install it | Its hooks run in every project. They check git and deploy commands, and run your type check and lint on changed files when a turn ends. In a repo with a `.harness/` folder they also save a handoff note. A refused command is logged in `.harness/`. Some state goes in `~/.dts2/`. |
-| You run `/dt:onboard` | It copies the `dt` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It does this without asking. |
+| You run `/dt:onboard` | It copies the `dt` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It asks first, and moves any skill it replaces into that tool's `skills-archive` folder. |
 | You run `/dt:setup` in a repo | The first time, it installs a code review skill and shows what it finds. After you approve the end state, it writes `.harness/`, `.claude/dts2-harness.local.md`, lines in `.gitignore`, a marked block in `CLAUDE.md` or `AGENTS.md`, and starter CI and runbook files where none exist. |
-| You run `/dt:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dt` version and installs it. |
+| You run `/dt:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dt` version and installs it. It also writes a permission profile to `.claude/settings.local.json`, so a run does not stop at every permission prompt, and keeps a backup next to it. |
 
 It does not send your code, prompts or usage to Dobeu ([privacy](PRIVACY.md)). To turn the hooks off in one repo, set `enabled: false` in `.claude/dts2-harness.local.md`.
 
@@ -98,6 +98,8 @@ The first line refreshes the catalog. The second one, typed in a terminal, moves
 ```
 
 This removes the plugin and its hooks. The files in the table above stay until you delete them. In `CLAUDE.md` and `AGENTS.md`, delete the block between `<!-- dts2:start -->` and `<!-- dts2:end -->`.
+
+Uninstalling does not remove the permission profile that `/dt:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove `autonomy: unattended` from `.claude/dts2-harness.local.md`.
 
 Coming from an older name? Uninstall the old plugin first (`/plugin uninstall dts2@dts2`, or `dts2-harness@dts2` before 4.0), then install `dt@dts2`. Settings and `.harness/` state are unchanged.
 
@@ -146,6 +148,7 @@ There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and 
 
 ## Known limits
 
+- In a new, empty repo, do the first push yourself in your own terminal (`git push -u origin main`). The hooks can refuse it, and no approval covers it.
 - The hooks need `python3`. If it is missing, the merge and command checks do not run.
 - Parallel runs need Linux, macOS, WSL or Docker for the full sandbox. On native Windows they run without one and need your written approval first.
 - Login state for gemini, grok, muse and opencode is self-reported by you. The harness cannot verify it.
@@ -166,7 +169,7 @@ There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and 
 | [Command reference](plugins/dts2-runtime/docs/COMMANDS.md) | Exact invocation of every command |
 | [Architecture](plugins/dts2-runtime/ARCHITECTURE.md) | How the parts fit together, for maintainers |
 | [Glossary](GLOSSARY.md) | One meaning for each word the harness uses |
-| [Plugin changelog](plugins/dts2-runtime/CHANGELOG.md) | Every release, newest first. What's new in 3.0.0, the first public release, is there too |
+| [Plugin changelog](plugins/dts2-runtime/CHANGELOG.md) | Every release, newest first |
 | [Marketplace changelog](CHANGELOG.md) | Marketplace-level changes |
 
 ## Acknowledgements
