@@ -22,12 +22,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hook_util import git_root, make_private, project_dir, state_root  # noqa: E402
@@ -60,6 +61,11 @@ fsck gc grep hash-object help init log ls-files ls-remote ls-tree maintenance me
 mv name-rev notes pull push range-diff read-tree rebase reflog remote repack replace request-pull reset restore rev-list
 rev-parse revert rm send-email shortlog show show-branch show-ref sparse-checkout stash status submodule switch symbolic-ref tag
 update-index update-ref var verify-commit verify-tag version whatchanged worktree write-tree""".split())
+API_BODY: Final[tuple[str, ...]] = ("--field", "--raw-field", "--input")
+API_DECODES: Final[int] = 3  # an escape of an escape is decoded again by some proxies
+# GraphQL mutations that move or unprotect a branch, or merge, without a pull request number the guard can check.
+API_BRANCH_MUTATION: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:updateRefs?|deleteRef|mergeBranch|createCommitOnBranch|enqueuePullRequest|(?:create|update|delete)BranchProtectionRule)\b")
 PROTECTED_API: Final[tuple[str, ...]] = ("/merges", "/git/refs", "/branches/", "/contents/")
 SHELL_C: Final[re.Pattern[str]] = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
 FLAG_WITH_VALUE: Final[frozenset[str]] = frozenset({"-s", "-k", "-n", "-o", "-e", "-i", "-u", "-g", "-C", "-I", "-L", "-P",
@@ -71,7 +77,7 @@ GH_GLOBAL_VALUE: Final[frozenset[str]] = frozenset({"-R", "--repo", "--hostname"
 MERGE_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email",
                                                       "--match-head-commit", "-R", "--repo"})
 PR_URL: Final[re.Pattern[str]] = re.compile(r"^https://[^\s]+/pull/\d+$")
-API_MERGE_PATH: Final[re.Pattern[str]] = re.compile(r"/pulls/(\d+)/merge/?(?:[?#].*)?$")
+API_MERGE_PATH: Final[re.Pattern[str]] = re.compile(r"/pulls/(\d+)/merge/?(?:[?#].*)?$", re.I)
 API_REPO_PATH: Final[re.Pattern[str]] = re.compile(r"(?:^|/)repos/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pulls/")
 API_FILE_FIELD: Final[re.Pattern[str]] = re.compile(r"^[^=\s]+=@")
 GRANT_COMMANDS: Final[frozenset[str]] = frozenset({"merge-go", "merge-go-step", "merge-target", "gc-restore", "publish"})
@@ -93,8 +99,6 @@ WRITE_COMMANDS: Final[frozenset[str]] = frozenset({"tee", "cp", "mv", "rm", "sed
 WRITE_TOOLS: Final[frozenset[str]] = frozenset({"Edit", "Write", "NotebookEdit", "MultiEdit"})
 READ_TOOLS: Final[frozenset[str]] = frozenset({"Read", "Glob", "Grep"})
 PATH_KEYS: Final[tuple[str, ...]] = ("file_path", "path", "notebook_path")
-GH_BODY_FLAGS: Final[frozenset[str]] = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
-GH_METHOD_FLAGS: Final[frozenset[str]] = frozenset({"-X", "--method"})
 CONFIG_ESCAPES: Final[tuple[str, ...]] = ("core.hookspath", "git_external_diff")
 INTERPRETERS: Final[frozenset[str]] = frozenset({"python", "python3", "node", "ruby", "perl"})
 INLINE_CODE_FLAGS: Final[frozenset[str]] = frozenset({"-c", "-m", "-e", "--eval", "-E"})
@@ -1300,18 +1304,19 @@ def gh_words(words: list[str]) -> tuple[list[str], str]:
 
 
 def api_method(words: list[str]) -> str:
-    """The HTTP method a gh api call uses (a body field turns the default GET into POST)."""
-    method: str = "GET"
-    for i, word in enumerate(words):
-        if word in GH_METHOD_FLAGS and i + 1 < len(words):
-            method = words[i + 1].upper()
-        elif word.startswith("--method="):
-            method = word.split("=", 1)[1].upper()
-        elif word.startswith("-X") and len(word) > 2:
-            method = word[2:].upper()
-        elif word in GH_BODY_FLAGS and method == "GET":
-            method = "POST"
-    return method
+    """The HTTP method a gh api call uses, in any spelling (`api_parts`), a method-override header included. A body field makes it a
+    POST, with `-X GET` too. Of several methods the one that is not GET counts, DELETE first."""
+    options, _ = api_parts(words)
+    methods: list[str] = [value.strip().upper() for name, value in options if name == "--method"]
+    methods += [value.partition(":")[2].strip().upper() or "POST" for name, value in options if is_override(name, value)]
+    other: list[str] = [method for method in methods if method != "GET"]
+    if other:
+        return "DELETE" if "DELETE" in other else other[-1]
+    return "POST" if any(name in API_BODY for name, _ in options) else "GET"
+
+
+def is_override(name: str, value: str) -> bool:
+    return name == "--header" and "method-override" in value.lower()
 
 
 def gh_api_denial(words: list[str]) -> str | None:
@@ -1800,34 +1805,30 @@ def sensitive_paths_refusal(slug: str, number: str, cwd: Path, policy_gate: Any)
     return None
 
 
-def api_fields(args: list[str]) -> dict[str, str]:
-    """`key=value` fields of a gh api call (-f, -F, --field, --raw-field, also glued or `--flag=`)."""
-    fields: dict[str, str] = {}
-    for i, arg in enumerate(args):
-        raw: str = ""
-        if arg in ("-f", "-F", "--field", "--raw-field") and i + 1 < len(args):
-            raw = args[i + 1]
-        elif arg.startswith(("--field=", "--raw-field=")):
-            raw = arg.split("=", 1)[1]
-        elif arg.startswith(("-f", "-F")) and not arg.startswith("--") and len(arg) > 2:
-            raw = arg[2:]
-        key, sep, value = raw.partition("=")
-        if sep:
-            fields[key] = value
-    return fields
+def api_fields(args: list[str]) -> list[tuple[str, str]]:
+    """The `key=value` body fields of a gh api call in any spelling (`api_parts`), and the ones in the endpoint's query."""
+    options, plain = api_parts(args)
+    pairs: list[str] = [value for name, value in options if name in ("--field", "--raw-field") and "=" in value]
+    pairs += [pair for word in plain[:1] for pair in unquote(word.partition("?")[2]).split("&") if "=" in pair]
+    return [(key, value) for key, _, value in (pair.partition("=") for pair in pairs)]
+
+
+def api_field(args: list[str], name: str) -> str | None:
+    """The last value a gh api call gives the field `name`, or None."""
+    return next((value for key, value in reversed(api_fields(args)) if key == name), None)
 
 
 def api_endpoint(args: list[str]) -> str:
-    """The first positional argument of a gh api call (the endpoint), skipping flag values."""
-    skip: bool = False
-    for arg in args:
-        if skip:
-            skip = False
-        elif arg in GH_API_VALUE_FLAGS:
-            skip = True
-        elif not arg.startswith("-"):
-            return arg
-    return ""
+    """The endpoint of a gh api call: its first positional argument, as written."""
+    return next(iter(api_parts(args)[1]), "")
+
+
+def api_path(endpoint: str) -> str:
+    """An endpoint's path the way a server reads it: no query, percent-escapes decoded, no empty, `.` or `..` parts."""
+    path: str = endpoint.split("?", 1)[0].split("#", 1)[0]
+    for _ in range(API_DECODES):
+        path = unquote(path)
+    return posixpath.normpath("/" + re.sub(r"^https?://[^/]*", "", path, flags=re.I).replace("\\", "/")).replace("//", "/")
 
 
 def api_parts(args: list[str]) -> tuple[list[tuple[str, str]], list[str]]:
@@ -1862,11 +1863,11 @@ def api_writes(args: list[str]) -> bool:
     asking the server for one."""
     options, _ = api_parts(args)
     methods: list[str] = [value.upper() for name, value in options if name == "--method"]
-    if any(name == "--header" and "method-override" in value.lower() for name, value in options):
+    if any(is_override(name, value) for name, value in options):
         return True
     if methods:
         return any(method != "GET" for method in methods)
-    return any(name in ("--field", "--raw-field", "--input") for name, _ in options)
+    return any(name in API_BODY for name, _ in options)
 
 
 SIMPLE_EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$(?:\w+|\{\w+\})")
@@ -1907,31 +1908,35 @@ def api_variable_denial(args: list[str], words: Words) -> str | None:
 def api_write_denial(args: list[str], protected: set[str]) -> str | None:
     """Non-GET gh api calls that move a protected branch without a pull request: `/merges`, `/git/refs`,
     `/branches/<protected>/` and `/contents/` (which writes to the default branch unless `branch=` names another)."""
-    endpoint: str = api_endpoint(args).split("?", 1)[0].lower().rstrip("/")
-    if not any(marker.rstrip("/") in endpoint for marker in PROTECTED_API):
+    endpoint: str = api_path(api_endpoint(args)).lower()
+    kinds: list[str] = [marker for marker in PROTECTED_API if marker.rstrip("/") in endpoint]
+    if not kinds:
         return None
-    fields: dict[str, str] = api_fields(args)
-    if any(a == "--input" or a.startswith("--input=") for a in args):
+    names: set[str] = {name.lower() for name in protected}
+    if any(name == "--input" for name, _ in api_parts(args)[0]):
         return "a gh api write whose body is read from a file or stdin cannot be inspected, so the merge gate denies it"
 
     def branch(name: str) -> str:
-        return name.removeprefix("refs/heads/").strip()
+        return name.strip().lower().removeprefix("refs/").removeprefix("heads/")
 
-    if endpoint.endswith("/merges"):
-        base: str = branch(fields.get("base", ""))
-        return None if base and base not in protected else "a gh api merge into a protected branch bypasses the merge gate; use `gh pr merge`"
-    if "/git/refs" in endpoint:
-        ref: str = branch(fields.get("ref", "")) or branch(endpoint.split("/git/refs", 1)[1].lstrip("/").removeprefix("heads/"))
-        if not ref or ref in protected:
+    def values(field: str) -> list[str]:
+        return [branch(value) for key, value in api_fields(args) if key == field]
+
+    def hits(found: list[str]) -> bool:
+        """True for a protected branch, or a value gh fills in itself (`@file`, `{branch}`)."""
+        return any(name in names or name.startswith("@") or "{" in name for name in found)
+
+    if endpoint.endswith("/merges") and (not any(values("base")) or hits(values("base"))):
+        return "a gh api merge into a protected branch bypasses the merge gate; use `gh pr merge`"
+    if "/git/refs" in kinds:
+        refs: list[str] = [ref for ref in (branch(endpoint.split("/git/refs", 1)[1].lstrip("/")), *values("ref")) if ref]
+        if not refs or hits(refs):
             return "a gh api write to git refs on a protected branch bypasses the merge gate"
-        return None
-    if "/branches/" in endpoint:
-        name: str = endpoint.split("/branches/", 1)[1].split("/", 1)[0]
-        return "a gh api write to a protected branch bypasses the merge gate" if name in protected else None
-    if "/contents" not in endpoint:
-        return None
-    target: str = branch(fields.get("branch", ""))
-    if not target or target in protected:
+    if "/branches/" in kinds:
+        rest: str = endpoint.split("/branches", 1)[1].lstrip("/")
+        if any(rest == name or rest.startswith(name + "/") for name in names) or hits(values("new_name")):
+            return "a gh api write to a protected branch bypasses the merge gate"
+    if "/contents/" in kinds and (not any(values("branch")) or hits(values("branch"))):
         return "a gh api contents write to a protected branch bypasses the merge gate"
     return None
 
@@ -1945,18 +1950,20 @@ def api_merge_denial(rest: list[str], cwd: Path) -> str | None:
     if "mergePullRequest" in text or "enablePullRequestAutoMerge" in text:
         return "a graphql merge cannot be matched to a merge-go; use `gh pr merge` so the guard can check it"
     args: list[str] = rest[1:]
-    if "graphql" in args and any(
-            API_FILE_FIELD.match(a) or a == "--input" or a.startswith("--input=") for a in args):
-        return "a graphql query read from a file or stdin cannot be inspected, so the merge gate denies it"
+    if "graphql" in args or api_path(api_endpoint(args)).lower().endswith("/graphql"):
+        if any(name == "--input" or API_FILE_FIELD.match(value) for name, value in [*api_parts(args)[0], *(("", a) for a in args)]):
+            return "a graphql query read from a file or stdin cannot be inspected, so the merge gate denies it"
+        if API_BRANCH_MUTATION.search(text):
+            return "a graphql call that moves, merges or unprotects a branch cannot be matched to a merge-go; use a pull request and `gh pr merge`"
     method: str = gh_api_denial(args) or ""
-    endpoint: str = next((w for w in args if "/pulls/" in w), "")
+    endpoint: str = next((path for path in (api_path(w) for w in (api_endpoint(args), *args)) if API_MERGE_PATH.search(path)), "")
     found = API_MERGE_PATH.search(endpoint)
     if found and method:
         owner = API_REPO_PATH.search(endpoint)
         return gate_pr(found.group(1), f"{owner.group(1)}/{owner.group(2)}" if owner else "", cwd,
-                       api_fields(args).get("sha"), args, True)
+                       api_field(args, "sha"), args, True)
     if method:
-        if api_method(args) == "DELETE" and "/git/refs" in api_endpoint(args).lower():
+        if api_method(args) == "DELETE" and "/git/refs" in api_path(api_endpoint(args)).lower():
             return "an agent never deletes a ref (a branch or tag) through gh api; leave the branch for the owner to delete"
         if has_glob([api_endpoint(args).split("?", 1)[0]]):
             return "a glob or brace in this gh api endpoint hides what it writes to; write the endpoint out"

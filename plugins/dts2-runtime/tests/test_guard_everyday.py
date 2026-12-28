@@ -188,6 +188,46 @@ NOT_MOVED: Final[tuple[str, ...]] = (
     "git push -o ci.skip origin feature/login",
 )
 
+# A gh api call is read the way gh reads its options, so every spelling of a method, a field or an endpoint counts.
+API: Final[str] = "repos/org/app"
+API_WRITES_REFUSED: Final[tuple[str, ...]] = (
+    f"gh api -iXPUT {API}/pulls/5/merge",
+    f"gh api -iX PUT {API}/pulls/5/merge",
+    f"gh api -iq . {API}/pulls/5/merge -X PUT",
+    f"gh api {API}/pulls/5/%6Derge -X PUT",
+    f"gh api {API}/pulls/5/%256Derge -X PUT",
+    f"gh api {API}/pulls/5/x/../merge -X PUT",
+    f"gh api {API}//pulls/5//merge -X PUT",
+    f"gh api {API}/pulls/5/merge -H 'X-HTTP-Method-Override: PUT'",
+    f"gh api -iX DELETE {API}/git/refs/heads/feature/x",
+    f"gh api {API}/git/refs/heads/feature/x --header='X-HTTP-Method-Override: DELETE'",
+    f"gh api {API}/git/refs -fref=refs/heads/main -fsha=abc",
+    f"gh api -X PATCH {API}/git/refs/heads/main -f ref=refs/heads/x -f sha=abc",
+    f"gh api {API}/merges -fbase=main -fhead=feature/login",
+    f"gh api {API}/merges --field=base=main --field=head=feature/login",
+    f"gh api {API}/merges --raw-field=base=heads/main --raw-field=head=x",
+    f"gh api {API}/merges -f base=main -f base=dev -f head=x",
+    f"gh api {API}/merges -F base=@base.txt -f head=x",
+    f"gh api {API}/merges -f base=Main -f head=x",
+    f"gh api {API}/merges --input=body.json",
+    f"gh api -X PUT {API}/contents/a.md -f message=x -f content=eA==",
+    f"gh api -X PUT {API}/contents/git/refs/a.md -f branch=main -f content=eA==",
+    f"gh api -X DELETE {API}/branches/main/protection",
+    f"gh api -X DELETE {API}/%62ranches/main/protection",
+    "gh api graphql --field=query=@q.graphql",
+    "gh api /graphql --input=q.json",
+    "gh api graphql -f query='mutation { updateRef(input: {refId: \"x\", oid: \"y\"}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { clientMutationId } }'",
+)
+API_PASSES: Final[tuple[str, ...]] = (
+    f"gh api {API}/pulls/5/merge",
+    f"gh api -i {API}/pulls/5 --jq .merged",
+    f"gh api -X PUT {API}/contents/a.md -f message=x -f content=eA== -f branch=feature/login",
+    f"gh api {API}/git/refs -f ref=refs/heads/feature/x -f sha=abc",
+    f"gh api {API}/merges -f base=feature/login -f head=feature/x",
+    f"gh api {API}/issues/5/comments -f body='Ready to merge?'",
+)
+
 
 class GateCase(unittest.TestCase):
     def setUp(self) -> None:
@@ -248,6 +288,24 @@ class EverydayTests(GateCase):
         for command in NOT_MOVED:
             with self.subTest(command=command):
                 self.assertEqual(self.judge(command), "")
+
+    def test_every_spelling_of_a_gh_api_write_counts(self) -> None:
+        for command in API_WRITES_REFUSED:
+            with self.subTest(command=command):
+                self.assertNotEqual(self.judge(command), "")
+        for command in API_PASSES:
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
+    def test_a_son_reads_a_gh_api_method_in_every_spelling(self) -> None:
+        with mock.patch.dict(os.environ, {"DTS2_SON_BRANCH_PREFIX": "feature/login"}):
+            for options in ("-iX DELETE", "-fref=x", "--field=base=main", "--input=body.json", "-iq . -X POST", "-X=PATCH",
+                            "-H 'X-HTTP-Method-Override: DELETE'", "-X GET -f a=b"):
+                payload = {"tool_name": "Bash", "tool_input": {"command": f"gh api {options} {API}/issues"}}
+                with self.subTest(options=options):
+                    self.assertIn("denied for a son", guard.decide(payload, "son", self.repo) or "")
+            payload = {"tool_name": "Bash", "tool_input": {"command": f"gh api -i --paginate {API}/issues --jq '.[].title'"}}
+            self.assertIsNone(guard.decide(payload, "son", self.repo))
 
     def test_every_spelling_of_the_current_branch_counts(self) -> None:
         self.git("checkout", "-q", "main")
