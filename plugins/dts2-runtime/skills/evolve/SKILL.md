@@ -1,6 +1,6 @@
 ---
 name: evolve
-description: "Change the dts2 harness itself in its source repo: edit a skill, agent, hook, script, profile or template, validate, test, bump versions, commit; push only on an explicit yes. Use for evolve, improve the harness, or fix a dts2 skill."
+description: "Change this plugin (the dts2 harness) in its source repo. Edit a skill, agent, hook or script, test, bump the version, commit; push only on an explicit yes. Use for evolve, improve the harness, or fix a dts2 skill."
 ---
 
 # Evolve — change the harness at its source
@@ -11,7 +11,7 @@ Never edit the installed copy. `plugins/cache` and `plugins/synced` are generate
 This mode changes the current repo's deploy target, not the plugin. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-detect.py" <repo>`, ask the setup skill's Deploy target question, and rewrite the `deploy:` block in `.harness/end-state.md`. Skip sections 1–6.
 
 ## Harness lessons
-The run skill invokes this mode automatically after every ship (and the plan checkpoint shows the pending count), so the user does not have to remember `/dt:evolve`. When run without a specific change, read `.harness/harness-lessons.md` in the current repo (written by `learn` from `harness:` lessons). Offer each open lesson as a plugin change: quote the line, propose the edit under `plugins/dts2-runtime/`, and run sections 1–6 for it. Change nothing until the user gives an explicit yes for that lesson. On an explicit yes and a finished change, mark the line `done` with the commit; on a no, mark it `dropped`.
+The run skill invokes this mode automatically after every ship (and the plan checkpoint shows the pending count), so the user does not have to remember `/dts2:evolve`. When run without a specific change, read `.harness/harness-lessons.md` in the current repo (written by `learn` from `harness:` lessons). Offer each open lesson as a plugin change: quote the line, propose the edit under `plugins/dts2-runtime/`, and run sections 1–6 for it. Change nothing until the user gives an explicit yes for that lesson. On an explicit yes and a finished change, mark the line `done` with the commit; on a no, mark it `dropped`.
 
 ## 1. Locate the source
 1. `git remote -v | grep dts2-marketplace` in the current directory. Match → use this checkout.
@@ -23,7 +23,7 @@ State which checkout you are using. Work on a branch, not the default branch.
 Climb the hardening ladder: when a lesson or failure asks for a rule, first propose a hook, then a test, then a check in `checks.sh` or `scripts/`; write prose in a skill only when none of those can enforce it, and say in the proposal why. Edit under `plugins/dts2-runtime/`. Add or change a test first when behavior or required text changes. Keep one concern per change. The directory listing is generated from this tree: run `python3 plugins/dts2-runtime/scripts/directory_edition.py` after a change it publishes, and commit `plugins/dts2-harness` with it.
 
 ## 3. Validate and test
-Run all three; stop on any failure and fix before continuing:
+Run all of these; stop on any failure and fix before continuing:
 - `claude plugin validate plugins/dts2-runtime`
 - `claude plugin validate plugins/dts2-harness`
 - `claude plugin validate .`
@@ -43,4 +43,4 @@ Record the change as a bullet in a `changelog.d/batch-<n>.md` fragment; `scripts
 Commit with a message that names the change and the bump. Push only after the user gives an explicit yes; silence or a vague reply means do not push. The change reaches other machines only once it is on the repo's default branch; after the push, open a PR or merge on a second explicit yes, and say the update command picks it up after that.
 
 ## 6. Tell the user how to pick it up
-Print `/plugin marketplace update dts2`, then tell the user to restart Claude Code so the new version loads.
+Print `/plugin marketplace update dts2-market`, then tell the user to restart Claude Code so the new version loads.

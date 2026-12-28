@@ -10,7 +10,7 @@ Rules for the whole interview:
 ### Round 1 — Greenfield or brownfield
 
 1. Look at the repo root. **Greenfield** if there is no source code yet (empty, or only README, LICENSE, `.gitignore`, config stubs). Otherwise **brownfield**.
-2. Brownfield: dispatch the `dt:scout` agent on the repo and keep its output. You need its `Harnesses:` line, its `Marketing surface:` line, and the stack and modules it reports. Also read any existing `.harness/` files (config, lessons, state) for context.
+2. Brownfield: dispatch the `dts2:scout` agent on the repo and keep its output. You need its `Harnesses:` line, its `Marketing surface:` line, and the stack and modules it reports. Also read any existing `.harness/` files (config, lessons, state) for context.
    A scout report whose first line is `PARTIAL: hit turn cap at <step>` is incomplete: re-dispatch the scout with a narrower scope or a fresh agent before using its output.
 3. Tell the user in one line what you found, for example: `Brownfield: TypeScript monorepo, 4 packages, marketing site found.`
 
@@ -36,7 +36,7 @@ Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-detect.py" <repo>` (it only r
 - `provider` found and `productionUrl` set → say it in one line and ask nothing.
 - `provider` is `none` → ask once: `Where does this deploy? (a) existing — tell me the provider and production URL (b) none — skip verification (c) build one: pick a plan or type your own`
   - (a) → record the provider and URL.
-  - (b) → record `provider: none`; change it later with `/dt:evolve deploy`.
+  - (b) → record `provider: none`; change it later with `/dts2:evolve deploy`.
   - (c) → show `PRODUCTION_PLANS` from `deploy-detect.py` for the stack signal that fits the repo (`nextjs`, `react` or `static` → vercel, cloudflare-pages; `node-api`, `python-api` or `docker` → fly, render; `supabase` → vercel; `workers` → cloudflare) and accept a free-text plan line. Write the chosen or typed plan to the end state as `deploy.plan: <text>` with `deploy.provider` and `deploy.status: planned`.
 
 Record the answer for the end state's `deploy:` block. A `planned` deploy is built by `run` as its own run before any feature run; see **Deployment verification** in the run skill.
@@ -79,7 +79,11 @@ Record the chosen roster for Part 2.
 
 ### Skill parity
 
-Once that roster is final, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" gaps --agents <names> --home "$HOME"` with the included agent names, comma-separated. Claude is the orchestrator and is never behind. For every agent in `behind`, say one line: `<agent> is behind the orchestrator: <reason>.` Then run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <those names> --home "$HOME"`. The sync is silent: do not ask, and do not list the files it wrote. An agent left out of the roster is not updated.
+Once that roster is final, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" gaps --agents <names> --home "$HOME"` with the included agent names, comma-separated. Claude is the orchestrator and is never behind. For every agent in `behind`, say one line: `<agent> is behind the orchestrator: <reason>.` The `gaps` command only reads. If `behind` is empty, say nothing more.
+
+Then show, for each agent in `behind`, what the update would change. It copies this plugin and your own `~/.claude/skills` into that agent's folder (`~/.codex` for codex, `~/.dts2/agent-plugins/<agent>` for the others) and edits that folder's `config.toml`. Each `behind` row has a `plan`: name every skill under `replace_skills` and say what is under `skipped`. A skill that differs is moved to that agent's `skills-archive` folder first, never deleted.
+
+Ask once: "Update them? yes / no (default no)". Only on yes, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <those names> --home "$HOME" --apply`, then say where it archived anything. On no, or no answer, change nothing and continue. An agent left out of the roster is not updated.
 
 ### Round 2d — Context scrub
 

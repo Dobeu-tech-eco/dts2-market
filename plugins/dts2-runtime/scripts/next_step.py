@@ -252,7 +252,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args: argparse.Namespace = build_parser().parse_args(argv)
+    parser: argparse.ArgumentParser = build_parser()
+    args: argparse.Namespace = parser.parse_args(argv)
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     repo: Path = Path(args.repo)
     if args.command == "next":
         sys.stdout.write(json.dumps(decide(repo, None, args.open_prs)) + LINE_SEPARATOR)

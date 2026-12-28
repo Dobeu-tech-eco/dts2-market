@@ -74,6 +74,15 @@ class KnowledgeCase(unittest.TestCase):
 
 
 class WriteReadTests(KnowledgeCase):
+    @unittest.skipIf(os.name == "nt", "Windows has no file modes")
+    def test_a_private_entry_stays_private(self) -> None:
+        path: Path = self.store / "entries" / "term" / "style.md"
+        for value in ("one", "two"):
+            self.ok("set", "style", value, "--kind", "term")
+            path.chmod(0o600) if value == "one" else None
+        self.assertIn("two", path.read_text(encoding="utf-8"))
+        self.assertEqual(oct(path.stat().st_mode & 0o777), "0o600")
+
     def test_init_without_git_binary_still_creates_store(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"DTS2_GIT_BIN": str(self.root / "no-such-git")}):
             self.ok("init")
@@ -353,6 +362,19 @@ class ProfileAndBackendTests(KnowledgeCase):
         self.assertIn("already holds a store", err)
         self.ok("setup", "--owner", "two", "--backend", "local", "--force")
         self.assertEqual(json.loads((self.store / "store.json").read_text(encoding="utf-8"))["owner"], "two")
+        self.assertIn("Owner: two", (self.store / "README.md").read_text(encoding="utf-8"))
+
+    def test_setup_keeps_a_readme_that_is_already_there(self) -> None:
+        for backend, command in (("folder", "setup"), ("local", "setup"), ("git", "init")):
+            with self.subTest(backend):
+                drive: Path = self.root / f"drive-{backend}"
+                drive.mkdir()
+                (drive / "README.md").write_bytes(b"# My notes\r\nkeep me\r\n")
+                if command == "init":
+                    self.ok("init", store=drive)
+                else:
+                    self.ok("setup", "--owner", "acme", "--backend", backend, "--path", str(drive))
+                self.assertEqual((drive / "README.md").read_bytes(), b"# My notes\r\nkeep me\r\n")
 
     def test_setup_folder_requires_path_and_syncs_as_noop(self) -> None:
         self.assertEqual(self.run_cli("setup", "--owner", "acme", "--backend", "folder")[0], 2)

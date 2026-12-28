@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 from typing import Final
@@ -34,7 +35,7 @@ class DirectoryEditionTests(unittest.TestCase):
         listing = json.loads((LISTING / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         runtime = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(listing["version"], runtime["version"])
-        self.assertEqual(listing["name"], "dt")
+        self.assertEqual(listing["name"], "dts2")
         self.assertNotIn("hooks", listing)
 
     def test_knowledge_credential_is_only_bound_to_the_remote_mcp_header(self) -> None:
@@ -57,6 +58,21 @@ class DirectoryEditionTests(unittest.TestCase):
         self.assertIn("tools: Read, Write, Edit, Grep, Glob, Bash", builder)
         runtime = (PLUGIN_ROOT / "agents" / "builder.md").read_text(encoding="utf-8")
         self.assertIn("\nexperimental:\n  cacheTtl: 1h\n", runtime)
+
+    def test_rendered_edition_claims_only_what_it_can_do(self) -> None:
+        """Built in memory from the source, so it does not depend on the generator having been rerun."""
+        code = ("import json, directory_edition as d; t = d.render(); "
+                "print(json.dumps({k: v.decode() for k, v in t.items() if k.endswith('.md')}))")
+        result = subprocess.run(["python3", "-c", code], cwd=PLUGIN_ROOT / "scripts",
+                                capture_output=True, text=True, check=True)
+        tree = json.loads(result.stdout)
+        self.assertIn("prepared for the Claude plugin directory", tree["README.md"])
+        self.assertNotIn("published to the Claude plugin directory", tree["README.md"])
+        self.assertNotIn("upgrades the plugin in place", tree["README.md"])
+        for rel in ("skills/run/SKILL.md", "skills/setup/SKILL.md"):
+            self.assertIn("already installed, use it", tree[rel])
+            self.assertNotIn("install and run `the publisher's installer", tree[rel])
+        self.assertIn("Do not install outside skills", tree["skills/run/phase-4-ship.md"])
 
 
 if __name__ == "__main__":

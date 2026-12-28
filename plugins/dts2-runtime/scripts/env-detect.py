@@ -33,7 +33,8 @@ def wraps_windows_claude(binary: str | None) -> bool:
     if resolved.startswith(WINDOWS_MOUNT) or resolved.lower().endswith(".exe"):
         return True
     try:
-        head: str = Path(resolved).read_text(errors="ignore")[:2000].lower()
+        with open(resolved, encoding="utf-8", errors="ignore") as handle:
+            head: str = handle.read(2000).lower()
     except (OSError, UnicodeDecodeError):
         return False
     return "claude.exe" in head
@@ -42,7 +43,7 @@ def wraps_windows_claude(binary: str | None) -> bool:
 def live_claude_home(wsl: bool, wraps: bool) -> str:
     if wsl and wraps:
         return "Windows home (%USERPROFILE%\\.claude) via the WSL wrapper"
-    return str(Path.home() / ".claude")
+    return os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
 
 
 def detect() -> dict[str, object]:

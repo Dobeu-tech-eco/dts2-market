@@ -11,7 +11,6 @@ CLI: python3 knowledge.py setup|join|init|set|get|find|list|rm|sync|status|conte
 from __future__ import annotations
 
 import argparse
-import contextlib
 import getpass
 import json
 import os
@@ -19,10 +18,12 @@ import re
 import socket
 import subprocess
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Final
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from state_io import atomic_write  # noqa: E402
 
 ENV_STORE: Final[str] = "DTS2_KNOWLEDGE"
 ENV_HOME: Final[str] = "DTS2_HOME"
@@ -174,24 +175,6 @@ def check_secrets(key: str, aliases: list[str], value: str) -> None:
     for token in value.split():
         if len(token) >= LONG_TOKEN_CHARS and re.search(r"[A-Za-z]", token) and re.search(r"\d", token):
             raise ValueError(SECRET_MESSAGE)
-
-
-def atomic_write(target: Path, text: str) -> None:
-    """Temp file in the same folder, fsync, os.replace."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=ENTRY_SUFFIX)
-    try:
-        with os.fdopen(descriptor, "w", encoding=ENCODING) as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temp_name, 0o644)
-        os.replace(temp_name, target)
-    except BaseException:
-        # Best-effort cleanup of the temp file; the original error is re-raised.
-        with contextlib.suppress(OSError):
-            os.unlink(temp_name)
-        raise
 
 
 def render_entry(entry: dict[str, Any]) -> str:
@@ -548,6 +531,14 @@ def write_readme(store: Path, owner: str) -> None:
     atomic_write(store / README_FILE, f"{README_TEXT}\nOwner: {owner}\n")
 
 
+def readme_is_ours(store: Path, replace_owner: bool) -> bool:
+    """True when the README is still the generated text, so writing it again loses nothing. A README the user wrote
+    or edited is never replaced."""
+    text: str = (store / README_FILE).read_text(encoding=ENCODING, errors="replace")
+    owner_line: str = r"\nOwner: [^\n]*\n" if replace_owner else ""
+    return re.fullmatch(re.escape(README_TEXT) + (f"(?:{owner_line})?" if owner_line else ""), text) is not None
+
+
 def create_store(
     store: Path, owner: str, backend: str, remote: str | None, adopt: bool = False,
 ) -> tuple[int, list[str]]:
@@ -557,7 +548,7 @@ def create_store(
     notes: list[str] = init_store(store, remote if is_git else None, clone=adopt, use_git=is_git)
     if not adopt or read_marker(store) is None:
         write_marker(store, owner)
-    if not adopt or "Owner:" not in (store / README_FILE).read_text(encoding=ENCODING):
+    if readme_is_ours(store, replace_owner=not adopt):
         write_readme(store, owner)
     save_profile(owner, backend, store, remote if is_git or backend == BACKEND_CLOUDFLARE else None)
     code: int = EXIT_OK
@@ -633,7 +624,7 @@ def build_context(store: Path, repo: Path) -> dict[str, Any]:
 
 def format_context(context: dict[str, Any]) -> str:
     if context["store"] is None:
-        return "Personal knowledge: no store found (run knowledge.py init to create one)."
+        return "Personal knowledge: no store found (run /dts2:knowledge setup on your first device, or /dts2:knowledge join on another)."
     lines: list[str] = [f"Personal knowledge ({context['store']})"]
     for title, rows in (("Preferences", context["preferences"]), ("Terms", context["terms"])):
         lines.append(f"{title}:" + ("" if rows else " none"))
@@ -654,7 +645,7 @@ def entry_line(entry: dict[str, Any]) -> str:
 
 
 def missing_store(store: Path) -> int:
-    print(f"knowledge store not found at {store}; run knowledge.py init", file=sys.stderr)
+    print(f"knowledge store not found at {store}; run /dts2:knowledge setup (first device) or /dts2:knowledge join (another device)", file=sys.stderr)
     return EXIT_NOT_FOUND
 
 

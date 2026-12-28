@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import incidents_detect as detect  # noqa: E402
 import incidents_lessons as learn  # noqa: E402
 import settings_cache  # noqa: E402
+from hook_util import state_root  # noqa: E402
 import state_io  # noqa: E402
 import subagent_report  # noqa: E402
 
@@ -530,15 +531,15 @@ def session_note(repo: Path, cfg: dict[str, Any], now: int) -> str | None:
             counts[str(item["category"])] = counts.get(str(item["category"]), 0) + 1
         detail: str = ", ".join(f"{n} {c}" for c, n in sorted(counts.items()))
         parts.append(f"dts2 incidents: {len(open_now)} open{f' ({detail})' if detail else ''}"
-                     f"{f', {hung} agent(s) possibly hung' if hung else ''}. See /dt:incidents.")
+                     f"{f', {hung} agent(s) possibly hung' if hung else ''}. See /dts2:incidents.")
         if cfg["incidents_auto_review"] and any(n >= AUTO_REVIEW_MIN for n in counts.values()):
-            parts.append("dts2 incidents: 3+ open incidents share a category; run /dt:incidents review.")
+            parts.append("dts2 incidents: 3+ open incidents share a category; run /dts2:incidents review.")
     return "\n".join(parts) if parts else None
 
 
 def run_hook(event: str, payload: dict[str, Any], now: int | None = None) -> dict[str, Any] | str | None:
-    repo: Path = Path(str(payload.get("cwd") or Path.cwd()))
-    if not (repo / state_io.HARNESS).is_dir():
+    repo: Path | None = state_root(Path(str(payload.get("cwd") or Path.cwd())))
+    if repo is None:
         return None
     cfg: dict[str, Any] = settings(repo)
     if not cfg["incident_capture"]:

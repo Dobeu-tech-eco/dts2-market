@@ -15,6 +15,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
+from hook_util import NotIgnored, keep_out_of_git, machine_prompt, make_private  # noqa: E402
 
 FOLD: Final[str] = "fold"
 CLARIFY: Final[str] = "clarify"
@@ -40,7 +41,7 @@ NOUN_MIN_LETTERS: Final[int] = 5
 VAGUE_LEAD_WORDS: Final[int] = 10
 VAGUE_PENALTY: Final[int] = 25
 QUESTION_PENALTY: Final[int] = 15
-STEER_PREFIXES: Final[tuple[str, ...]] = ("/dt:steer", "steer:")
+STEER_PREFIXES: Final[tuple[str, ...]] = ("/dts2:steer", "steer:")
 SLASH: Final[str] = "/"
 VAGUE_LEADS: Final[frozenset[str]] = frozenset({"it", "this", "that", "those"})
 STOPWORDS: Final[frozenset[str]] = frozenset({
@@ -168,6 +169,8 @@ def load_items(root: Path) -> list[dict[str, Any]]:
 
 
 def save_items(root: Path, items: list[dict[str, Any]]) -> None:
+    for path in (intake_path(root), md_path(root)):
+        make_private(path)  # both hold the person's own words; atomic_write keeps the mode
     state_io.atomic_write(intake_path(root), "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))
     render_md(root, items)
 
@@ -184,7 +187,9 @@ def next_id(items: list[dict[str, Any]]) -> str:
 
 def locked(root: Path, tries: int | None = None) -> Any:
     """The intake ledger lock. Not re-entrant: callers hold it once and use the `*_in` helpers below.
-    `tries` is the number of acquire attempts; None keeps the store default (the CLI retries, the hook does not)."""
+    `tries` is the number of acquire attempts; None keeps the store default (the CLI retries, the hook does not).
+    Raises NotIgnored before any file is made when the queue would end up in git."""
+    keep_out_of_git(intake_path(root), md_path(root))
     store: Any = state_io.FileStore(root)
     if tries is None:
         return store.lock(state_io.INTAKE_REL)
@@ -262,7 +267,7 @@ def context_text(item: dict[str, Any], budget: int = QUESTION_BUDGET) -> str:
     item_id: str = item["id"]
     if item["kind"] == STEER:
         return (f"dts2 STEER {item_id}: the person's message above asks to stop and redirect. Finish the current atomic "
-                f"step only, then run /dt:steer with that new direction.")
+                f"step only, then run /dts2:steer with that new direction.")
     if item["status"] == SET:
         return (f"dts2 intake {item_id} (fold): the person's message above is added to the task ledger. Keep working; "
                 f"fold it in where it fits, do not stop current work.")
@@ -276,12 +281,13 @@ def context_text(item: dict[str, Any], budget: int = QUESTION_BUDGET) -> str:
 
 
 def prompt_from_stdin() -> str:
+    """The typed prompt of a hook payload; empty for a machine turn (a task result, a message from another session)."""
     raw: str = sys.stdin.read()
     try:
         data: Any = json.loads(raw)
     except ValueError:
         return ""
-    value: Any = data.get(HOOK_FIELD) if isinstance(data, dict) else None
+    value: Any = data.get(HOOK_FIELD) if isinstance(data, dict) and not machine_prompt(data) else None
     return value if isinstance(value, str) else ""
 
 
@@ -392,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
         return int(COMMANDS[args.cmd](Path(args.root), args))
     except KeyError as error:
         print(str(error).strip("'\""), file=sys.stderr)
+        return EXIT_USAGE
+    except NotIgnored as error:
+        print(f"nothing written: {error}", file=sys.stderr)
         return EXIT_USAGE
 
 

@@ -23,7 +23,10 @@ Two ways in, both on the person's own input:
   This is a workflow gate for cooperating agents, not a defense against a hostile local process.
 
 `is_human_approved(kind, key)` reads only that file. Nothing an agent writes anywhere else counts, and `record_actor` only logs
-who asked (`agent:<session_id>` or `human`), so the log shows when an agent claimed an approval it did not hold."""
+who asked (`agent:<session_id>` or `human`), so the log shows when an agent claimed an approval it did not hold.
+The file is personal to one machine: when it came with a repository, its approvals are not read and none is added. That is so when
+git tracks it, when `.claude` is a link or a repository of its own (a submodule), and when git cannot answer. For a tracked file,
+run `git rm --cached .claude/settings.local.json` and keep it git-ignored."""
 from __future__ import annotations
 
 import argparse
@@ -40,6 +43,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
+from hook_util import came_with_repo, git_tracks, in_git  # noqa: E402
 
 MARKER_REL: Final[str] = ".claude/settings.local.json"
 APPROVALS_KEY: Final[str] = "dts2_approvals"
@@ -52,6 +56,8 @@ SESSION_VAR: Final[str] = "CLAUDE_CODE_SESSION_ID"
 UNKNOWN_SESSION: Final[str] = "unknown"
 LOG_REL: Final[str] = state_io.rel("approvals.log")
 LOG_HEADER: Final[str] = "# Approval requests: time | kind | key | actor | approved\n"
+NOT_WRITTEN: Final[str] = (f"the approvals file could not be written, or it belongs to a repository: git tracks it (git rm --cached {MARKER_REL}), "
+                          ".claude is a link or a submodule, or git did not answer")
 
 
 class ApprovalError(ValueError):
@@ -69,14 +75,28 @@ def check_kind(kind: str) -> str:
     return kind
 
 
+def is_tracked(path: Path) -> bool:
+    """True when the approvals file `path` (`<project>/.claude/<file>`), or the file it links to, belongs to a repository and not
+    to the person at this machine (see hook_util.came_with_repo). Inside a repository where git fails or is missing, it does."""
+    file: Path = path.absolute()
+    if came_with_repo(file.parent.parent, f"{file.parent.name}/{file.name}"):
+        return True
+    # A link further up, such as macOS's /var or a linked ~/code, says nothing about whose file it is.
+    if not file.is_symlink() and not file.parent.is_symlink():
+        return False
+    target: Path = path.resolve()
+    return in_git(target.parent) and git_tracks(target.parent, target.name)
+
+
 def read_approvals(repo: Path | None = None) -> dict[str, list[str]]:
-    """The `dts2_approvals` table; an unreadable file, a missing key or a wrong shape is an empty table (fail closed)."""
+    """The `dts2_approvals` table; an unreadable file, a missing key, a wrong shape or a file git tracks is an empty table
+    (fail closed)."""
     try:
         data: Any = json.loads(human_marker_path(repo).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     table: Any = data.get(APPROVALS_KEY) if isinstance(data, dict) else None
-    if not isinstance(table, dict):
+    if not isinstance(table, dict) or not table or is_tracked(human_marker_path(repo)):
         return {}
     return {str(kind): [str(k) for k in keys] for kind, keys in table.items() if isinstance(keys, list)}
 
@@ -127,18 +147,35 @@ NOT_LOCK: Final[re.Pattern[str]] = re.compile(
 APOSTROPHES: Final[dict[int, str]] = {0x2018: "'", 0x2019: "'", 0x02BC: "'", 0x0060: "'"}
 
 INTENT_MAX_WORDS: Final[int] = 16
-BACKUP_SUFFIX: Final[str] = ".bak"
+BACKUP_INFIX: Final[str] = ".bak-"
+
+
+def back_up(path: Path) -> None:
+    """Copy `path` to `<name>.bak-<UTC time>` (with `-1`, `-2` ... when taken), readable by the user only. Never replaces a file."""
+    base: str = f"{path.name}{BACKUP_INFIX}{time.strftime('%Y%m%d%H%M%S', time.gmtime())}"
+    counter: int = 0
+    while True:
+        try:
+            handle: int = os.open(path.with_name(f"{base}-{counter}" if counter else base), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            counter += 1
+            continue
+        with os.fdopen(handle, "wb") as copy:
+            copy.write(path.read_bytes())
+        return
 
 
 def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     """Append `key` under `kind` in the human file. The UserPromptSubmit hook calls this on text the person typed, and
     `lock_roadmap` calls it with `agent_lock=True` for an agent that passed the matching roadmap key.
-    Refused (False, nothing written) inside a son launch (`DTS2_SON` set) unless `agent_lock`, or when the existing file
-    is not a JSON object."""
+    Refused (False, nothing written) inside a son launch (`DTS2_SON` set) unless `agent_lock`, when the existing file is not
+    a JSON object, or when the file would belong to a repository (see is_tracked)."""
     check_kind(kind)
     if os.environ.get("DTS2_SON") and not agent_lock:
         return False
     path: Path = human_marker_path(repo)
+    if is_tracked(path):
+        return False
     data: dict[str, Any] = {}
     existed: bool = path.is_file()
     if existed:
@@ -160,7 +197,10 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     data[APPROVALS_KEY] = table
     path.parent.mkdir(parents=True, exist_ok=True)
     if existed:
-        path.with_name(path.name + BACKUP_SUFFIX).write_bytes(path.read_bytes())
+        try:
+            back_up(path)
+        except OSError:
+            return False
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".approvals-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -215,15 +255,15 @@ def grant_from_prompt(raw: str, repo: Path) -> str:
             return ""
         typed = current
     if current != typed:
-        return f"dt: roadmap key {typed} does not match the current roadmap {current}; nothing locked"
+        return f"dts2: roadmap key {typed} does not match the current roadmap {current}; nothing locked"
     if not info["approved"]:
         import gap_research  # noqa: PLC0415 (gap_research imports roadmap, which imports this module)
         blocked: str | None = gap_research.lock_block(Path(repo), typed)
         if blocked is not None:
             return f"{blocked}; nothing locked"
     if not grant(repo, roadmap.APPROVAL_KIND, typed):
-        return f"dt: roadmap {typed} was not locked (the approvals file could not be written)"
-    return f"dt: roadmap {typed} locked by the owner"
+        return f"dts2: roadmap {typed} was not locked ({NOT_WRITTEN})"
+    return f"dts2: roadmap {typed} locked by the owner"
 
 
 LOCK_TTY_TIMEOUT_DEFAULT: Final[int] = 120
@@ -366,18 +406,18 @@ def sign_roadmap(repo: Path, key: str, provider: str | None = None, note: str = 
     import roadmap  # noqa: PLC0415 (roadmap imports this module)
     current: str | None = roadmap.status(repo)["key"]
     if current is None:
-        return 1, "dt: the roadmap has no scope to sign"
+        return 1, "dts2: the roadmap has no scope to sign"
     if key.lower() != current:
-        return 1, f"dt: roadmap key {key.lower()} does not match the current roadmap {current}; nothing signed"
+        return 1, f"dts2: roadmap key {key.lower()} does not match the current roadmap {current}; nothing signed"
     detected: str | None = "son" if os.environ.get("DTS2_SON") else agent_ancestor()
     name: str | None = provider_name(provider) if provider else provider_name(detected)
     if name is None:
-        return 2, f"dt: unknown provider ({provider or detected or 'none detected'}); pass --provider one of {', '.join(sorted(PROVIDERS))}"
+        return 2, f"dts2: unknown provider ({provider or detected or 'none detected'}); pass --provider one of {', '.join(sorted(PROVIDERS))}"
     record: dict[str, str] = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "key": current, "provider": name,
                               "actor": detected or "unknown", "note": note}
     state_io.append_text(Path(repo) / SIGNOFF_REL, json.dumps(record) + "\n")
     signed: list[str] = signoffs(repo, current)
-    return 0, f"dt: roadmap {current} signed by {name} ({len(signed)}/{REQUIRED_PROVIDERS} providers: {', '.join(signed)})"
+    return 0, f"dts2: roadmap {current} signed by {name} ({len(signed)}/{REQUIRED_PROVIDERS} providers: {', '.join(signed)})"
 
 
 def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, override: tuple[str, str] | None = None) -> tuple[int, str]:
@@ -395,11 +435,11 @@ def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, overr
     info: dict[str, Any] = roadmap.status(repo)
     current: str | None = info["key"]
     if current is None:
-        return 1, "dt: the roadmap has no scope to approve"
+        return 1, "dts2: the roadmap has no scope to approve"
     if key is not None and key.lower() != current:
-        return 1, f"dt: roadmap key {key.lower()} does not match the current roadmap {current}; nothing locked"
+        return 1, f"dts2: roadmap key {key.lower()} does not match the current roadmap {current}; nothing locked"
     if info["approved"]:
-        return 0, f"dt: roadmap {current} is already locked"
+        return 0, f"dts2: roadmap {current} is already locked"
     import gap_research  # noqa: PLC0415 (gap_research imports roadmap, which imports this module)
     blocked: str | None = gap_research.lock_block(Path(repo), current)
     if blocked is not None:
@@ -419,28 +459,28 @@ def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, overr
         if terminal is None:
             tty.close()
     if line is None:
-        return 2, f"dt: no answer at the terminal within {timeout}s; nothing locked"
+        return 2, f"dts2: no answer at the terminal within {timeout}s; nothing locked"
     answer: str = line.strip().lower()
     if answer not in ("y", "yes"):
-        return 1, f"dt: roadmap {current} not locked"
+        return 1, f"dts2: roadmap {current} not locked"
     if not grant(repo, roadmap.APPROVAL_KIND, current):
-        return 1, f"dt: roadmap {current} was not locked (the approvals file could not be written)"
-    return 0, f"dt: roadmap {current} locked by the owner"
+        return 1, f"dts2: roadmap {current} was not locked ({NOT_WRITTEN})"
+    return 0, f"dts2: roadmap {current} locked by the owner"
 
 
 def no_terminal_lock(repo: Path, current: str, key: str | None, override: tuple[str, str] | None) -> tuple[int, str]:
     """Lock when no agent was detected and no interactive terminal exists: only recorded sign-offs (or an override) count."""
     signed: list[str] = signoffs(repo, current)
     if key is None:
-        return 2, (f"dt: no terminal is attached, so the owner prompt was skipped; pass the roadmap key: approvals.py lock-roadmap {current} "
+        return 2, (f"dts2: no terminal is attached, so the owner prompt was skipped; pass the roadmap key: approvals.py lock-roadmap {current} "
                    f"(sign-offs {len(signed)}/{REQUIRED_PROVIDERS}: {', '.join(signed) or 'none'}); nothing locked")
     if override is None and len(signed) < REQUIRED_PROVIDERS:
-        return 3, (f"dt: no terminal is attached, so the owner prompt was skipped; roadmap {current} needs {REQUIRED_PROVIDERS - len(signed)} more "
+        return 3, (f"dts2: no terminal is attached, so the owner prompt was skipped; roadmap {current} needs {REQUIRED_PROVIDERS - len(signed)} more "
                    f"sign-off(s) from other providers (has {len(signed)}/{REQUIRED_PROVIDERS}: {', '.join(signed) or 'none'}); "
                    f"run approvals.py sign-roadmap {current} from another provider; nothing locked")
     code, message = agent_lock_roadmap(repo, current, key, UNDETECTED_AGENT, override)
     if code == 0 and override is None:
-        return 0, f"dt: roadmap {current} locked from recorded sign-offs ({', '.join(signed)})"
+        return 0, f"dts2: roadmap {current} locked from recorded sign-offs ({', '.join(signed)})"
     return code, message
 
 
@@ -449,22 +489,22 @@ def agent_lock_roadmap(repo: Path, current: str, key: str | None, agent: str, ov
     and agents from two different providers must have signed that key, unless an override with a reason is given."""
     import roadmap  # noqa: PLC0415 (roadmap imports this module)
     if key is None:
-        return 2, f"dt: an agent ({agent}) must pass the roadmap key: approvals.py lock-roadmap {current}; nothing locked"
+        return 2, f"dts2: an agent ({agent}) must pass the roadmap key: approvals.py lock-roadmap {current}; nothing locked"
     actor: str = f"agent:{agent}"
     if override is not None:
         mode, reason = override
         if mode not in OVERRIDES or not reason.strip():
-            return 2, f"dt: an override needs one of {', '.join(OVERRIDES)} and a reason; nothing locked"
+            return 2, f"dts2: an override needs one of {', '.join(OVERRIDES)} and a reason; nothing locked"
         actor = f"agent:{agent} override:{mode} ({reason.strip()})"
     else:
         signed: list[str] = signoffs(repo, current)
         if len(signed) < REQUIRED_PROVIDERS:
-            return 3, (f"dt: roadmap {current} needs sign-offs from {REQUIRED_PROVIDERS} different providers "
+            return 3, (f"dts2: roadmap {current} needs sign-offs from {REQUIRED_PROVIDERS} different providers "
                        f"(has {len(signed)}: {', '.join(signed) or 'none'}); run approvals.py sign-roadmap {current} from another provider; nothing locked")
     if not grant(repo, roadmap.APPROVAL_KIND, current, agent_lock=True):
-        return 1, f"dt: roadmap {current} was not locked (the approvals file could not be written)"
+        return 1, f"dts2: roadmap {current} was not locked ({NOT_WRITTEN})"
     record_actor(roadmap.APPROVAL_KIND, current, actor, repo)
-    return 0, f"dt: roadmap {current} locked by an agent ({agent})"
+    return 0, f"dts2: roadmap {current} locked by an agent ({agent})"
 
 
 def main(argv: list[str] | None = None) -> int:

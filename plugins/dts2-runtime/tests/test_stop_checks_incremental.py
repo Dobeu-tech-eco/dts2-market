@@ -47,9 +47,9 @@ def make_env(with_ts: bool = False) -> Env:
     env = Env()
     repo: Path = env.repo
     git(repo, "init", "-q")
-    (repo / ".harness").mkdir()
+    (repo / ".harness" / "runs").mkdir(parents=True)
     (repo / ".harness" / "checks.sh").write_text(f"echo {CHECKS_MARKER}\n", encoding="utf-8")
-    (repo / ".gitignore").write_text(".harness/handoff/\n.harness/cache/\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".harness/handoff/\n.harness/cache/\n.claude/\n", encoding="utf-8")
     (repo / "a.txt").write_text("one\n", encoding="utf-8")
     if with_ts:
         (repo / "package.json").write_text("{}\n", encoding="utf-8")
@@ -60,6 +60,8 @@ def make_env(with_ts: bool = False) -> Env:
         (local_bin / "tsc").chmod(0o755)
     git(repo, "add", "-A", "-f")
     git(repo, "commit", "-q", "-m", "base")
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: true\n---\n", encoding="utf-8")  # the user's own, untracked
     return env
 
 

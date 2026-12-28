@@ -2,7 +2,8 @@
 """PostToolUse PR-receipt hook body (hooks/pr-receipt.sh passes the payload on stdin after its cheap prefilter).
 
 On `gh pr create|edit` (or `gh api .../pulls -X POST`) make sure the PR body has a change receipt and the repo's PR template
-has the section. Never blocks: every failure goes to stderr and the exit code is 0. DTS2_GH_BIN overrides the gh binary.
+has the section. It runs only in a repo that uses the harness (a settings file, `.harness/config.yaml` or a run) and has not set
+`enabled: false`. Never blocks: every failure goes to stderr and the exit code is 0. DTS2_GH_BIN overrides the gh binary.
 The `git push` is the plugin's one deliberate push, limited to the PR's own head branch, and only with
 pr_receipt_template_push: true outside son mode."""
 from __future__ import annotations
@@ -28,9 +29,8 @@ ORG_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 ORG_LINE: Final[re.Pattern[str]] = re.compile(r"^org:[ \t\r\n\f\v]*([^ \t\r\n\f\v#]*)")
 LOCAL_TEMPLATE: Final[str] = ".github/pull_request_template.md"
 COMMIT_MESSAGE: Final[str] = "chore: add change receipt to PR template"
-STAMP_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9]{8}-[0-9]{1,6}$")  # same shape as state_ids.STAMP_PATTERN
-BRANCH_STAMP_RE: Final[re.Pattern[str]] = re.compile(r"^dts2/([0-9]{8}-[0-9]{1,6})/")
-VIEW_FIELDS: Final[str] = "number,body,headRefName,isCrossRepository,headRepositoryOwner,baseRepository"
+BRANCH_STAMP_RE: Final[re.Pattern[str]] = re.compile(r"^dts2/([0-9]{8}-[0-9]{1,6})/")  # the stamp has the shape of state_ids.STAMP_PATTERN
+VIEW_FIELDS: Final[str] = "number,body,headRefName,isCrossRepository"  # only fields gh knows: it refuses the whole call otherwise
 ENCODING: Final[str] = "utf-8"
 ERRORS: Final[str] = "surrogateescape"
 RECEIPT_TEMPLATE: Final[Path] = PLUGIN_DIR / "templates" / "receipt.md"
@@ -67,22 +67,6 @@ def branch_receipt(branch: str) -> Path | None:
     return next((c for c in candidates if c.is_file()), None)
 
 
-def newest_receipt() -> Path | None:
-    """Newest run folder holding a receipt: stamped runs (and ship-<stamp>) first, any other name only when none is stamped."""
-    runs: Path = Path(state_io.RUNS_REL)
-    best_key: str = ""
-    best: Path | None = None
-    folders: list[Path] = sorted(p for p in runs.glob("*") if p.is_dir()) if runs.is_dir() else []
-    for folder in folders:
-        if not (folder / "receipt.md").is_file():
-            continue
-        name: str = folder.name.removeprefix("ship-")
-        key: str = ("1" if STAMP_RE.match(name) else "0") + name
-        if not best_key or key > best_key:
-            best_key, best = key, folder / "receipt.md"
-    return best
-
-
 def fallback_receipt() -> str:
     """Template receipt with the tests table replaced by "not recorded"."""
     try:
@@ -104,7 +88,9 @@ def fallback_receipt() -> str:
 
 
 def build_receipt(branch: str) -> str:
-    found: Path | None = branch_receipt(branch) or newest_receipt()
+    """The receipt of the branch's own run. A branch that names no run, or a run without a receipt, gets the blank template: a
+    receipt on disk may belong to other work."""
+    found: Path | None = branch_receipt(branch)
     return read(found) if found else fallback_receipt()
 
 
@@ -192,11 +178,23 @@ def write_template() -> None:
         shutil.copyfile(PR_TEMPLATE, target)
 
 
+def hook_enabled() -> bool:
+    """True when this repo uses the harness and its settings do not say `enabled: false`.
+
+    A bare `.harness` folder is not enough: other hooks create it for their logs in any folder."""
+    from lanes.common import SETTINGS_FILE  # noqa: PLC0415 - only a PR command needs these
+    from lanes.planner import read_setting  # noqa: PLC0415
+    root: Path = Path.cwd()
+    if not any((root / name).exists() for name in (SETTINGS_FILE, state_io.CONFIG_REL, f"{state_io.HARNESS}/runs")):
+        return False
+    return read_setting(root, "enabled", "true") == "true"
+
+
 def template_push_enabled() -> bool:
     if os.environ.get("DTS2_SON") or os.environ.get("DTS2_SON_BRANCH_PREFIX"):
         return False
-    from lanes.planner import read_setting  # noqa: PLC0415 - only the push path needs it
-    return read_setting(Path.cwd(), SETTINGS_KEY, "false") == "true"
+    from hook_util import owner_setting  # noqa: PLC0415 - only the push path needs it
+    return owner_setting(Path.cwd(), SETTINGS_KEY, "false") == "true"
 
 
 def can_push_branch(branch: str, cross: str) -> bool:
@@ -242,6 +240,8 @@ def main() -> None:
     data = pr_payload.load(payload)
     parsed = pr_payload.parse_payload(data) or pr_payload.parse_api_payload(data)
     if parsed is None:
+        return
+    if not hook_enabled():
         return
     session, selector = parsed
     gh: str = gh_bin()

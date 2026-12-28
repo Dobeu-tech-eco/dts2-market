@@ -13,6 +13,11 @@ IGNORED_PATHS: Final[tuple[str, ...]] = (
     ".harness/lessons-inbox.md",
     ".harness.bak-*/",
     ".claude/*.local.md",
+    # One person's permissions and approvals, and the copies the harness makes before it changes a settings file.
+    ".claude/settings.local.json",
+    ".claude/settings.local.json.bak*",
+    ".claude/*.local.md.bak*",
+    ".harness/approvals.log",
     ".harness/review/screens/",
     ".harness/gtm/*/screens/",
     ".env",
@@ -23,6 +28,14 @@ IGNORED_PATHS: Final[tuple[str, ...]] = (
     ".harness/skill-updates.json",
     ".harness/cache/",
     ".harness/.locks/",
+    # Prompt text, command lines, and what agents and sessions reported: kept on this machine, not in the repo.
+    ".harness/intake.jsonl",
+    ".harness/intake.md",
+    ".harness/policy-gate.log",
+    ".harness/merge-guard.log",
+    ".harness/agents.jsonl",
+    ".harness/briefs/",
+    ".harness/action-items.md",
 )
 
 
@@ -55,6 +68,8 @@ def main() -> int:
     parser.add_argument("repo")
     parser.add_argument("--extra", nargs="*", default=[])
     args = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     print(json.dumps(ensure_ignored(Path(args.repo), args.extra)))
     return 0
 

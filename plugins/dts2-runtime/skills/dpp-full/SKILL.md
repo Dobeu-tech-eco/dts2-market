@@ -1,6 +1,6 @@
 ---
 name: dpp-full
-description: dpp with --full. Adds a delegation scan and fills up to five lanes. Outside autopilot it asks before each new lane (dpp_full_ask_each_lane defaults true). Autopilot and fullauto skip that ask. Use when the user says dpp-full or full parallel autopilot.
+description: Parallel autopilot that also picks up follow-up work (dpp with --full). No fixed lane cap. Outside autopilot it asks before each new lane (dpp_full_ask_each_lane defaults true). Autopilot and fullauto skip that ask. Use when the user says dpp-full or full parallel autopilot.
 disable-model-invocation: true
 ---
 

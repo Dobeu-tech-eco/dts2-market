@@ -3,11 +3,11 @@ name: repo-sweep
 description: "Review every repo of a GitHub owner, oldest first, with a quick expert pass each, then clean up from one screen: keep, fold, sell as template, archive. Deleting is one repo at a time, with a backup. Use for clean up my repos or sweep my old projects."
 ---
 
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Repo-sweep — decide on all your repos in one sitting
 
-`/dt:repo-sweep [owner]` is the batch version of `/dt:ask-expert`. It reviews each repo quickly, collects the answers in one table, and lets you apply the cleanup in one go. Nothing is deleted automatically.
+`/dts2:repo-sweep [owner]` is the batch version of `/dts2:ask-expert`. It reviews each repo quickly, collects the answers in one table, and lets you apply the cleanup in one go. Nothing is deleted automatically.
 
 ## Steps
 1. **List the repos.** `gh repo list <owner> --json name,pushedAt,isArchived,description --limit 200` (no owner means the signed-in account). Sort by `pushedAt`, oldest first. Skip archived repos unless the user asks for them. Show the count and the first few names; ask to continue.

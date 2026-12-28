@@ -95,7 +95,7 @@ class DryRunTests(Fixture):
         self.assertFalse(result["started"])
         self.assertIn(str(self.fake), result["command"])
         self.assertIn("--append-system-prompt", result["command"])
-        self.assertTrue(result["prompt"].startswith("/dt:autopilot --son s1/a\n"))
+        self.assertTrue(result["prompt"].startswith("/dts2:autopilot --son s1/a\n"))
         self.assertIn("/.harness/runs/s1/a/brief.md", result["prompt"])
         self.assertEqual(result["prompt_bytes"], len(result["prompt"].encode()))
         self.assertIn("PATH", result["env_allowlist"])

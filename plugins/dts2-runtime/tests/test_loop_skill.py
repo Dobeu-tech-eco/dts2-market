@@ -15,7 +15,7 @@ class LoopSkillTests(unittest.TestCase):
             "name: loop", "one role-instruction file", "past-month receipts",
             "token_cap", "wall_clock_seconds", "strictly improves",
             "ties", "non-finite", "missing usage", "baseline fails",
-            "append-only", "started", "invalid", "recovery", "dt:deliver",
+            "append-only", "started", "invalid", "recovery", "dts2:deliver",
             "merge_policy", "subscription", "never self-approves",
             "https://github.com/karpathy/autoresearch", "5 minutes", "val_bpb",
         ):

@@ -17,7 +17,7 @@ CATALOG: Final[tuple[tuple[str, bool, tuple[str, ...]], ...]] = (
     ("has_tests", True, ("diagnosing-bugs",)),
     ("has_ci", True, ("diagnosing-bugs",)),
     ("has_frontend", True, ("impeccable", "frontend-design")),
-    ("has_marketing", True, ("page-cro", "copywriting", "seo-audit")),
+    ("has_marketing", True, ("cro", "copywriting", "seo-audit")),
     ("has_agent_docs", True, ("writing-for-agents",)),
     ("has_database", True, ("postgresql-table-design", "sql-optimization-patterns", "database-migration")),
     ("has_prisma", True, ("database-migration",)),

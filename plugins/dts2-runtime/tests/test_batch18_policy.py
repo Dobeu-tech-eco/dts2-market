@@ -157,6 +157,7 @@ class PolicyGateTests(unittest.TestCase):
                 self.assertTrue(rule["id"] and rule["reason"], rule)
 
     def test_hook_end_to_end_prints_the_documented_deny_json(self) -> None:
+        (self.repo / state_io.RUNS_REL).mkdir(parents=True, exist_ok=True)  # refusals are logged only in a repo that opted in
         done = subprocess.run(["bash", str(HOOK)], input=json.dumps(payload("bash -lc 'git push -f'")), capture_output=True, text=True,
                               cwd=self.repo, env={**CLEAN_ENV, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}, check=False)
         out = json.loads(done.stdout)["hookSpecificOutput"]
@@ -418,6 +419,7 @@ class LeadWiringTests(unittest.TestCase):
         self.assertIn("sess-1", args)
 
     def test_context_guard_hook_outside_a_son_does_not_park(self) -> None:
+        (self.repo / state_io.RUNS_REL).mkdir(parents=True, exist_ok=True)  # the guard only looks at repos that were set up
         plugin = Path(tempfile.mkdtemp()) / "plugin"
         (plugin / "scripts").mkdir(parents=True)
         (plugin / "hooks").mkdir()

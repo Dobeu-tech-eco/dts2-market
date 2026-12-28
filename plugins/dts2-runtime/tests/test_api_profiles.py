@@ -381,8 +381,8 @@ class DoctorTests(ApiCase):
         self.set_env({"XAI_API_KEY": FAKE})
         rows = self.rows()
         self.assertEqual(rows["api-key grok-api"]["detail"], "set (env:XAI_API_KEY)")
-        self.assertEqual(rows["api-key claude-api"]["detail"], "missing")
-        self.assertEqual(rows["api-key codex-api"]["detail"], "missing")
+        self.assertEqual(rows["api-key claude-api"]["detail"], "missing (not needed: this agent is not in your roster)")
+        self.assertEqual(rows["api-key codex-api"]["detail"], "missing (not needed: this agent is not in your roster)")
         self.assertNotIn(FAKE, json.dumps(rows))
 
     def test_missing_warns_only_for_an_agent_in_the_roster(self) -> None:
@@ -391,6 +391,7 @@ class DoctorTests(ApiCase):
         config.parent.mkdir()
         config.write_text("roster:\n  - name: claude\n  - name: claude-api\n", encoding="utf-8")
         self.assertEqual(self.rows()["api-key claude-api"]["status"], doctor.WARN)
+        self.assertNotIn("not needed", self.rows()["api-key claude-api"]["detail"])
 
 
 if __name__ == "__main__":

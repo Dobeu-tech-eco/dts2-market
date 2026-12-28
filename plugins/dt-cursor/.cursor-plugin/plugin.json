@@ -1,13 +1,13 @@
 {
-  "name": "dt",
-  "displayName": "DT: Init to Ship Auto Agent Orchestrator",
-  "version": "6.0.0",
-  "description": "DT: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls stay unexecuted.",
+  "name": "dts2",
+  "displayName": "DTS2: Init to Ship Auto Agent Orchestrator",
+  "version": "7.0.0",
+  "description": "DTS2: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls stay unexecuted.",
   "author": {
     "name": "Dobeu Tech Solutions LLC"
   },
   "homepage": "https://dobeu.net",
-  "repository": "https://github.com/Dobeu-tech-eco/dts2-marketplace",
+  "repository": "https://github.com/Dobeu-tech-eco/dts2-market",
   "license": "MIT",
   "keywords": [
     "harness",

@@ -234,7 +234,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "dt:builder|dt:reviewer|dt:verifier",
+        "matcher": "dts2:builder|dts2:reviewer|dts2:verifier",
         "hooks": [
           {
             "type": "command",
@@ -244,7 +244,7 @@
         ]
       },
       {
-        "matcher": "dt:verifier",
+        "matcher": "dts2:verifier",
         "hooks": [
           {
             "type": "command",

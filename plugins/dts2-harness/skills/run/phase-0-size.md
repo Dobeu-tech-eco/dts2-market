@@ -1,9 +1,9 @@
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # run — Phase 0, size and budget
 
 ## Phase 0 — Size and Budget check
-1. Dispatch `dt:scout` (`model: haiku`) with the repo path(s) and the task. Use its tier unless `auto_scale` is false (then tier S).
+1. Dispatch `dts2:scout` (`model: haiku`) with the repo path(s) and the task. Use its tier unless `auto_scale` is false (then tier S).
    A scout report whose first line is `PARTIAL: hit turn cap at <step>` gives no tier: re-dispatch the scout with a narrower scope or a fresh agent, inside the fix-loop cap.
 2. **Budget check** (`roster.py probe`). Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" probe --config .harness/config.yaml`. From its JSON:
    - Drop every agent in `dropped` for this run; keep its `reason`.

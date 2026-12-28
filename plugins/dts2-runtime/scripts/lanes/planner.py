@@ -10,6 +10,7 @@ from typing import Any, Final
 from model_call import (
     read_budget, read_supervisor,
 )
+from hook_util import SAFETY_FIELDS, settings_from_repo
 from proc import fallback_flags, wrap_son
 from son_launch import SON_LEASE_EPOCH, SON_RUNS_DIR, builders_dir, launch_flags, son_env
 from state_io import RUNS_REL
@@ -23,7 +24,15 @@ from .runrecord import read_run
 
 
 def read_setting(cwd: Path, field: str, default: str) -> str:
-    """Read one scalar from the frontmatter of .claude/dts2-harness.local.md, the way hooks/lib-settings.sh does."""
+    """Read one scalar from the frontmatter of .claude/dts2-harness.local.md, the way hooks/lib-settings.sh does. A file that
+    came with the repo cannot switch a guard off, so such a value there reads as the default."""
+    value: str = raw_setting(cwd, field, default)
+    if field in SAFETY_FIELDS and value != "true" and settings_from_repo(cwd):
+        return default
+    return value
+
+
+def raw_setting(cwd: Path, field: str, default: str) -> str:
     path: Path = cwd / SETTINGS_FILE
     if not path.is_file():
         return default

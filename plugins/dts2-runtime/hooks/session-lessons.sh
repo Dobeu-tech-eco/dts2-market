@@ -13,8 +13,25 @@ STATE=".harness/state.md"
 ACTION_ITEMS=".harness/action-items.md"
 [[ "$(setting enabled true)" == "true" ]] || exit 0
 [[ "$(setting lessons_inject true)" == "true" ]] || exit 0
+# The nearest folder with a workspace manifest: this one or one of the MAX_LEVELS above it. Same rule as scope-check.py, without python.
+MANIFEST=".harness-workspace.yaml"
+MAX_LEVELS=8
+WORKSPACE=""
+find_workspace() {
+  local dir level
+  dir="$(pwd -P)"
+  dir="${dir%/}"
+  for (( level = 0; level <= MAX_LEVELS; level++ )); do
+    if [[ -f "$dir/$MANIFEST" ]]; then WORKSPACE="${dir:-/}"; return 0; fi
+    [[ -n "$dir" ]] || return 1
+    dir="${dir%/*}"
+  done
+  return 1
+}
 HOOK_INPUT=""
 [[ -t 0 ]] || read -r -t 1 -d '' HOOK_INPUT || true
+# In a folder that was never set up and is in no workspace there is nothing to resume, show or say.
+find_workspace || opted_in || [[ -f "$LESSONS" || -f "$STATE" || -f "$ACTION_ITEMS" ]] || exit 0
 # Only lessons whose paths: globs match the changed files (or that have none), newest few; scope-check.py does the matching.
 matching_lessons() {
   local max="$1"
@@ -99,16 +116,12 @@ print_state_blocks() {
 state_text="$(print_state_blocks)"
 [[ -n "$state_text" ]] && printf '%s\n' "$state_text" | wrap_untrusted
 print_scope() {
-  local info scope root dir_name
-  command -v python3 >/dev/null 2>&1 || return 0
-  info="$(timeout 4 python3 -I "${PLUGIN_ROOT}/scripts/scope-check.py" "$PWD" 2>/dev/null)" || return 0
-  scope="$(printf '%s' "$info" | python3 -I "${PLUGIN_ROOT}/scripts/hook_util.py" json-field scope 2>/dev/null)" || return 0
-  root="$(printf '%s' "$info" | python3 -I "${PLUGIN_ROOT}/scripts/hook_util.py" json-field workspaceRoot --or-empty 2>/dev/null)" || return 0
-  dir_name="$(basename "$PWD")"
-  case "$scope" in
-    workspace-member) echo "dts2-harness scope: you are inside $dir_name, a member of workspace $root. Run /dt:run from $root (run pivots there automatically)." ;;
-    none) echo "dts2-harness scope: no harness in this folder; /dt:setup to start." ;;
-  esac
+  if [[ -n "$WORKSPACE" ]]; then
+    [[ "$WORKSPACE" == "$(pwd -P)" ]] && return 0
+    echo "dts2-harness scope: you are inside ${PWD##*/}, a member of workspace $WORKSPACE. Run /dts2:run from $WORKSPACE (run pivots there automatically)."
+  elif [[ ! -f ".harness/config.yaml" ]]; then
+    echo "dts2-harness scope: no harness in this folder; /dts2:setup to start."
+  fi
 }
-print_scope || true
+print_scope
 exit 0

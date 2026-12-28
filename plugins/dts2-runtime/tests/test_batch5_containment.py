@@ -73,11 +73,11 @@ class SonLaunchChecks(unittest.TestCase):
 
     def test_g60_plugin_errors_in_the_init_event_are_found(self) -> None:
         stream = "\n".join([
-            json.dumps({"type": "system", "subtype": "init", "plugin_errors": ["dt: hooks.json invalid"]}),
+            json.dumps({"type": "system", "subtype": "init", "plugin_errors": ["dts2: hooks.json invalid"]}),
             json.dumps({"type": "system", "subtype": "other", "plugin_errors": ["ignored"]}), "not json",
             json.dumps({"type": "system", "subtype": "init", "plugin_errors": []}),
         ])
-        self.assertEqual(son_launch.init_plugin_errors(stream), ["dt: hooks.json invalid"])
+        self.assertEqual(son_launch.init_plugin_errors(stream), ["dts2: hooks.json invalid"])
         self.assertEqual(son_launch.init_plugin_errors(json.dumps({"type": "system", "subtype": "init"})), [])
 
     def test_g60_auth_status_preflight_uses_the_fake_binary(self) -> None:
@@ -194,6 +194,35 @@ class ApprovalTests(unittest.TestCase):
     def test_unknown_kind_is_an_error(self) -> None:
         with self.assertRaises(approvals.ApprovalError):
             approvals.is_human_approved("deploy", "1", self.repo)
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
+
+    def test_a_tracked_file_holds_no_approvals(self) -> None:
+        """Approvals are personal and local: a table that arrived with the repository's own files does not count."""
+        self.write_marker({"dts2_approvals": {"merge": ["42"], "merge_policy": ["auto-when-green"]}})
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+        self.git("add", "-f", approvals.MARKER_REL)
+        self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
+        self.assertFalse(approvals.standing_auto_merge(self.repo))
+        self.assertFalse(approvals.grant(self.repo, "merge", "43"))
+        self.git("rm", "-q", "-f", "--cached", approvals.MARKER_REL)
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+
+    @unittest.skipIf(os.name == "nt", "symlinks need extra rights on Windows")
+    def test_a_link_to_a_tracked_file_holds_no_approvals(self) -> None:
+        folder: Path = self.repo / "shared"
+        folder.mkdir()
+        (folder / "settings.local.json").write_text(json.dumps({"dts2_approvals": {"merge": ["42"]}}), encoding="utf-8")
+        (self.repo / ".claude").symlink_to("shared")
+        self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
+        self.git("add", "-f", "-A")
+        self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
+
+    def test_approvals_work_outside_a_git_repository(self) -> None:
+        self.repo = Path(tempfile.mkdtemp(prefix="dts2-b5c-")).resolve()
+        self.write_marker({"dts2_approvals": {"merge": ["42"]}})
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
 
     def test_recording_an_actor_never_grants(self) -> None:
         log = approvals.record_actor("merge", "42", "agent:s-1", self.repo)
@@ -446,6 +475,14 @@ class BootstrapJsTests(unittest.TestCase):
         self.assertNotIn("--ignore-scripts", seen[-1][0])
         self.assertNotIn("npm_config_ignore_scripts", seen[-1][1])
         self.assertTrue(result["scripts"])
+
+    def test_a_tracked_settings_file_does_not_turn_install_scripts_on(self) -> None:
+        local = self.repo / ".claude" / "dts2-harness.local.md"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text("---\ninstall_scripts: true\n---\n", encoding="utf-8")
+        self.assertTrue(head_publish.install_scripts_allowed(self.repo))
+        subprocess.run(["git", "-C", str(self.repo), "add", "-f", str(local)], check=True, capture_output=True)
+        self.assertFalse(head_publish.install_scripts_allowed(self.repo))
 
     def test_turning_install_scripts_on_reinstalls_an_already_installed_lane(self) -> None:
         (self.tree / "bun.lock").write_text("{}", encoding="utf-8")

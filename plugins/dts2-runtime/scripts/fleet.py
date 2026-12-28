@@ -45,6 +45,8 @@ IDLE: Final[str] = "idle"
 ENDED: Final[str] = "ended"
 STALE: Final[str] = "stale"
 DEAD: Final[str] = "dead"
+SHELLS: Final[frozenset[str]] = frozenset({"sh", "bash", "dash", "zsh", "ksh", "timeout"})
+MAX_SHELLS: Final[int] = 5
 HEARTBEAT_SECONDS: Final[int] = 60
 STALE_AFTER: Final[timedelta] = timedelta(minutes=30)
 PRUNE_DAYS: Final[int] = 14
@@ -67,7 +69,7 @@ TARGET_ALL: Final[str] = "all"
 TARGET_HARNESS: Final[str] = "harness"
 TARGET_PREFIXES: Final[tuple[str, ...]] = ("repo:", "id:", "label:")
 KIND_INSTRUCTIONS: Final[dict[str, str]] = {
-    KIND_HANDOFF: "Action: finish the current step, run the harness handoff (/dt:check-in), stop starting new work "
+    KIND_HANDOFF: "Action: finish the current step, run the harness handoff (/dts2:check-in), stop starting new work "
                   "and say so in one line.",
     KIND_PAUSE: "Action: finish the current step, then stop and wait. Start no new work until the person replies.",
     KIND_KNOWLEDGE: "This is a finding to apply where it is relevant to your current work.",
@@ -85,6 +87,8 @@ TAIL_LINES: Final[int] = 15
 HANDOFF_LINES: Final[int] = 20
 KNOWLEDGE_GLOBS: Final[tuple[str, ...]] = ("knowledge.py", "knowledge-*.py", "knowledge_*.py")
 INCIDENTS_SCRIPT: Final[str] = "incidents.py"
+HOME_MODE: Final[int] = 0o700
+OTHERS_MASK: Final[int] = 0o077
 EXIT_OK: Final[int] = 0
 EXIT_ERROR: Final[int] = 2
 
@@ -153,12 +157,25 @@ def read_json(path: Path) -> Any:
         return None
 
 
+def private_home() -> None:
+    """Create the fleet folder for this user only: it lists every session's folder, branch and transcript path."""
+    home: Path = fleet_home()
+    try:
+        home.mkdir(parents=True, exist_ok=True, mode=HOME_MODE)
+        if home.stat().st_mode & OTHERS_MASK:
+            home.chmod(HOME_MODE)
+    except OSError:
+        return  # a filesystem without modes, or a folder someone else owns: the write itself reports any real error
+
+
 def write_json(path: Path, value: Any) -> None:
+    private_home()
     state_io.atomic_write(path, json.dumps(value, ensure_ascii=False, indent=1) + "\n")
 
 
 def append_line(path: Path, record: dict[str, Any]) -> None:
     """Append one JSON line with a single O_APPEND write, so concurrent writers never interleave."""
+    private_home()
     path.parent.mkdir(parents=True, exist_ok=True)
     data: bytes = (json.dumps(record, ensure_ascii=False) + "\n").encode(ENCODING)
     descriptor: int = os.open(str(path), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
@@ -246,6 +263,23 @@ def pid_alive(pid: Any) -> bool | None:
     return True
 
 
+def claude_pid(pid: int) -> int:
+    """The process that outlives the hook: `pid`, or the first one above it that is no shell, because Claude Code runs each hook in a
+    short-lived one. 0 when it cannot be told, so the session is judged by its last activity."""
+    for _ in range(MAX_SHELLS):
+        try:
+            done = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return 0
+        parent, _, name = done.stdout.strip().partition(" ")
+        if not parent.isdigit():
+            return 0
+        if os.path.basename(name.strip()).lstrip("-") not in SHELLS:
+            return pid
+        pid = int(parent)
+    return 0
+
+
 def effective_state(entry: dict[str, Any], now: datetime) -> str:
     """The stored state, except: ended stays ended, a vanished pid is dead, 30 minutes of silence is stale."""
     state: str = str(entry.get("state") or IDLE)
@@ -310,6 +344,8 @@ def apply_event(event: str, payload: dict[str, Any], now: datetime, pid: int | N
     entry["harness"] = (Path(cwd) / state_io.HARNESS).is_dir()
     if pid:
         entry["pid"] = pid
+    elif pid == 0:
+        entry.pop("pid", None)
     if event == "SessionStart":
         entry["state"] = IDLE
     elif event == "UserPromptSubmit":
@@ -377,7 +413,7 @@ def render_broadcast(broadcast: dict[str, Any], session_id: str) -> str:
 
 
 def log_steer(entry: dict[str, Any], broadcast: dict[str, Any]) -> None:
-    """Record a handoff or pause broadcast in the session's own intake ledger so /dt:steer shows it. Best effort."""
+    """Record a handoff or pause broadcast in the session's own intake ledger so /dts2:steer shows it. Best effort."""
     cwd: Path = Path(str(entry.get("cwd") or ""))
     if not entry.get("harness") or not (cwd / state_io.HARNESS).is_dir():
         return
@@ -960,7 +996,7 @@ def cmd_hook(args: argparse.Namespace) -> int:
     """Hook entry point. Never raises and always exits 0, whatever arrives on stdin."""
     try:
         raw: str = "" if sys.stdin.isatty() else sys.stdin.read()
-        output: str | None = run_hook(args.event, json.loads(raw) if raw.strip() else None, args.pid or os.getppid())
+        output: str | None = run_hook(args.event, json.loads(raw) if raw.strip() else None, claude_pid(args.pid or os.getppid()))
         if output:
             print(output)
     except Exception:  # noqa: BLE001 - a hook must never fail a session
@@ -973,7 +1009,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     hook = sub.add_parser("hook", help="hook entry point (reads hook JSON on stdin)")
     hook.add_argument("--event", required=True, choices=EVENTS)
-    hook.add_argument("--pid", type=int, default=None, help="the Claude process id (the hook shell's $PPID)")
+    hook.add_argument("--pid", type=int, default=None, help="the hook shell's $PPID: Claude, or the shell it runs the hook in")
     hook.set_defaults(func=cmd_hook)
     listing = sub.add_parser("list", help="table of sessions (ended hidden)")
     listing.add_argument("--all", action="store_true", help="include ended sessions")

@@ -53,7 +53,7 @@ RETIRED: Final[dict[str, str]] = {
 }
 # Windows silently drops the symlink a bare install makes, so Claude Code never sees the skill.
 INSTALL_FLAGS: Final[tuple[str, ...]] = ("-a", "claude-code", "--copy", "-y")
-HARNESS_PLUGIN: Final[str] = "dt@dts2"
+HARNESS_PLUGIN: Final[str] = "dts2@dts2-market"
 TIMEOUT_S: Final[int] = 120
 # G-76: the `skills` npm CLI is pinned. A moving `latest` could change flags or lock-file shape under a run; raise this
 # constant in a reviewed commit, with the tests, when a newer CLI is wanted.
@@ -665,7 +665,7 @@ def marketplaces(plugins: list[str]) -> list[str]:
 
 
 def published_version(home: Path, cwd: Path, allow_remote: bool, plugin_root: Path = PLUGIN_ROOT) -> str | None:
-    local: Path = home / ".claude" / "plugins" / "marketplaces" / "dts2" / "plugins" / "dts2-runtime" / ".claude-plugin" / "plugin.json"
+    local: Path = home / ".claude" / "plugins" / "marketplaces" / HARNESS_PLUGIN.split("@")[1] / "plugins" / "dts2-runtime" / ".claude-plugin" / "plugin.json"
     if local.is_file():
         try:
             return str(json.loads(local.read_text(encoding="utf-8"))["version"])
@@ -750,6 +750,8 @@ def main() -> int:
     parser.add_argument("--home", default=str(Path.home()))
     parser.add_argument("--plugin-root", default=os.environ.get("CLAUDE_PLUGIN_ROOT", str(PLUGIN_ROOT)))
     args = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     repo, home, root = Path(args.repo).resolve(), Path(args.home), Path(args.plugin_root)
     # The expensive freshness sweep runs the first time each day (or on demand); the rest of the day is
     # a cheap presence check that still installs anything missing and acts on a detected upgrade.

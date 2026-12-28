@@ -46,5 +46,5 @@
   "state_index": ".harness/state.md",
   "ledger": ".harness/research/example-reviewer-20261110/runs.jsonl",
   "snapshots": ".harness/research/example-reviewer-20261110/artifacts/",
-  "publication": "Proposal only; dt:deliver and standing merge_policy retain all gated effects"
+  "publication": "Proposal only; dts2:deliver and standing merge_policy retain all gated effects"
 }

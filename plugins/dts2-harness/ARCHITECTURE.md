@@ -1,6 +1,6 @@
 # Architecture
 
-A map of the `dt` plugin for maintainers and AI coding assistants: the skills that drive a run, the agent files they dispatch, the scripts that hold the rules, the state under `.harness/`, and the hooks. Rules live in `templates/discipline.md` and the skills. This page only maps them.
+A map of the `dts2` plugin for maintainers and AI coding assistants: the skills that drive a run, the agent files they dispatch, the scripts that hold the rules, the state under `.harness/`, and the hooks. Rules live in `templates/discipline.md` and the skills. This page only maps them.
 
 Contents: Flow, Agents, State under `.harness/`, Hooks, State port, Lane tools, Containment and policy, Plan graph and briefs, Supervisor and lifecycle, Scripts by job, Library modules.
 
@@ -45,7 +45,7 @@ flowchart TD
   class user,autopilot,dpp,lane1,lane2,merge ctrl
 ```
 
-- **run** is the pipeline: preflight, scout (tier and builder count), lead (plan), builders, review and verify, ship. A human approves at the Plan and Ship checkpoints.
+- **run** is the pipeline: preflight, scout (tier and builder count), lead (plan), builders, the check gate (`scripts/checks.py`), review and verify, ship. A human approves at the Plan and Ship checkpoints.
 - **autopilot** replaces those two human checkpoints with a vote. The ballots are tallied by `scripts/council.py`; after three unsettled rounds the council sits, a dissenter must write a brief, and the head of the council answers each one.
 - **dpp** (and **fullauto**, which loops it) runs several autopilot lanes at once. Each lane is a headless son in its own worktree and branch (`dts2/<stamp>/lane-<id>`). `scripts/lanes.py` is the only writer of lane state: file-set overlap check, leases with epochs, spawn under spend and model-call caps, heartbeats, send-backs, merge order.
 - **ship** pushes the branch and opens the PR with the change receipt.
@@ -95,7 +95,8 @@ State reads and writes from the scripts go through `scripts/state_io.py`; see "S
 | PreCompact (auto, manual) | `hooks/pre-compact.sh` | runs `handoff-write.py` so the post-compact session resumes from the handoff |
 | Stop | `hooks/stop-checks.sh` | refreshes `handoff/latest.md`, runs quick typecheck and lint on changed files from `node_modules/.bin` (never a package launcher) under one deadline; warns, and blocks once only with `stop_checks_block: true` |
 | PreToolUse (Bash) | `hooks/merge-guard.sh` | refuses a force-push, and a merge or push to a protected branch unless a lane's `merge-go.md` allows it |
-| PreToolUse (Bash) | `hooks/policy-gate.sh` | declarative policy (`templates/policy.json`): refuses force-push, `--admin`, deploy CLIs, `gh secret`, a bare `env`; merges need a human approval |
+| PreToolUse (Bash) | `hooks/policy-gate.sh` | declarative policy (`templates/policy.json`): refuses force-push, `--admin`, deploy CLIs, `gh secret`, `vercel env`, repo deletes, a bare `env` or `printenv`; merges need a human approval |
+| PreToolUse (file and web tools) | `hooks/policy-gate.sh` | the same script in `files` mode: applies an agent's path and task rules to Edit, Write, Read, Glob, Grep and web calls when `DTS2_AGENT` is set |
 | PostToolUse (Bash, `gh pr create *` and `gh pr edit *`) | `hooks/pr-receipt.sh` | on `gh pr create` or `edit`, makes sure the PR body carries the change receipt |
 | PostToolUse (Bash, Edit, Write, Agent) | `hooks/context-guard.sh` | stops a run on a context spike before the plan checkpoint |
 | PostToolBatch | `hooks/context-guard.sh` | the same guard, once per batch of parallel tool calls |
@@ -113,7 +114,7 @@ Hooks read settings from `.claude/dts2-harness.local.md` through `hooks/lib-sett
 
 ### Incident hooks and ledgers
 
-Subagent start and stop hooks (all agents, not only builder, reviewer and verifier) append `agent-start`, `agent-stop` and `incident` events to `.harness/agents.jsonl` through `state_io`, with no model call. Deterministic detectors cover a thin brief, an empty or partial or incomplete report, rework of a file another agent wrote this session, a start without a stop past `incident_hung_minutes`, API errors, permission denials and son park reasons. A detector that fires returns `additionalContext` to the lead at once; the SubagentStart hook injects up to 3 matching lessons and logs each in `.harness/injections.jsonl`. Stop and SessionEnd write `.harness/briefs/<session>.md`. Ledgers climb a tier ladder (son run, project `.harness/ledgers/head.jsonl`, device `~/.dts2/ledgers/harness.jsonl`, knowledge store, marketplace) and only repeat trends move up, through `/dt:incidents review`; the last step is `evolve` and a PR, never automatic. `scripts/incidents.py` reads these files; the `incident-reviewer` agent is the only model step.
+Subagent start and stop hooks (all agents, not only builder, reviewer and verifier) append `agent-start`, `agent-stop` and `incident` events to `.harness/agents.jsonl` through `state_io`, with no model call. Deterministic detectors cover a thin brief, an empty or partial or incomplete report, rework of a file another agent wrote this session, a start without a stop past `incident_hung_minutes`, API errors, permission denials and son park reasons. A detector that fires returns `additionalContext` to the lead at once; the SubagentStart hook injects up to 3 matching lessons and logs each in `.harness/injections.jsonl`. Stop and SessionEnd write `.harness/briefs/<session>.md`. Ledgers climb a tier ladder (son run, project `.harness/ledgers/head.jsonl`, device `~/.dts2/ledgers/harness.jsonl`, knowledge store, marketplace) and only repeat trends move up, through `/dts2:incidents review`; the last step is `evolve` and a PR, never automatic. `scripts/incidents.py` reads these files; the `incident-reviewer` agent is the only model step.
 
 ## State port
 

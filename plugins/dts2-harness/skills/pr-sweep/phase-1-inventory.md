@@ -1,9 +1,9 @@
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Phase 1 — standing rules, inventory, buckets
 
 ## Standing rules
-Invoking `/dt:pr-sweep` is the user's approval to:
+Invoking `/dts2:pr-sweep` is the user's approval to:
 - Merge a PR with a merge commit as soon as its required checks (test and lint at least) are green. No extra review rounds.
 - Close a PR that is superseded, duplicate, already merged in substance, or dead, with a comment that says why and links the PR that replaces it.
 - Delete a head branch after its PR is merged or closed, where the API allows it. If deletion is denied, list the branch in the report.
@@ -32,7 +32,7 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/pr_sweep.py" classify --inventory .har
 ## Buckets
 Put each PR in exactly one bucket with one line of evidence. The script gives A to D and G; you settle E, F and H from its candidates and the diff.
 
-| | Bucket | Meaning | Action |
+| Letter | Bucket | Meaning | Action |
 |---|---|---|---|
 | A | GREEN | checks green, mergeable, not draft | merge |
 | B | NEEDS REBASE | conflicts or behind base, CI otherwise fine | worker rebases, re-run CI |

@@ -377,7 +377,7 @@ def simple_recs(state: dict[str, Any], facts: dict[str, bool], inventory: dict[s
                         "Write a short file under .claude/commands for each script you run often.", 3))
     if not state["agents"] and facts["has_tests"]:
         recs.append(rec("subagents", "add-test-runner-agent", "Add a test-runner subagent",
-                        "The repo has tests; a subagent keeps test output out of the main chat (dt:verifier already exists).",
+                        "The repo has tests; a subagent keeps test output out of the main chat (dts2:verifier already exists).",
                         "Write a short file under .claude/agents that runs the test command and reports failures.", 3))
     if not state["has_agent_docs"]:
         recs.append(rec("docs", "add-agent-docs", "Add CLAUDE.md or AGENTS.md",
@@ -468,6 +468,8 @@ def main() -> int:
     parser.add_argument("--cwd", default=".", help="repo directory to audit")
     parser.add_argument("--home", default=None, help="home directory holding user-level Claude settings")
     args = parser.parse_args()
+    if not Path(args.cwd).is_dir():
+        parser.error(f"{args.cwd} is not a folder")
     cwd: Path = Path(args.cwd)
     home: Path = Path(args.home) if args.home else Path.home()
     state: dict[str, Any] = scan_state(cwd, home)

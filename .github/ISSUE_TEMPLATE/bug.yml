@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in dts2 does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This repository is public. Remove tokens, keys and private names before you post.
+        For a security problem, do not use this form: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: dts2 version
+      description: Shown under /plugin, Installed.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and shell
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The command you typed and the steps that lead to the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true

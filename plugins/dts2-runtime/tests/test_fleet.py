@@ -69,7 +69,43 @@ class FleetCase(unittest.TestCase):
         return entry
 
 
+class ShellSkipTests(FleetCase):
+    """The shell hook ends before python when nothing is new: a broadcast sent while another is delivered is new."""
+
+    def shell(self) -> str:
+        env: dict[str, str] = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+        done = subprocess.run(["bash", str(HOOK), "PostToolUse"], input=json.dumps(self.payload()), capture_output=True, text=True,
+                              cwd=str(self.repo), env={**env, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}, check=False)
+        return done.stdout
+
+    def test_a_broadcast_sent_during_a_delivery_comes_with_the_next_tool_call(self) -> None:
+        now: datetime = datetime.now(timezone.utc)
+        self.event("UserPromptSubmit", now=now)
+        self.send("note", "first one", now=now)
+        real = fleet.load_broadcasts
+
+        def read_then_another_arrives() -> list[dict[str, Any]]:
+            rows: list[dict[str, Any]] = real()
+            self.send("note", "second one", now=now)
+            return rows
+
+        with unittest.mock.patch.object(fleet, "load_broadcasts", read_then_another_arrives):
+            out: str = self.event("PostToolUse", now=now) or ""
+        self.assertIn("first one", out)
+        self.assertNotIn("second one", out)
+        self.assertIn("second one", self.shell())
+        self.assertEqual(self.shell(), "")
+
+
 class RegistryLifecycleTests(FleetCase):
+    @unittest.skipIf(os.name == "nt", "POSIX file modes")
+    def test_the_fleet_folder_is_private_to_the_user(self) -> None:
+        self.event("SessionStart")
+        self.assertEqual(fleet.fleet_home().stat().st_mode & 0o077, 0)
+        fleet.fleet_home().chmod(0o755)  # a folder an older version made
+        self.send("note")
+        self.assertEqual(fleet.fleet_home().stat().st_mode & 0o077, 0)
+
     def test_session_start_creates_entry(self) -> None:
         self.assertIsNone(self.event("SessionStart"))
         entry = self.entry()
@@ -316,7 +352,7 @@ class StopBlockTests(FleetCase):
         document = json.loads(output)
         self.assertEqual(document["decision"], "block")
         self.assertIn(record["id"], document["reason"])
-        self.assertIn("/dt:check-in", document["reason"])
+        self.assertIn("/dts2:check-in", document["reason"])
         self.assertIsNone(self.event("Stop", now=NOW + timedelta(seconds=2)))
         self.assertIsNone(self.event("UserPromptSubmit", now=NOW + timedelta(seconds=3)))
 
@@ -695,6 +731,12 @@ class ShellHookTests(FleetCase):
             commands = [h["command"] for g in hooks[event] for h in g["hooks"]]
             self.assertIn(f'bash "${{CLAUDE_PLUGIN_ROOT}}/hooks/fleet-session.sh" {event}', commands, event)
         self.assertTrue(os.access(HOOK, os.X_OK))
+
+    def test_a_hook_started_through_a_shell_records_the_process_above_it(self) -> None:
+        """Claude Code runs a hook command in a short-lived shell. Its process id would make every running session look dead."""
+        body: str = json.dumps(self.payload())
+        subprocess.run(["sh", "-c", 'bash "$0" UserPromptSubmit; :', str(HOOK)], input=body, text=True, cwd=self.repo, check=True, capture_output=True)
+        self.assertEqual(self.entry()["pid"], os.getpid())
 
     def test_end_to_end_registers_with_claude_pid_and_delivers(self) -> None:
         # The subprocess uses the real clock; a fixed-date broadcast expires.

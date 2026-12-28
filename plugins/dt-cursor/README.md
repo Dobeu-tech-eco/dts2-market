@@ -1,12 +1,12 @@
-# dt for Cursor
+# dts2 for Cursor
 
-DT: Init to Ship Auto Agent Orchestrator. A Dobeu Tech Solutions LLC product. MIT. Copyright Dobeu Tech Solutions LLC. https://dobeu.net
+DTS2: Init to Ship Auto Agent Orchestrator. A Dobeu Tech Solutions LLC product. MIT. Copyright Dobeu Tech Solutions LLC. https://dobeu.net
 
-This folder is the Cursor instruction package. It is separate from the Claude Code plugin. Claude Code still installs the full harness from `plugins/dts2-runtime` (`/plugin install dt@dts2`) or the instruction edition at `plugins/dts2-harness`.
+This folder is the Cursor instruction package. It is separate from the Claude Code plugin. Claude Code still installs the full harness from `plugins/dts2-runtime` (`/plugin install dts2@dts2-market`) or the instruction edition at `plugins/dts2-harness`.
 
 ## For people
 
-Use this package when you work in Cursor. Commands are `/dt-<name>`, not `/dt:<name>`. Follow [Install](#install), confirm the commands show in a new session, then run `/dt-check-in`. Some steps that the Claude Code plugin performs are not available here. [Precise blockers](#precise-blockers) lists them.
+Use this package when you work in Cursor. Commands are `/dts2-<name>`, not `/dts2:<name>`. Follow [Install](#install), confirm the commands show in a new session, then run `/dts2-check-in`. Some steps that the Claude Code plugin performs are not available here. [Precise blockers](#precise-blockers) lists them.
 
 ## For agents
 
@@ -19,8 +19,8 @@ Use this package when you work in Cursor. Commands are `/dt-<name>`, not `/dt:<n
 
 | Piece | Path | Cursor name |
 |---|---|---|
-| Skills | `skills/dt-<name>/SKILL.md` (27) plus `skills/dt/SKILL.md` | `/dt-<name>` and `/dt`. `disable-model-invocation: true` so they run when invoked. |
-| Commands | `commands/dt-*.md` (27) | Same procedure as the matching skill |
+| Skills | `skills/dts2-<name>/SKILL.md` (29) plus `skills/dt/SKILL.md` | `/dts2-<name>` and `/dt`. `disable-model-invocation: true` so they run when invoked. |
+| Commands | `commands/dts2-*.md` (29) | Same procedure as the matching skill |
 | Gate | `scripts/dt_gate.py` | Approvals, scaffold, preflight, check-in |
 | Rule | `rules/instruction-edition.mdc` | `alwaysApply: false`. It is not attached to every chat, and invoking a command does not prove the rule was attached. The gate enforces the stops. |
 | Logo | `assets/icon.png` | The existing listing icon |
@@ -29,19 +29,19 @@ There is no `hooks/` directory and no `mcp.json`. The manifest sets `skills`, `c
 
 ## Namespace
 
-Claude Code builds `/dt:check-in` from the plugin name `dt` plus the skill `check-in`. Cursor's current plugin reference takes the command slug from the filename and does not add the plugin name. Skill names are lowercase letters, numbers, and hyphens, and must match the folder. A colon does not fit either rule.
+Claude Code builds `/dts2:check-in` from the plugin name `dts2` plus the skill `check-in`. Cursor's current plugin reference takes the command slug from the filename and does not add the plugin name. Skill names are lowercase letters, numbers, and hyphens, and must match the folder. A colon does not fit either rule.
 
-`/dt:check-in` in Cursor is a different string from `/dt-check-in`. A manifest does not make the colon form appear.
+`/dts2:check-in` in Cursor is a different string from `/dts2-check-in`. A manifest does not make the colon form appear.
 
 ## What the gate does
 
-`/dt-setup` is the interview in `skills/dt-setup/`. It writes harness files only through `scripts/dt_gate.py scaffold`, and only after `approve` records the sha256 of an end state whose status line is `approved`. `--scaffold-only`, `--yes`, and a JSON key named like the kind do not authorize that write. Scaffold does not edit `AGENTS.md` or `CLAUDE.md`.
+`/dts2-setup` is the interview in `skills/dts2-setup/`. It writes harness files only through `scripts/dt_gate.py scaffold`, and only after `approve` records the sha256 of an end state whose status line is `approved`. `--scaffold-only`, `--yes`, and a JSON key named like the kind do not authorize that write. Scaffold does not edit `AGENTS.md` or `CLAUDE.md`.
 
-`/dt-run` follows `skills/dt-run/` and calls `preflight`. `preflight --phase build` requires a plan approval bound to `.harness/plan.md`. `preflight --phase ship` also requires a ship approval bound to `.harness/ship-summary.md`. The Claude pre-check that installs skills is `bridge skills-check.py`, which returns no installs and does not download anything. There is no `/dt-respond` command.
+`/dts2-run` follows `skills/dts2-run/` and calls `preflight`. `preflight --phase build` requires a plan approval bound to `.harness/plan.md`. `preflight --phase ship` also requires a ship approval bound to `.harness/ship-summary.md`. The Claude pre-check that installs skills is `bridge skills-check.py`, which returns no installs and does not download anything. There is no `/dts2-respond` command.
 
-`/dt-check-in` and `dt_gate.py check-in` only read. With no `.harness/end-state.md` they print:
+`/dts2-check-in` and `dt_gate.py check-in` only read. With no `.harness/end-state.md` they print:
 
-`No end state yet; /dt-setup interviews to one.`
+`No end state yet; /dts2-setup interviews to one.`
 
 ## Precise blockers
 
@@ -59,15 +59,15 @@ A bridged runtime script that is not in the gate prints `BLOCKED unsupported-run
 
 ## Install
 
-A file on disk is not a loaded command. Confirm the slash list in the session you are testing, then run `/dt-check-in` and expect the sentence above when the repo has no end state. Do not use `/dt-run`, `/dt-ship`, `/dt-pr-sweep`, `/dt-fullauto`, or `/dt-gtm` as the smoke test.
+A file on disk is not a loaded command. Confirm the slash list in the session you are testing, then run `/dts2-check-in` and expect the sentence above when the repo has no end state. Do not use `/dts2-run`, `/dts2-ship`, `/dts2-pr-sweep`, `/dts2-fullauto`, or `/dts2-gtm` as the smoke test.
 
-This repo already contains `.cursor/skills/dt/SKILL.md` and `.cursor/commands/dt-*.md`. A new Cursor session opened on this repo can discover those project files. A session that is already running keeps the catalog it started with. Other repositories, automations, and self-hosted workers do not receive them. Self-hosted workers show plugin skills when that plugin is installed on the worker, or project skills from the repo that worker opened.
+This repo already contains `.cursor/skills/dt/SKILL.md` and `.cursor/commands/dts2-*.md`. A new Cursor session opened on this repo can discover those project files. A session that is already running keeps the catalog it started with. Other repositories, automations, and self-hosted workers do not receive them. Self-hosted workers show plugin skills when that plugin is installed on the worker, or project skills from the repo that worker opened.
 
 This package is on `main`. To install it as a local plugin, clone `main` into a new directory, so existing checkouts stay untouched:
 
 ```
 git clone --branch main --single-branch \
-  https://github.com/Dobeu-tech-eco/dts2-marketplace.git /tmp/dts2-cursor-plugin
+  https://github.com/Dobeu-tech-eco/dts2-market.git /tmp/dts2-cursor-plugin
 mkdir -p ~/.cursor/plugins/local
 if [ -e ~/.cursor/plugins/local/dt ]; then
   mv ~/.cursor/plugins/local/dt ~/.cursor/plugins/local/dt.previous
@@ -77,9 +77,7 @@ cp -R /tmp/dts2-cursor-plugin/plugins/dt-cursor ~/.cursor/plugins/local/dt
 
 If `dt.previous` already exists, pick another name. The move keeps the previous folder.
 
-Use a real copy. Cursor skips a symlink in `~/.cursor/plugins/local` when the target sits outside that folder. Reload the window. Open Customize and confirm the skill `dt` and the command `dt-check-in`. On Enterprise, local imports stay off until an admin turns on Allow Local Plugin Imports. If a marketplace plugin named `dt` is already installed, that install wins over the local copy.
-
-Do not install the cached `dts2-harness` 2.1.0 tree at ref `c4f5e8d`. That cache has a Claude manifest and no Cursor commands, and the machines checked so far do not list it in `.cloud-plugin-manifest.json`.
+Use a real copy. Cursor skips a symlink in `~/.cursor/plugins/local` when the target sits outside that folder. Reload the window. Open Customize and confirm the skill `dts2` and the command `dt-check-in`. On Enterprise, local imports stay off until an admin turns on Allow Local Plugin Imports. If a marketplace plugin named `dts2` is already installed, that install wins over the local copy.
 
 Leave `~/.claude/plugins` alone. Do not reset, clean, or check out another branch in an existing clone.
 
@@ -87,4 +85,4 @@ Leave `~/.claude/plugins` alone. Do not reset, clean, or check out another branc
 
 MIT. See [LICENSE](../../LICENSE). Fork it, change it, and keep the copyright notice for Dobeu Tech Solutions LLC.
 
-Company pages: https://dobeu.net/privacy and https://dobeu.net/terms. Issues: https://github.com/Dobeu-tech-eco/dts2-marketplace/issues
+Company pages: https://dobeu.net/privacy and https://dobeu.net/terms. Issues: https://github.com/Dobeu-tech-eco/dts2-market/issues

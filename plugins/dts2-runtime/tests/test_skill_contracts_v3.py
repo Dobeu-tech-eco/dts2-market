@@ -9,8 +9,8 @@ from test_text_contracts import TextContractMixin
 
 SKILLS: Final = PLUGIN_ROOT / "skills"
 GTM_ORDER: Final[list[str]] = [
-    "product-marketing-context", "competitor-profiling", "seo-audit", "page-cro",
-    "copywriting", "copy-editing", "launch-strategy", "analytics-tracking",
+    "product-marketing", "competitor-profiling", "seo-audit", "cro",
+    "copywriting", "copy-editing", "launch", "analytics",
 ]
 
 
@@ -29,7 +29,7 @@ class EvolveContract(TextContractMixin):
             "claude plugin validate plugins/dts2-harness", "directory_edition.py --check",
             "claude plugin validate .", "git remote -v | grep dts2-marketplace", "~/.dts2/marketplace",
             "`repository` field", "plugin.json", "explicit yes",
-            "/plugin marketplace update dts2", "restart", "python3 -m unittest discover -s plugins/dts2-runtime/tests",
+            "/plugin marketplace update dts2-market", "restart", "python3 -m unittest discover -s plugins/dts2-runtime/tests",
         ])
 
 

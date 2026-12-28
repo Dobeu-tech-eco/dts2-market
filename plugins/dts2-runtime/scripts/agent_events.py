@@ -23,9 +23,10 @@ from typing import Any, Final
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checks  # noqa: E402
 import state_io  # noqa: E402
+from hook_util import opted_in, project_dir  # noqa: E402
 from state_ids import STAMP_PATTERN  # noqa: E402
 
-PREFIX: Final[str] = "dt:"
+PREFIX: Final[str] = "dts2:"
 GATED_AGENT: Final[str] = "verifier"
 LEDGER_GROUP: Final[str] = "Handoff"
 ACTION_ITEMS_SCRIPT: Final[str] = "action-items.py"
@@ -97,7 +98,7 @@ def item_text(event: str, payload: dict[str, Any]) -> str:
 def append_item(cwd: Path, text: str) -> bool:
     """Add the text to the action-items ledger once per event, tool and session (the text before the first colon); False when it is already there or the ledger cannot be written."""
     path: Path = cwd / state_io.ACTION_ITEMS_REL
-    if not path.parent.is_dir():
+    if not opted_in(cwd):
         return False
     key: str = text.split(":", 1)[0]
     if path.is_file() and key in path.read_text(encoding="utf-8"):
@@ -113,7 +114,7 @@ def record_incident(cwd: Path, event: str, payload: dict[str, Any]) -> None:
     import incidents  # noqa: PLC0415 - loaded only for these two events, keeping the hook start cheap
 
     session: str = str(payload.get("session_id") or "unknown")
-    if not (cwd / state_io.HARNESS).is_dir() or not incidents.settings(cwd)["incident_capture"]:
+    if not opted_in(cwd) or not incidents.settings(cwd)["incident_capture"]:
         return
     if event == "stop-failure":
         text: str = " ".join(str(payload.get(k) or "") for k in ("error", "error_details", "last_assistant_message"))
@@ -177,7 +178,7 @@ def main() -> int:
         payload: Any = json.load(sys.stdin)
         if not isinstance(payload, dict):
             return 0
-        cwd: Path = Path(str(payload.get("cwd") or Path.cwd()))
+        cwd: Path = project_dir(Path(str(payload.get("cwd") or Path.cwd())))
         if args.event == "subagent-stop":
             result: dict[str, Any] | None = subagent_stop(payload, cwd)
             if result:

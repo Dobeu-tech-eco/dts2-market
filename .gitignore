@@ -13,3 +13,16 @@ plugins/dts2-runtime/evals/results/
 
 # private sweep memos (names of private repos stay out of this public repo)
 .harness/ask-expert/private/
+
+# local run state and test caches (the list AGENTS.md says never to stage)
+.harness/cache/
+.harness/handoff/
+.harness/runs/
+.harness/intake.*
+.harness/*.log
+.harness/lessons-inbox.md
+.harness.bak-*/
+.agents/
+.env
+.pytest_cache/
+.hypothesis/

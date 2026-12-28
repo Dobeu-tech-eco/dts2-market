@@ -2,7 +2,8 @@
 """Client for the Cloudflare-hosted personal knowledge store (templates/knowledge-cloudflare).
 
 The bearer token comes only from the environment (DTS2_KNOWLEDGE_TOKEN) and is never written to disk. The store
-directory uses the same entry-file layout as scripts/knowledge.py: <store>/entries/<kind>/<key>.md.
+directory uses the same entry-file layout as scripts/knowledge.py: <store>/entries/<kind>/<key>.md. A sync that
+replaces a differing local value first keeps it beside the entry as <key>.conflict-<stamp>.md.
 
 Library: CloudflareBackend (list / get / put / delete / context / meta / sync / describe).
 CLI: python3 knowledge_cloudflare.py --url URL ping|list|pull STORE (manual testing)."""
@@ -20,8 +21,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Final
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from state_io import atomic_write, target_mode  # noqa: E402
+
 ENV_TOKEN: Final[str] = "DTS2_KNOWLEDGE_TOKEN"
 ENCODING: Final[str] = "utf-8"
+LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"127.0.0.1", "localhost", "::1"})
 TIMEOUT_SECONDS: Final[float] = 20.0
 KINDS: Final[tuple[str, ...]] = ("preference", "term", "learning")
 KEY_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -57,21 +62,21 @@ def entry_text(entry: Entry) -> str:
     return "\n".join(head) + "\n" + str(entry["value"]).strip() + "\n"
 
 
-def parse_entry(text: str) -> Entry | None:
-    """Parse an entry file; None when it is not a valid entry."""
+def parse_entry(text: str, kind: str = "", key: str = "") -> Entry | None:
+    """Parse an entry file; None when it is not a valid entry. `kind` and `key` come from the file's path and stand
+    in for a `key:` or `kind:` line that a hand-written file leaves out, as in knowledge.py."""
     lines = text.split("\n")
     if not lines or lines[0].strip() != FRONT_FENCE:
         return None
-    try:
-        end = lines.index(FRONT_FENCE, 1)
-    except ValueError:
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == FRONT_FENCE), None)
+    if end is None:
         return None
     meta: dict[str, str] = {}
     for line in lines[1:end]:
         name, sep, rest = line.partition(":")
         if sep:
             meta[name.strip()] = rest.strip()
-    key, kind = meta.get("key", ""), meta.get("kind", "")
+    key, kind = meta.get("key") or key, meta.get("kind") or kind
     if not KEY_PATTERN.match(key) or kind not in KINDS:
         return None
     return {
@@ -100,18 +105,68 @@ def read_local(store: Path) -> dict[str, tuple[Entry, Path]]:
         for path in sorted((store / "entries" / kind).glob("*.md")):
             if CONFLICT_MARK in path.name:
                 continue
-            entry = parse_entry(path.read_text(encoding=ENCODING))
+            try:
+                entry = parse_entry(path.read_text(encoding=ENCODING), kind, path.stem)
+            except (OSError, UnicodeDecodeError):
+                continue
             if entry and entry["kind"] == kind and path.stem == entry["key"]:
                 found[entry["key"]] = (entry, path)
     return found
 
 
+def file_stamp() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _substance(text: str) -> tuple[Any, ...]:
+    """What the user wrote in an entry file: the value and every field a sync does not set itself."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == FRONT_FENCE), None)
+    if lines[0].strip() != FRONT_FENCE or end is None:
+        return ("unparsed", text)
+    fields = []
+    for line in lines[1:end]:
+        name, _, rest = line.partition(":")
+        name, rest = name.strip(), rest.strip()
+        if name in ("key", "kind", "updated", "by") or rest in ("", "[]"):
+            continue
+        items = _json_list(rest)
+        fields.append((name, json.dumps(items) if items else rest))
+    return ("\n".join(lines[end + 1:]).strip(), tuple(sorted(fields)))
+
+
+def keep_conflict_copy(path: Path, entry: Entry) -> None:
+    """Before `entry` replaces the file at `path`, save the file beside it unless it says the same."""
+    data = path.read_bytes()
+    try:
+        if _substance(data.decode(ENCODING)) == _substance(entry_text(entry)):
+            return
+    except UnicodeDecodeError:
+        pass  # not text we can compare, so keep it
+    stamp = file_stamp()
+    number = 0
+    while True:
+        suffix = f"-{number}" if number else ""
+        try:
+            copy = path.with_name(f"{path.stem}{CONFLICT_MARK}{stamp}{suffix}.md")
+            with open(copy, "xb", opener=lambda name, flags: os.open(name, flags, target_mode(path))) as handle:
+                handle.write(data)
+            return
+        except FileExistsError:
+            number += 1
+
+
 def write_local(store: Path, entry: Entry, old_path: Path | None) -> None:
     target = store / "entries" / entry["kind"] / f"{entry['key']}.md"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(entry_text(entry), encoding=ENCODING)
-    if old_path is not None and old_path != target and old_path.exists():
-        old_path.unlink()
+    moved = old_path if old_path is not None and old_path != target and old_path.exists() else None
+    for path in (target, moved):
+        if path is not None and path.is_file():
+            keep_conflict_copy(path, entry)
+    # A linked entry file is written through the link. A moved entry keeps the mode of the file it had.
+    atomic_write(os.path.realpath(target), entry_text(entry), mode=target_mode(moved) if moved is not None and not target.exists() else None)
+    if moved is not None:
+        moved.unlink()
 
 
 def newer(a: Entry, b: Entry) -> bool:
@@ -143,6 +198,20 @@ def clean_entry(raw: Any) -> Entry | None:
     }
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib repeats the Authorization header on a redirect, to any host. The Worker never redirects, so none is followed."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def check_url(url: str) -> None:
+    """The bearer token travels only over https, or plain http to this machine."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS):
+        raise BackendError(f"the Worker URL must start with https:// (got {parts.scheme or 'no scheme'})")
+
+
 class CloudflareBackend:
     name = "cloudflare"
 
@@ -155,6 +224,7 @@ class CloudflareBackend:
         return cls(url, os.environ.get(ENV_TOKEN, ""))
 
     def _request(self, method: str, path: str, body: Entry | None = None) -> Any:
+        check_url(self.url)
         data = json.dumps(body).encode(ENCODING) if body is not None else None
         request = urllib.request.Request(self.url + path, data=data, method=method)
         request.add_header("Accept", "application/json")
@@ -163,7 +233,7 @@ class CloudflareBackend:
         if self._token:
             request.add_header("Authorization", f"Bearer {self._token}")
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            with urllib.request.build_opener(NoRedirect).open(request, timeout=TIMEOUT_SECONDS) as response:
                 return json.loads(response.read().decode(ENCODING) or "null")
         except urllib.error.HTTPError as err:
             raise BackendError(f"{method} {path}: HTTP {err.code} {_error_text(err)}") from err

@@ -75,7 +75,7 @@ SOURCE_CONNECTIONS: Final[str] = "connections"
 SOURCE_IMPORT: Final[str] = "import"
 HEADER_TOKENS: Final[frozenset[str]] = frozenset({"slug", "name", "toolkit"})
 RULE_STARTS: Final[tuple[str, ...]] = ("─", "-", "=", "|")
-HARNESS_PLUGINS: Final[tuple[str, ...]] = ("dt@*", "dts2@*", "dts2-harness@*")  # the current id, then the 4.x and pre-4.0 ids
+HARNESS_PLUGINS: Final[tuple[str, ...]] = ("dt@*", "dts2@*", "dts2-harness@*")  # this plugin, the one of dts2-marketplace, and the pre-4.0 id
 CLAUDE_DIR: Final[str] = ".claude"
 SETTINGS_SCOPES: Final[tuple[tuple[str, str], ...]] = (
     ("settings.json", "project"), ("settings.local.json", "local"),

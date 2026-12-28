@@ -33,7 +33,7 @@ class HarnessScriptExecTests(unittest.TestCase):
             self.assertIsNone(deny(command), command)
 
     def test_the_plugin_path_really_contains_dot_claude_in_an_install(self) -> None:
-        installed: str = "/Users/u/.claude/plugins/cache/dts2/dts2-harness/3.11.0/scripts/lanes.py"
+        installed: str = "/Users/u/.claude/plugins/cache/dts2-market/dts2-harness/3.11.0/scripts/lanes.py"
         self.assertTrue(guard.is_protected_write(installed))  # the rule that used to fire
         self.assertFalse(guard.is_harness_script(installed))  # not this checkout's scripts/, so no exemption
 

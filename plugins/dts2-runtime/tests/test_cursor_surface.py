@@ -1,4 +1,4 @@
-"""Behavioral gates and schema checks for the Cursor dt package."""
+"""Behavioral gates and schema checks for the Cursor dts2 package."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ REPO: Final[Path] = PLUGIN_ROOT.parent.parent
 GATE: Final[Path] = REPO / "plugins" / "dt-cursor" / "scripts" / "dt_gate.py"
 PACKAGE: Final[Path] = REPO / "plugins" / "dt-cursor"
 FIXTURES: Final[Path] = PLUGIN_ROOT / "tests" / "fixtures"
-MISSING: Final[str] = "No end state yet; /dt-setup interviews to one."
+MISSING: Final[str] = "No end state yet; /dts2-setup interviews to one."
 
 
 def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -173,20 +173,20 @@ class TestPackage:
         market = json.loads((REPO / ".cursor-plugin" / "marketplace.json").read_text(encoding="utf-8"))
         _validate(plugin, plugin_schema)
         _validate(market, market_schema)
-        assert plugin["displayName"] == "DT: Init to Ship Auto Agent Orchestrator"
+        assert plugin["displayName"] == "DTS2: Init to Ship Auto Agent Orchestrator"
         skills = sorted(path.parent.name for path in (PACKAGE / "skills").glob("*/SKILL.md"))
         commands = sorted(path.stem for path in (PACKAGE / "commands").glob("*.md"))
-        assert "dt" in skills
-        assert commands == [name for name in skills if name != "dt"]
+        assert "dts2" in skills
+        assert commands == [name for name in skills if name != "dts2"]
         assert len(commands) == 29
-        assert "dt-loop" in commands
-        expected_skills = {f"dt-{path.parent.name}" for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md")} - {"dt-go"}
-        assert "dt-go" not in commands  # the Cursor gate cannot run the router scripts yet
+        assert "dts2-loop" in commands
+        expected_skills = {f"dts2-{path.parent.name}" for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md")} - {"dts2-go"}
+        assert "dts2-go" not in commands  # the Cursor gate cannot run the router scripts yet
         assert set(commands) == expected_skills
         example = PACKAGE / "templates" / "loop-experiment.example.json"
         assert json.loads(example.read_text(encoding="utf-8"))["template_only"] is True
         assert (REPO / ".cursor" / "templates" / example.name).read_bytes() == example.read_bytes()
-        assert not (PACKAGE / "commands" / "dt-respond.md").exists()
+        assert not (PACKAGE / "commands" / "dts2-respond.md").exists()
         for stem in commands:
             text = (PACKAGE / "commands" / f"{stem}.md").read_text(encoding="utf-8")
             skill = (PACKAGE / "skills" / stem / "SKILL.md").read_text(encoding="utf-8")
@@ -197,11 +197,11 @@ class TestPackage:
             assert "does not run the harness" not in text
             assert "gh pr merge" not in text
             assert (REPO / ".cursor" / "skills" / stem / "SKILL.md").read_text(encoding="utf-8") == skill
-        setup = (PACKAGE / "commands" / "dt-setup.md").read_text(encoding="utf-8")
+        setup = (PACKAGE / "commands" / "dts2-setup.md").read_text(encoding="utf-8")
         assert "Part 1" in setup
         assert "dt_gate.py approve" in setup
         assert "The gate rejects `--scaffold-only`." in setup
-        run = (PACKAGE / "skills" / "dt-run" / "SKILL.md").read_text(encoding="utf-8")
+        run = (PACKAGE / "skills" / "dts2-run" / "SKILL.md").read_text(encoding="utf-8")
         assert "phase-1-plan.md" in run
         assert "BLOCKED unsupported-runtime-script" in run or "dt_gate.py" in run
         rule = (PACKAGE / "rules" / "instruction-edition.mdc").read_text(encoding="utf-8")
@@ -217,3 +217,17 @@ class TestPackage:
             check=False,
         )
         assert result.returncode == 0, result.stderr
+
+
+def test_package_version_follows_the_plugin() -> None:
+    code = "import json, cursor_surface as c; print(json.loads(c._plugin_json())['version'], c.METADATA['version'])"
+    result = subprocess.run(["python3", "-c", code], cwd=PLUGIN_ROOT / "scripts", capture_output=True, text=True, check=True)
+    package, plugin = result.stdout.split()
+    assert package == plugin
+
+
+def test_every_page_carries_the_cursor_note_and_not_the_directory_one() -> None:
+    pages: list[Path] = [*(REPO / ".cursor").rglob("*.md"), *(PACKAGE / "skills").rglob("*.md"), *(PACKAGE / "commands").rglob("*.md")]
+    texts: dict[str, str] = {str(page.relative_to(REPO)): page.read_text(encoding="utf-8") for page in pages}
+    assert [name for name, text in texts.items() if "> Directory edition:" in text] == []
+    assert sum("> Cursor edition:" in text for text in texts.values()) > 100

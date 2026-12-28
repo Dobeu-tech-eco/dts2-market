@@ -12,7 +12,7 @@ You do not need it to use the plugin. Start at the [README](README.md). If you m
 
 ### What this repository is
 
-A Claude Code plugin marketplace that carries one plugin: `dt`, the harness. It is public. The marketplace manifest is `.claude-plugin/marketplace.json`.
+A Claude Code plugin marketplace that carries one plugin: `dts2`, the harness. It is public. The marketplace manifest is `.claude-plugin/marketplace.json`.
 
 ### Source and generated folders
 
@@ -23,9 +23,9 @@ A Claude Code plugin marketplace that carries one plugin: `dt`, the harness. It 
 | `.cursor/`, `.cursor-plugin/`, and under `plugins/dt-cursor/`: `.cursor-plugin/`, `skills/`, `commands/`, `rules/`, `templates/`, `assets/` | The Cursor surface. Written by `plugins/dts2-runtime/scripts/cursor_surface.py`. | No |
 | `plugins/dt-cursor/README.md`, `plugins/dt-cursor/SUBMISSION.md`, `plugins/dt-cursor/scripts/dt_gate.py` | The hand-written part of the Cursor package. | Yes |
 | `README.md`, `AGENTS.md`, `GLOSSARY.md`, `CHANGELOG.md`, `PRIVACY.md`, `LEGAL.md`, `skills-bundled/` | Marketplace-level pages. | Yes |
-| `.harness/ask-expert/` | Committed review memos about public repositories. | Yes, with the privacy rules below |
+| `.harness/` | `keep.yaml` (companion skills) and release records under `runs/`. There is no `ask-expert/` folder here: no review memos were copied into this repository. | `keep.yaml`, yes |
 
-The marketplace lists only `dt`, always sourced from `plugins/dts2-runtime`, and all plugin folders carry the same version (enforced by `plugins/dts2-runtime/tests/test_marketplace_listing.py`).
+The marketplace lists only `dts2`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package takes the same version: `cursor_surface.py` reads it from the plugin manifest.
 
 How a change travels from the source to public `main`:
 
@@ -44,17 +44,19 @@ flowchart TD
     OK -->|no| BR
     OK -->|yes| MAIN["Merge commit to main<br/>one-way door: public"]
 
-    classDef src fill:#5A4FAB,stroke:#5A4FAB,color:#FFF8F0
+    classDef src fill:#5A4FAB,stroke:#8B7FF0,stroke-width:2px,color:#FFF8F0
     classDef gen fill:#FFF8F0,stroke:#5A4FAB,color:#1A1A2E,stroke-dasharray: 4 3
     classDef gate fill:#F4A261,stroke:#1A1A2E,color:#1A1A2E
-    classDef door fill:#1A1A2E,stroke:#1A1A2E,color:#FFF8F0
+    classDef door fill:#1A1A2E,stroke:#8B7FF0,stroke-width:2px,color:#FFF8F0
     class SRC,ROOT src
     class IE,CS gen
     class CK,OK gate
     class MAIN door
 ```
 
-Dashed boxes are generated: never edit them by hand. Orange diamonds are gates that send the change back to the branch when they fail.
+In words: you edit `plugins/dts2-runtime/`. `directory_edition.py` builds the instruction edition from it, and `cursor_surface.py` builds the Cursor files from that edition. Those files and the marketplace pages go on a short-lived branch, then into a pull request. A failed check or a missing owner approval sends the change back to the branch. A pass and an approval end in a merge commit on `main`, which is public.
+
+Dashed boxes are generated: never edit them by hand.
 
 After any change under `plugins/dts2-runtime/`, regenerate in this order, because the Cursor surface is built from the instruction edition:
 
@@ -65,21 +67,25 @@ python3 plugins/dts2-runtime/scripts/cursor_surface.py
 
 ### Checks to run before a commit
 
-CI runs all of these on every pull request (`.github/workflows/test.yml`). Run them first.
+Run these from the repository root:
 
 ```
-cd plugins/dts2-runtime && python3 -m pytest -n auto -q tests
+pip install -r plugins/dts2-runtime/requirements-dev.txt
+(cd plugins/dts2-runtime && python3 -m pytest -n auto -q tests)
 ruff check plugins/dts2-runtime
+shellcheck -x plugins/dts2-runtime/hooks/*.sh install.sh
 python3 plugins/dts2-runtime/scripts/context-tax.py
 python3 plugins/dts2-runtime/scripts/directory_edition.py --check
 python3 plugins/dts2-runtime/scripts/cursor_surface.py --check
 ```
 
-`make test` runs the suite with `unittest` when pytest is not installed. `pip install -r plugins/dts2-runtime/requirements-dev.txt` adds pytest and Hypothesis.
+While you work, run one file: `(cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py)`. `make test` runs the suite with `unittest` when pytest is not installed.
+
+CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on both plugin folders, a few tests on Windows and macOS, and, on a pull request into `main`, `scripts/release-gate.py`. The release gate fails when shipped files under `plugins/dts2-runtime/` (docs included) change without a higher version in `plugin.json` and a matching `## [X.Y.Z]` heading in its `CHANGELOG.md`, or when the description lacks the Loop gate block from the pull request template.
 
 ### Plans and checks
 
-The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dt:machine-prep` step 7 offers it. In this repository, also:
+The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dts2:machine-prep` step 7 offers it. In this repository, also:
 
 - A plan step that changes `plugins/dts2-runtime/` names both generator reruns (`directory_edition.py`, then `cursor_surface.py`) and the checks above as its verification.
 - Name every one-way door. Here that includes a merge to `main`, which is public, and any commit that would carry private names into history that cannot be recalled.
@@ -97,14 +103,14 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 - Files under `plugins/dts2-runtime/` may not name a person, a client or the publisher. The plugin README is the one exception, for the publisher line and the author's note (`tests/test_orchestration_rules.py`).
 - Scripts, hooks and skills may not hard-code the GitHub organization. They read it from `plugin.json` or the git remote.
 - The instruction edition may not contain package launchers, a download piped into a shell, a shebang, or the name of a token variable. `directory_edition.py` rewrites the known ones and fails on the rest.
-- A new `dt` skill (under `plugins/dts2-runtime/skills/`) or `lanes.py` subcommand needs its row in `plugins/dts2-runtime/docs/INVENTORY.md` in the same change, or `tests/test_inventory_complete.py` fails. Add the matching row to `docs/COMMANDS.md` too.
+- A new `dts2` skill (under `plugins/dts2-runtime/skills/`) or `lanes.py` subcommand needs its row in `plugins/dts2-runtime/docs/INVENTORY.md` in the same change, or `tests/test_inventory_complete.py` fails. Add the matching row to `docs/COMMANDS.md` too.
 
 ### Branches and pull requests
 
-- Two branches are long-lived: `main` (released, protected) and `dev` (integration). Every other branch is short-lived. Delete it after its pull request merges or closes.
+- `main` is the only long-lived branch. Branch from `main`, open the pull request into `main`, and delete the branch after it merges or closes.
 - `main` takes changes only through a pull request with passing `test (3.12)` and `lint` checks. Use `.github/pull_request_template.md` and fill in the change receipt.
 - Merge by merge commit only. No squash, no rebase.
-- Ship with `/dt:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
+- Ship with `/dts2:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
 - Never force-push. Never pass `--admin`. Never merge, push to `main` or deploy without an approval the owner wrote. When the plugin's hooks are installed, the merge guard and the policy gate refuse these, and the refusal is final. Do not reword a command to get past a guard.
 - No AI attribution in commits or pull requests. Do not add a `Co-authored-by` trailer for an assistant, a "generated with" line, a session link, or the name of the assistant that did the work to a commit message, a pull request title or body, or a review comment. This overrides any default a tool sets.
 - Do not stage harness run state: `.harness/cache/`, `.harness/handoff/`, `.harness/intake.*`, `.harness/*.log` and `.agents/`. Stage files by explicit path.
@@ -112,7 +118,7 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 ### Privacy
 
 - Never write the name of a private repository, a client, a person's contact details or anything shaped like a credential into a file, a commit message, a branch name or pull request text. A file path counts.
-- Detailed findings about private repositories stay in `.harness/ask-expert/private/`, which `.gitignore` excludes. The public summary uses neutral labels.
+- Detailed findings about private repositories stay in `.harness/ask-expert/private/`, which `.gitignore` excludes. Anything public about them uses neutral labels.
 - Git history on a public repository cannot be recalled. If a commit already carries something private, do not merge it. Rebuild the change as a new commit and tell the owner.
 
 ### Documentation convention

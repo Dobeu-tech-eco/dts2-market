@@ -3,7 +3,7 @@ name: gtm
 description: "Take a product through go-to-market in one pass: installs marketing-skills if missing, runs a short GTM deep-dive and the skills that apply, and ends with a launch-readiness scorecard. Use for go to market, launch readiness, gtm, or SEO review."
 ---
 
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # GTM — one seamless pass
 
@@ -16,12 +16,12 @@ This command never hard-stops. If something is missing it installs it, falls bac
 - Prefer the marketing-skills skills and do not hand-reimplement them when they are available.
 
 Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-ignored.py" <repo>`.
-Dispatch `dt:scout` for the marketing-surface list; without `.harness/end-state.md`, say so and continue with scout's output only.
+Dispatch `dts2:scout` for the marketing-surface list; without `.harness/end-state.md`, say so and continue with scout's output only.
 A scout report whose first line is `PARTIAL: hit turn cap at <step>` is not the surface list: re-dispatch the scout with a narrower scope or a fresh agent, inside the fix-loop cap.
 
 ## 2. GTM deep-dive
 Before the pipeline, run a short deep-dive.
-- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle: the rebrand direction is already approved, so treat it as fixed.
+- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle.
 - Ask one to three clarifying questions, only on what is still open: positioning angle, primary audience, launch goal and date, priority channels.
 - Offer to re-run the deep-interview project parse (the end-to-end sectioned parse) to feed GTM. If the user declines or is away, proceed from the existing end state.
 - Write the answers into `.agents/product-marketing-context.md` as inputs.
@@ -33,14 +33,16 @@ Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/marketing-select.py" --facts '<json>
 Execute the selected skills back to back, feeding each the end state, the marketing-surface list, and `.agents/product-marketing-context.md`. Narrate it as a single GTM pass: do not announce each skill or present them as separate skills to the user. Each still writes its report behind the scenes.
 
 Canonical order (the full pipeline):
-1. `/marketing-skills:product-marketing-context` — auto-draft from the repo.
+1. `/marketing-skills:product-marketing` — auto-draft from the repo.
 2. `/marketing-skills:competitor-profiling`
 3. `/marketing-skills:seo-audit`
-4. `/marketing-skills:page-cro`
+4. `/marketing-skills:cro`
 5. `/marketing-skills:copywriting`
 6. `/marketing-skills:copy-editing`
-7. `/marketing-skills:launch-strategy`
-8. `/marketing-skills:analytics-tracking` — runs only when selected (analytics fact true).
+7. `/marketing-skills:launch`
+8. `/marketing-skills:analytics` — runs only when selected (analytics fact true).
+
+Releases of marketing-skills from before the rename call four of these `product-marketing-context`, `page-cro`, `launch-strategy` and `analytics-tracking`. When a name above is not installed, run the older one in the same position.
 
 ## 5. Outputs
 Write to `.harness/gtm/<stamp>/` (`<stamp>` = `YYYYMMDD-HHMM`):

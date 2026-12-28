@@ -15,7 +15,7 @@ payload="$(cat)"
 reason="$(printf '%s' "$payload" | python3 -I "${PLUGIN_ROOT}/scripts/hook_util.py" json-field reason 2>/dev/null)"
 case "$reason" in logout | prompt_input_exit | other) ;; *) exit 0 ;; esac
 printf '%s' "$payload" | timeout "$RELEASE_TIMEOUT_S" python3 -I "${PLUGIN_ROOT}/scripts/session_end.py" >/dev/null 2>&1 || true
-if [[ -d ".harness" ]]; then
+if opted_in; then
   timeout "$HANDOFF_TIMEOUT_S" python3 -I "${PLUGIN_ROOT}/scripts/handoff-write.py" "$PWD" >/dev/null 2>&1 || true
 fi
 exit 0

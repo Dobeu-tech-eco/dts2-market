@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Consolidate reviewer and verifier findings into durable per-repo lessons in .harness/lessons.md that future runs read, and prune stale ones. Use after runs, or for learn from this, learn promote L-NNN, remember this mistake, or update lessons.
+description: Turn review and verify findings into per-repo lessons that later runs read (.harness/lessons.md), and prune stale ones. Use after runs, or for learn from this, learn promote L-NNN, remember this mistake, or update lessons.
 ---
 
 # Learn — the harness lessons loop

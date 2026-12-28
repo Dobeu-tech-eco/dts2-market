@@ -6,6 +6,21 @@ The plugin's full release history lives in [plugins/dts2-runtime/CHANGELOG.md](p
 
 ## Unreleased
 
+## [7.0.0]
+
+_Released 2026-12-28_
+
+Commands are now `/dts2:<command>`, so the plugin can sit next to `dt` from dts2-marketplace. Also a review of the whole plugin and its pages. Full notes are in [plugins/dts2-runtime/CHANGELOG.md](plugins/dts2-runtime/CHANGELOG.md).
+
+### Added
+
+- [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), issue forms and [llms.txt](llms.txt).
+
+### Changed
+
+- The README says who the plugin is for, shows real output, and lists what it changes on your machine and how to undo it.
+- Hooks take less time and refuse fewer harmless commands.
+
 ## [5.6.1]
 
 _Released 2026-11-26_

@@ -17,7 +17,7 @@ STAMP: Final[str] = "20261104-0900"
 def make_repo() -> Path:
     repo: Path = make_tmp_home()
     subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
-    (repo / ".harness").mkdir()
+    (repo / ".harness" / "runs").mkdir(parents=True)
     return repo
 
 
