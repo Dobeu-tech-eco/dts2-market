@@ -14,7 +14,7 @@ from typing import Any, Final
 from helpers import PLUGIN_ROOT, make_tmp_home
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
-from hook_util import owner_setting  # noqa: E402
+from hook_util import make_private, owner_setting  # noqa: E402
 from lanes.planner import read_setting  # noqa: E402
 
 HOOKS: Final[Path] = PLUGIN_ROOT / "hooks"
@@ -116,6 +116,29 @@ class StateRootTests(unittest.TestCase):
             self.assertTrue(row["reason"])
             self.assertNotIn("hunter", json.dumps(row))
             self.assertEqual(path.stat().st_mode & 0o777, 0o600, name)
+
+    def test_a_refusal_log_is_kept_out_of_git(self) -> None:
+        self.write(".harness/config.yaml", "project: x\n")
+        for name, log in (("merge-guard.sh", "merge-guard.log"), ("policy-gate.sh", "policy-gate.log")):
+            self.assert_refused(name, self.repo, FORCE_PUSH)
+            self.assertTrue((self.repo / ".harness" / log).is_file())
+            done = subprocess.run(["git", "check-ignore", f".harness/{log}"], cwd=self.repo, capture_output=True, check=False)
+            self.assertEqual(done.returncode, 0, log)
+
+    def test_a_refusal_is_not_logged_to_a_tracked_file(self) -> None:
+        self.write(".harness/config.yaml", "project: x\n")
+        self.write(".harness/merge-guard.log", "")
+        self.git("add", "-f", ".harness")
+        self.assert_refused("merge-guard.sh", self.repo, FORCE_PUSH)
+        self.assertEqual((self.repo / ".harness" / "merge-guard.log").read_text(encoding="utf-8"), "")
+
+    def test_an_odd_folder_name_is_ignored_by_its_exact_name(self) -> None:
+        path: Path = self.repo / "a [b]*c" / "notes.log"
+        make_private(path)
+        self.assertEqual(subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=self.repo, capture_output=True, text=True, check=True).stdout, "")
+        self.write("a b c/notes.log", "")
+        self.assertIn("a b c/notes.log", subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=self.repo, capture_output=True, text=True,
+                                                        check=True).stdout)
 
     def test_the_prompt_queue_is_private_to_the_user(self) -> None:
         self.opt_in()
