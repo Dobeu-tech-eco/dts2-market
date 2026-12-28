@@ -476,6 +476,14 @@ class BootstrapJsTests(unittest.TestCase):
         self.assertNotIn("npm_config_ignore_scripts", seen[-1][1])
         self.assertTrue(result["scripts"])
 
+    def test_a_tracked_settings_file_does_not_turn_install_scripts_on(self) -> None:
+        local = self.repo / ".claude" / "dts2-harness.local.md"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text("---\ninstall_scripts: true\n---\n", encoding="utf-8")
+        self.assertTrue(head_publish.install_scripts_allowed(self.repo))
+        subprocess.run(["git", "-C", str(self.repo), "add", "-f", str(local)], check=True, capture_output=True)
+        self.assertFalse(head_publish.install_scripts_allowed(self.repo))
+
     def test_turning_install_scripts_on_reinstalls_an_already_installed_lane(self) -> None:
         (self.tree / "bun.lock").write_text("{}", encoding="utf-8")
         seen, installer = self.capture()

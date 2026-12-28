@@ -103,6 +103,21 @@ def settings_from_repo(folder: Path) -> bool:
     return (folder / SETTINGS_FILE).is_file() and came_with_repo(folder, SETTINGS_FILE)
 
 
+def owner_setting(folder: Path, field: str, default: str) -> str:
+    """One field of the settings file in `folder` (a project root) that only the owner may set, such as an opt-in to something
+    risky. A missing, empty or non-text value, and any value in a file that came with the repo, reads as `default`."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import miniyaml  # only here: most runs of this module never need it
+    try:
+        value: Any = miniyaml.parse_frontmatter((folder / SETTINGS_FILE).read_text(encoding=ENCODING)).get(field)
+    except (OSError, UnicodeDecodeError):
+        return default
+    text: str = value.strip() if isinstance(value, str) else ""
+    if not text or text == default or settings_from_repo(folder):
+        return default
+    return text
+
+
 def make_private(path: Path) -> None:
     """Create `path` readable by the user only, or narrow it to that, before prompt or command text goes into it."""
     path.parent.mkdir(parents=True, exist_ok=True)

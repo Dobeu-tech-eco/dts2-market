@@ -316,13 +316,10 @@ INSTALL_SCRIPTS_FIELD: Final[str] = "install_scripts"  # owner opt-in in .claude
 
 def install_scripts_allowed(repo: Path) -> bool:
     """Package lifecycle scripts run only when the owner set `install_scripts: true`: a lane can edit package.json, and the
-    head runs the install outside the son sandbox."""
-    import settings_cache  # noqa: PLC0415 - keep it out of module load
-    try:
-        value: Any = settings_cache.load(repo)["local"].get(INSTALL_SCRIPTS_FIELD)
-        return value is True or (isinstance(value, str) and value.strip().lower() == "true")
-    except Exception:  # noqa: BLE001 - an unreadable settings file never turns scripts on
-        return False
+    head runs the install outside the son sandbox. A settings file that came with the repo does not count."""
+    from hook_util import owner_setting  # noqa: PLC0415 - keep it out of module load
+    from miniyaml import TRUE_WORDS  # noqa: PLC0415
+    return owner_setting(repo, INSTALL_SCRIPTS_FIELD, "false").lower() in TRUE_WORDS
 
 
 def installer_env(source: dict[str, str], scripts: bool) -> dict[str, str]:

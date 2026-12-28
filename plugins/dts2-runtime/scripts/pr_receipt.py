@@ -193,8 +193,8 @@ def hook_enabled() -> bool:
 def template_push_enabled() -> bool:
     if os.environ.get("DTS2_SON") or os.environ.get("DTS2_SON_BRANCH_PREFIX"):
         return False
-    from lanes.planner import read_setting  # noqa: PLC0415 - only the push path needs it
-    return read_setting(Path.cwd(), SETTINGS_KEY, "false") == "true"
+    from hook_util import owner_setting  # noqa: PLC0415 - only the push path needs it
+    return owner_setting(Path.cwd(), SETTINGS_KEY, "false") == "true"
 
 
 def can_push_branch(branch: str, cross: str) -> bool:

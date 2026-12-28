@@ -166,6 +166,15 @@ class PrReceiptTests(unittest.TestCase):
         pushed: str = git(fx.bare, "rev-parse", f"refs/heads/{BRANCH}")
         self.assertEqual(pushed, git(fx.repo, "rev-parse", "HEAD"))
 
+    def test_a_tracked_settings_file_does_not_turn_the_push_on(self) -> None:
+        fx = Fixture(f"{MARKER}\n")
+        git(fx.repo, "add", ".claude/dts2-harness.local.md")
+        git(fx.repo, "commit", "-q", "-m", "settings")
+        result = fx.run()
+        self.assertIn("PR template staged", result.stderr)
+        self.assertEqual(git(fx.repo, "log", "-1", "--format=%s"), "settings")
+        self.assertEqual(git(fx.bare, "branch", "--list"), "")
+
     def test_existing_template_without_section_is_extended(self) -> None:
         fx = Fixture(f"{MARKER}\n")
         fx.write_local_template("## Notes\nkeep me\n")

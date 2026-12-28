@@ -14,6 +14,7 @@ from typing import Any, Final
 from helpers import PLUGIN_ROOT, make_tmp_home
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+from hook_util import owner_setting  # noqa: E402
 from lanes.planner import read_setting  # noqa: E402
 
 HOOKS: Final[Path] = PLUGIN_ROOT / "hooks"
@@ -198,6 +199,15 @@ class StateRootTests(unittest.TestCase):
         self.git("add", SETTINGS)
         self.assertEqual(read_setting(self.repo, "enabled", "true"), "true")
         self.assertEqual(read_setting(self.repo, "intake", "true"), "false")
+
+    def test_an_owner_setting_counts_only_from_the_users_own_file(self) -> None:
+        self.assertEqual(owner_setting(self.repo, "autonomy", "ask"), "ask")
+        self.write(SETTINGS, "---\nautonomy: \"unattended\"  # mine\nempty:\nlist: [a, b]\n---\nautonomy: other\n")
+        self.assertEqual(owner_setting(self.repo, "autonomy", "ask"), "unattended")
+        for field in ("missing", "empty", "list"):
+            self.assertEqual(owner_setting(self.repo, field, "ask"), "ask", field)
+        self.git("add", SETTINGS)
+        self.assertEqual(owner_setting(self.repo, "autonomy", "ask"), "ask")
 
     def stop(self) -> str:
         self.write("changed.txt", os.urandom(4).hex())
