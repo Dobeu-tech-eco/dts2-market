@@ -32,6 +32,7 @@ FAKE_BIN_VARS: Final[tuple[str, ...]] = ("DTS2_CLAUDE_BIN", "DTS2_GH_BIN", "DTS2
 SANDBOX_TOOLS: Final[dict[str, str]] = {"linux": "bwrap", "darwin": "sandbox-exec"}
 SANDBOX_OVERRIDE: Final[str] = "DTS2_SANDBOX_BIN"
 SOCAT_TOOL: Final[str] = "socat"  # the sandbox's network proxy helper on Linux
+SANDBOX_FIX: Final[str] = "Fix (Debian, Ubuntu): sudo apt install bubblewrap socat"
 SRT_TOOL: Final[str] = "srt"  # Anthropic sandbox-runtime CLI: the same sandbox the Claude Code session starts
 UNSHARE_TOOL: Final[str] = "unshare"
 TRUE_BIN: Final[str] = "/bin/true"
@@ -124,6 +125,18 @@ def check_claude() -> dict[str, str]:
     return check("claude", PASS, f"version {'.'.join(map(str, version))}")
 
 
+def check_gh() -> dict[str, str]:
+    """gh is needed only to open and sweep pull requests, so its absence warns and never fails."""
+    cmd: list[str] | None = binary("DTS2_GH_BIN", "gh")
+    if cmd is None:
+        return check("gh", WARN, "gh CLI not found; anything that opens a pull request needs it (https://cli.github.com)")
+    code, out = tool_version(cmd)
+    version = parse_version(out)
+    if code != 0 or version is None:
+        return check("gh", WARN, f"`gh --version` failed: {out[:80] or 'no output'}")
+    return check("gh", PASS, f"version {'.'.join(map(str, version))}; sign-in not checked, run `gh auth status`")
+
+
 def check_sandbox() -> dict[str, str]:
     override: str | None = os.environ.get(SANDBOX_OVERRIDE)
     tool: str | None = override or SANDBOX_TOOLS.get(sys.platform)
@@ -142,7 +155,8 @@ def check_helper_tools() -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for tool in ("bwrap", SOCAT_TOOL):
         found: str | None = shutil.which(tool)
-        rows.append(check(tool, PASS, found) if found else check(tool, WARN, f"{tool} not found; the sandbox needs it on Linux"))
+        missing: str = f"{tool} not found; the sandbox needs it on Linux, and /dt:run stops without it. {SANDBOX_FIX}"
+        rows.append(check(tool, PASS, found) if found else check(tool, WARN, missing))
     return rows
 
 
@@ -298,12 +312,13 @@ def check_api_keys() -> list[dict[str, str]]:
             continue
         found, source = api_keys.resolve_key(profile)
         status: str = PASS if found is not None or name not in in_roster else WARN
-        rows.append(check(f"api-key {name}", status, f"set ({source})" if found is not None else "missing"))
+        rows.append(check(f"api-key {name}", status, f"set ({source})" if found is not None else "missing"
+                          + ("" if name in in_roster else " (not needed: this agent is not in your roster)")))
     return rows
 
 
 def run_checks() -> list[dict[str, str]]:
-    return [check_python(), check_git(), check_claude(), check_sandbox(), *check_helper_tools(), check_auth(), check_platform(), check_host(), check_fake_env(),
+    return [check_python(), check_git(), check_claude(), check_gh(), check_sandbox(), *check_helper_tools(), check_auth(), check_platform(), check_host(), check_fake_env(),
             check_agent_rules(), *check_api_keys()]
 
 
