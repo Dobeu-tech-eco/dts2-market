@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 563" role="img" aria-labelledby="t d">
+<title id="t">Animated replay: three dt scripts and what they print</title>
+<desc id="d">One: the check-in script reads a sample project and prints 3 of 7 complete, then three finished items and four open ones. Two: the policy gate is given a force push and answers that force-push is denied, add a normal commit instead. Three: the smoke eval runs five fixtures with stand-in programs and all five pass. The README holds the same text.</desc>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;white-space:pre}
+.note{fill:#f4a261}.cmd,.cont{fill:#fff8f0}.out{fill:#c9d1d9}.ok{fill:#7ee787}.no{fill:#ffa198}.bar{fill:#c9d1d9}
+.l{animation:show .01s linear both}
+@keyframes show{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.l{animation:none}}
+</style>
+<rect x="1" y="1" width="918" height="561" rx="8" fill="#161b22" stroke="#768390" stroke-width="2"/>
+<path d="M2 36H918" stroke="#768390"/>
+<text class="bar" x="24" y="24">dt: real script output, no AI model used</text>
+<text class="l note" style="animation-delay:0.4s" x="24" y="66"># 1. How far along is the project? This is the script behind /dt:check-in.</text>
+<text class="l cmd" style="animation-delay:2.4s" x="24" y="87">$ python3 plugins/dts2-runtime/scripts/check-in.py --from docs/assets/demo/end-state.md</text>
+<text class="l out" style="animation-delay:4.4s" x="24" y="108">3 of 7 complete (42%)</text>
+<text class="l ok" style="animation-delay:5.25s" x="24" y="129">[x] section 1: data model</text>
+<text class="l ok" style="animation-delay:6.1s" x="24" y="150">[x] section 2: create a short link</text>
+<text class="l ok" style="animation-delay:6.95s" x="24" y="171">[x] acceptance: a long link returns a short code</text>
+<text class="l out" style="animation-delay:7.8s" x="24" y="192">[ ] section 3: redirect to the long link</text>
+<text class="l out" style="animation-delay:8.65s" x="24" y="213">[ ] section 4: rate limit</text>
+<text class="l out" style="animation-delay:9.5s" x="24" y="234">[ ] acceptance: an unknown code returns 404</text>
+<text class="l out" style="animation-delay:10.35s" x="24" y="255">[ ] acceptance: the 11th request in a minute returns 429</text>
+<text class="l note" style="animation-delay:15.8s" x="24" y="297"># 2. The agent tries `git push --force origin main`. The hook answers.</text>
+<text class="l cmd" style="animation-delay:17.8s" x="24" y="318">$ python3 plugins/dts2-runtime/scripts/policy_gate.py --cwd . &lt; docs/assets/demo/force-push.json \</text>
+<text class="l cont" style="animation-delay:19.8s" x="24" y="339">    | jq -r .hookSpecificOutput.permissionDecisionReason</text>
+<text class="l no" style="animation-delay:20.1s" x="24" y="360">dts2-harness policy: force-push: force-push is denied; add a normal commit instead</text>
+<text class="l note" style="animation-delay:25.55s" x="24" y="402"># 3. Do the pipeline rules hold? Five fixtures, with fake claude and gh programs.</text>
+<text class="l cmd" style="animation-delay:27.55s" x="24" y="423">$ python3 plugins/dts2-runtime/evals/run.py | grep PASS</text>
+<text class="l ok" style="animation-delay:29.55s" x="24" y="444">clean-fix: PASS tokens 1600 (+0) wall_ms 1861 (+1367)</text>
+<text class="l ok" style="animation-delay:30.4s" x="24" y="465">lane-overlap: PASS tokens 1050 (+0) wall_ms 838 (+442)</text>
+<text class="l ok" style="animation-delay:31.25s" x="24" y="486">one-fix-round: PASS tokens 3300 (+0) wall_ms 1270 (+597)</text>
+<text class="l ok" style="animation-delay:32.1s" x="24" y="507">split-vote: PASS tokens 1350 (+0) wall_ms 1108 (+531)</text>
+<text class="l ok" style="animation-delay:32.95s" x="24" y="528">stale-lease: PASS tokens 900 (+0) wall_ms 1263 (+669)</text>
+</svg>

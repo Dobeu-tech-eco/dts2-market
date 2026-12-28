@@ -25,8 +25,11 @@ Use this page when a skill, a plan or a review uses a word you do not recognise.
 | verifier | The read-only role that runs the configured build, type, lint and test commands and collects evidence. It never fixes. | tester, QA agent |
 | scout | The read-only role that sizes a repository and recommends a team tier before planning. | explorer, surveyor |
 | auditor | The read-only role that inventories a machine's agent tooling against a profile. | inspector, scanner |
+| incident-reviewer | The read-only role that finds the root cause of open incidents and proposes lessons. It never edits. | investigator, analyst |
 | fixer | The fresh-context role that takes fix round 2 on the same failure with the hypothesis the lead picked. | debugger, patcher |
-| council | Five frontier seats that sit only after three failed autopilot rounds, vote blind, and are decided by the Chairman. | panel, jury, committee |
+| seat | One place in a review, vote or build, filled by one provider and model for one run. | slot, position |
+| council | Five frontier seats that sit only after three failed rounds of the normal vote in `autopilot` or `ask-expert`, vote blind, and are headed by the Chairman. | panel, jury, committee |
+| Chairman | The newest generally available frontier Claude model, looked up at each run. It heads the council and breaks ties, and never holds a voter seat. | judge, president |
 | end state | The approved description of done for a project, with numbered sections, kept in `.harness/end-state.md`. | spec, PRD, requirements doc |
 | receipt | The record that closes a run: tests run, merge danger, evidence, verdict, approver, open risks and rollback point. | summary, report, changelog |
 | stack review | Claude Code's `/code-review --stack`, run at the ship checkpoint before the commit when Claude leads and the run builds on another unmerged branch. It reviews the whole stack in one pass. | chain review, stacked review |
@@ -39,9 +42,11 @@ Use this page when a skill, a plan or a review uses a word you do not recognise.
 | trap | A choice on the roadmap that looks tempting but is probably a mistake, recorded with `gap_research.py trap` and closed before the roadmap locks. | risk, red flag, gotcha |
 | Done log | The `## Done` list in `.harness/state.md`: one line per section or item that is already built, so no run builds it twice. | history, logbook, journal |
 | gap research | A pass of `/dt:loop` that reads the end state and records missing sections, criteria and useful features as suggestions in `.harness/research/gaps.jsonl`. | audit, brainstorm, backlog |
+| companion skill | Another publisher's skill that the harness installs into the project or calls by name. Its text is never stored in this repository. | bundled skill, dependency |
+| checkpoint | A point where a run stops and waits for a person: the plan checkpoint and the ship checkpoint. In `autopilot` and `dpp` a vote takes its place. | gate, milestone |
 | lesson | A rule learned from a run and stored in `.harness/lessons.md` for every later run to read. | memory, note, insight |
 | incident | A recorded harness failure that `incidents.py` tracks until a review finds its root cause. | bug, outage, error |
-| one-way door | A change that cannot be undone after it lands, such as a merge to public `main`, a published release or pushed history. | irreversible-ish, risky change |
+| one-way door | A change that cannot be undone after it lands, such as a merge to public `main`, a published release or pushed history. | irreversible change, risky change |
 | two-way door | A change that can be reverted cheaply, such as a local edit, a draft pull request or a branch. | safe change, minor change |
 | merge danger | The pull request line that names the door type and the blast radius: who or what breaks if the change is wrong. | risk level, severity |
 | instruction edition | The generated copy of the plugin in `plugins/dts2-harness/`, written by `directory_edition.py`. | lite version, docs build |
