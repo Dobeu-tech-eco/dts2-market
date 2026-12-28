@@ -171,6 +171,7 @@ There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and 
 | [Glossary](GLOSSARY.md) | One meaning for each word the harness uses |
 | [Plugin changelog](plugins/dts2-runtime/CHANGELOG.md) | Every release, newest first |
 | [Marketplace changelog](CHANGELOG.md) | Marketplace-level changes |
+| [Roadmap](ROADMAP.md) | What is still to do, and why |
 | [Contributing](CONTRIBUTING.md) | What is wanted, how to set up and test |
 | [Security](SECURITY.md) | How to report a security problem privately |
 

@@ -1,0 +1,56 @@
+# Roadmap
+
+What is still to do, and why. Finished work is in the [plugin changelog](plugins/dts2-runtime/CHANGELOG.md), not here.
+
+## For people
+
+This is a list of open work, not a promise. There are no dates. Items near the top help the most people. To suggest something or say an item matters to you, [open an issue](https://github.com/Dobeu-tech-eco/dts2-marketplace/issues).
+
+## For agents
+
+- List only work that is not done. When an item ships, delete its row in the same pull request and add the change to the changelog.
+- Every row needs a reason. Check each row against the code before you add or keep it.
+- Never describe an unfixed security problem here. Follow [SECURITY.md](SECURITY.md).
+
+## First use
+
+| Item | Why |
+|---|---|
+| Put a repo's permission settings back when a run ends | `/dt:run` writes them so it can work without a prompt at every step. Today they stay until you restore the backup by hand. |
+| A shorter first setup | The full interview is a lot to ask before the first result. |
+| Offer setup before the optional Composio question in `/dt:go` | A new repo is asked about an add-on first. |
+| Ask before setup installs the code review skill | It is the one thing setup installs before you answer anything. |
+| A small practice project | It lets people try a run without risking real code. |
+
+## Commands
+
+| Item | Why |
+|---|---|
+| Remove `/dt:ship` | It was kept for one release after `/dt:deliver` replaced it. |
+| Decide whether `dpp`, `dpp-full` and `fullauto` should be one command | They run the same skill with different settings, and the names say little to a new user. |
+| Use the default branch for parallel runs when a repo has no `dev` branch | The scaffold sets `dev`, so many repos must edit the config before their first merge. |
+
+## Trust and data
+
+| Item | Why |
+|---|---|
+| One command that shows and deletes what `dt` has stored | Notes and logs stay until you find and delete them. |
+| Remove old logs after a set time | Nothing expires today. |
+| Publish what a run costs, measured on real tasks | The README cannot answer that question yet. |
+| Compare `dt` with plain Claude Code on the same tasks | There is no measured evidence either way. |
+
+## Platforms
+
+| Item | Why |
+|---|---|
+| Run each agent profile once and record the result | Some profiles were written from documentation only. [Runtimes](plugins/dts2-runtime/docs/RUNTIMES.md) says which. |
+| Test `install.ps1` in the Windows CI job | It has no automated test. |
+| Detect GitHub Copilot by its own command | It counts as installed when only `gh` is. |
+
+## Upkeep
+
+| Item | Why |
+|---|---|
+| Tag releases | The repository has none, so a version cannot be linked or pinned by tag. |
+| Move settings and environment variables out of the plugin README | It is both a first page and a full manual, which makes it long for both. |
+| Read the new marketing context file name in `/dt:gtm` | The upstream skills now write `.agents/product-marketing.md` and treat the old name as legacy. |
