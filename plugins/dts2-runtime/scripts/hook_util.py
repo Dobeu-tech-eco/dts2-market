@@ -6,7 +6,8 @@ lessons-tail N                              scope-check --lessons JSON on stdin 
 open-items FILE N                           the last N `- ` bullets under the `## Open items` heading of FILE
 open-action-items FILE N                    the first N open rows of an action-items table
 stop-timeout HOOKS_JSON DEFAULT             the Stop hook timeout from hooks.json, DEFAULT when unreadable
-block-reply                                 red-check output on stdin -> the Stop `decision: block` JSON"""
+block-reply                                 red-check output on stdin -> the Stop `decision: block` JSON
+typed-prompt                                a UserPromptSubmit payload on stdin, printed back only when no part of it is machine text"""
 from __future__ import annotations
 
 import json
@@ -21,11 +22,38 @@ ROW_START: Final[re.Pattern[str]] = re.compile(r"^(open|done)")
 BLOCK_TAIL_CHARS: Final[int] = 2000
 BLOCK_REASON: Final[str] = "dts2-harness stop checks are red; fix before stopping:\n"
 ROW_WINDOW: Final[int] = 3
+# UserPromptSubmit also fires on turns nobody typed. Claude Code wraps those in one of these tags; `poll_event` is the `source`
+# older versions set on code output.
+MACHINE_TAG: Final[str] = (r"(?:<(?:task-notification|cross-session-message|webhook-payload|teammate-message|routine-fire-payload|"
+                           r"github-trigger-context)\b|\[SYSTEM NOTIFICATION\b)")
+MACHINE_ANYWHERE: Final[re.Pattern[str]] = re.compile(MACHINE_TAG)
+MACHINE_START: Final[re.Pattern[str]] = re.compile(r"(?:\s*<system-reminder>.*?</system-reminder>)*\s*" + MACHINE_TAG, re.S)
+MACHINE_SOURCES: Final[frozenset[str]] = frozenset({"poll_event"})
 
 
 def read_text(path: str) -> str:
     with open(path, encoding=ENCODING, errors="replace") as handle:
         return handle.read()
+
+
+def machine_prompt(payload: Any, anywhere: bool = False) -> bool:
+    """True when a UserPromptSubmit payload is a machine turn: its text starts with a machine tag (after any system reminder).
+    `anywhere` is the strict form for approvals: a tag in any place makes the turn machine text."""
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("source") in MACHINE_SOURCES:
+        return True
+    prompt: Any = payload.get("prompt")
+    if not isinstance(prompt, str):
+        return False
+    return (MACHINE_ANYWHERE.search(prompt) if anywhere else MACHINE_START.match(prompt)) is not None
+
+
+def typed_prompt() -> int:
+    raw: str = sys.stdin.read()
+    if not machine_prompt(json.loads(raw), anywhere=True):
+        sys.stdout.write(raw)
+    return 0
 
 
 def json_field(args: list[str]) -> int:
@@ -123,6 +151,8 @@ def main(argv: list[str]) -> int:
             return stop_timeout(rest[0], rest[1])
         if verb == "block-reply":
             return block_reply()
+        if verb == "typed-prompt":
+            return typed_prompt()
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return 1
     print(__doc__, file=sys.stderr)

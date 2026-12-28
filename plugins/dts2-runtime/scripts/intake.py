@@ -15,6 +15,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
+from hook_util import machine_prompt  # noqa: E402
 
 FOLD: Final[str] = "fold"
 CLARIFY: Final[str] = "clarify"
@@ -276,12 +277,13 @@ def context_text(item: dict[str, Any], budget: int = QUESTION_BUDGET) -> str:
 
 
 def prompt_from_stdin() -> str:
+    """The typed prompt of a hook payload; empty for a machine turn (a task result, a message from another session)."""
     raw: str = sys.stdin.read()
     try:
         data: Any = json.loads(raw)
     except ValueError:
         return ""
-    value: Any = data.get(HOOK_FIELD) if isinstance(data, dict) else None
+    value: Any = data.get(HOOK_FIELD) if isinstance(data, dict) and not machine_prompt(data) else None
     return value if isinstance(value, str) else ""
 
 
