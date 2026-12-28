@@ -1,0 +1,23 @@
+{
+  "name": "dts2",
+  "owner": {
+    "name": "Dobeu Tech Solutions LLC",
+    "url": "https://dobeu.net"
+  },
+  "metadata": {
+    "description": "A Dobeu Tech Solutions LLC product. Claude Code plugins from Dobeu Tech Solutions LLC (https://dobeu.net)."
+  },
+  "plugins": [
+    {
+      "name": "dt",
+      "source": "./plugins/dts2-runtime",
+      "description": "A Claude Code harness that turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail.",
+      "version": "6.8.3",
+      "author": {
+        "name": "Dobeu Tech Solutions LLC",
+        "url": "https://dobeu.net"
+      },
+      "homepage": "https://dobeu.net"
+    }
+  ]
+}
