@@ -118,6 +118,9 @@ def main() -> int:
     parser.add_argument("--max-builders", type=int, default=4)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    for repo in args.repos:
+        if not Path(repo).is_dir():
+            parser.error(f"{repo} is not a folder")
     reports: list[dict[str, object]] = [size_repo(Path(r).resolve(), args.max_builders) for r in args.repos]
     if args.json:
         print(json.dumps(reports if len(reports) > 1 else reports[0], indent=2))

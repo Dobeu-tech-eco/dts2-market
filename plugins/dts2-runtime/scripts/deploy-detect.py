@@ -90,6 +90,8 @@ def main() -> int:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", help="repo root to inspect")
     args: argparse.Namespace = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     json.dump(detect(Path(args.repo)), sys.stdout)
     sys.stdout.write("\n")
     return 0

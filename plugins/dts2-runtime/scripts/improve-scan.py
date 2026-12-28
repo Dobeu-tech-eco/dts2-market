@@ -468,6 +468,8 @@ def main() -> int:
     parser.add_argument("--cwd", default=".", help="repo directory to audit")
     parser.add_argument("--home", default=None, help="home directory holding user-level Claude settings")
     args = parser.parse_args()
+    if not Path(args.cwd).is_dir():
+        parser.error(f"{args.cwd} is not a folder")
     cwd: Path = Path(args.cwd)
     home: Path = Path(args.home) if args.home else Path.home()
     state: dict[str, Any] = scan_state(cwd, home)

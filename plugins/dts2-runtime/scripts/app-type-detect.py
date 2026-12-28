@@ -221,6 +221,8 @@ def main() -> int:
     parser.add_argument("--type", choices=APP_TYPES, default=None, help="use this type instead of detecting it")
     parser.add_argument("--table", action="store_true", help="print the readiness table as markdown instead of JSON")
     args: argparse.Namespace = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"{args.repo} is not a folder")
     result: dict[str, Any] = detect(Path(args.repo), args.type)
     if args.table:
         sys.stdout.write(render_table(result["rows"]))
