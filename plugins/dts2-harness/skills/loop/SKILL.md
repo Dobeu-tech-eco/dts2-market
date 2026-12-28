@@ -1,9 +1,9 @@
 ---
 name: loop
-description: "Research one role instruction on a frozen receipt batch with fixed token and time caps, one metric, and mechanical keep or revert. Proposes improvements for dt:deliver; never approves effects."
+description: "Improve one role instruction by measured experiment. Replays past receipts under fixed token and time caps and keeps a change only if one metric improves. Proposes it for dt:deliver; never approves effects."
 ---
 
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Loop — bounded research on one role
 

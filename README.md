@@ -5,7 +5,7 @@
 [<img src="brand/dobeu-horizontal.png" alt="Dobeu Tech Solutions LLC" width="180">](https://dobeu.net)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-5A4FAB)
-![Version 6.8.3](https://img.shields.io/badge/version-6.8.3-6B5CE7)
+![Version 6.9.0](https://img.shields.io/badge/version-6.9.0-6B5CE7)
 
 ## For people
 
@@ -73,12 +73,12 @@ The sample project is made up and lives in [docs/assets/demo](docs/assets/demo).
 
 | When | What changes |
 |---|---|
-| You install it | Its hooks run in every project. They check git and deploy commands, and run your type check and lint on changed files when a turn ends. In a repo with a `.harness/` folder they also save a handoff note. A refused command is logged in `.harness/`. Some state goes in `~/.dts2/`. |
+| You install it | Its hooks run in every project. They check git and deploy commands, and run your type check and lint on changed files when a turn ends. In a repo you set up they also save a handoff note, and log the reason for each refused command, in `.harness/`. Some state goes in `~/.dts2/`. |
 | You run `/dt:onboard` | It copies the `dt` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It asks first, and moves any skill it replaces into that tool's `skills-archive` folder. |
 | You run `/dt:setup` in a repo | The first time, it installs a code review skill and shows what it finds. After you approve the end state, it writes `.harness/`, `.claude/dts2-harness.local.md`, lines in `.gitignore`, a marked block in `CLAUDE.md` or `AGENTS.md`, and starter CI and runbook files where none exist. |
 | You run `/dt:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dt` version and installs it. It also writes a permission profile to `.claude/settings.local.json`, so a run does not stop at every permission prompt, and keeps a backup next to it. |
 
-It does not send your code, prompts or usage to Dobeu ([privacy](PRIVACY.md)). To turn the hooks off in one repo, set `enabled: false` in `.claude/dts2-harness.local.md`.
+It does not send your code, prompts or usage to Dobeu ([privacy](PRIVACY.md)). To turn the hooks off in one repo, set `enabled: false` in `.claude/dts2-harness.local.md`. That works only while git does not track the file.
 
 ### Update
 
@@ -148,8 +148,9 @@ There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and 
 
 ## Known limits
 
+- The hooks help an honest agent avoid mistakes. They are not a lock. Protect your main branch on GitHub too.
 - In a new, empty repo, do the first push yourself in your own terminal (`git push -u origin main`). The hooks can refuse it, and no approval covers it.
-- The hooks need `python3`. If it is missing, the merge and command checks do not run.
+- The hooks need `python3`. If it is missing, the merge and command checks do not run, and `dt` says so when a session starts.
 - Parallel runs need Linux, macOS, WSL or Docker for the full sandbox. On native Windows they run without one and need your written approval first.
 - Login state for gemini, grok, muse and opencode is self-reported by you. The harness cannot verify it.
 - Impeccable and marketing-skills are external plugins. The harness uses them when installed and does not bundle them.

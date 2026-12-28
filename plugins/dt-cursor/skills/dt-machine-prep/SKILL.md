@@ -16,11 +16,11 @@ Phase files for this command are in `$PLUGIN/skills/dt-machine-prep/`.
 
 Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls are `CURSOR_UNSUPPORTED` even after a permission phrase is recorded.
 
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Machine prep — scan, prune, set up
 
-Follows the agent-startup-blueprint rules. Prune means disable, never delete. Credentials are never read or printed.
+Compares your setup to a blueprint profile (the plugins to keep and the size limits). Prune means disable, never delete. Credentials are never read or printed.
 
 Scope: this skill handles the machine-level budget (claude.ai synced plugins, sync settings, context size, forbidden symlinks). It does not pick which copy of a duplicate plugin, skill, agent or MCP server to keep, because that depends on which agents are on the roster. That scrub runs in `/dt-setup` Round 2d once the roster is confirmed, with `context_scrub.py`, and it covers every rostered agent the same way. If the user has no roster yet, finish this skill's budget steps and point them to `/dt-setup`; do not dedupe plugins or agents here.
 
@@ -29,6 +29,7 @@ Python: use `python3`; on Windows try `python` then `py -3`.
 ## 1. Detect the environment
 Run `python3 "$PLUGIN/scripts/dt_gate.py" bridge env-detect.py`.
 - If `wsl` is true and `claudeWrapsWindows` is true, the live Claude home is the Windows one. Run later steps with `--claude-home /mnt/c/Users/<user>/.claude`, or run them from Windows. Tell the user which home you are changing.
+- When `CLAUDE_CONFIG_DIR` is set, that folder is the Claude home and the script uses it.
 - Never sync or copy agents, skills, plugins, or rules between the Windows and WSL homes.
 
 ## 2. Audit (read-only)
@@ -47,7 +48,7 @@ Then explain where plugins are coming from, because this is why disabled plugins
 
 Then report agents in two separate counts, because the blueprint's 4-agent rule covers only one of them:
 - `claudeUserAgents` — files in `~/.claude/agents/`. This is the blueprint's 4-agent budget. These never sync to or from claude.ai.
-- `claudePluginAgents` and `pluginAgentsBySource` — agents that come inside enabled plugins, including every synced plugin. claude.ai has no separate agent sync; agents arrive only inside plugins, so turning off `syncClaudeAiPlugins` (or disabling the synced plugin) removes them. Budget is 6, which is exactly dts2-harness's own team (lead, builder, reviewer, verifier, scout, auditor). Name the top sources so the user sees which plugins cost the most.
+- `claudePluginAgents` and `pluginAgentsBySource` — agents that come inside enabled plugins, including every synced plugin. claude.ai has no separate agent sync; agents arrive only inside plugins, so turning off `syncClaudeAiPlugins` (or disabling the synced plugin) removes them. Budget is 8, which is exactly this plugin's own roles (lead, builder, fixer, reviewer, verifier, scout, auditor, incident-reviewer). Name the top sources so the user sees which plugins cost the most.
 - `syncClaudeAiSkills` and `syncedSkillsOnDisk` — claude.ai skills sync separately from plugins into `~/.claude/skills/synced/`. Report only; turning it off also removes always-synced skills such as pdf and xlsx, so leave that choice to the user (`"syncClaudeAiSkills": false` in user settings).
 
 ## 3. Pick a tier
@@ -83,8 +84,7 @@ During the approved apply, run `python3 "$PLUGIN/scripts/dt_gate.py" bridge doct
 
 ## 6. Set up the slim startup
 - Confirm `dt@dts2` is enabled and `harness@harness`, `dts2@dts2` and `dts2-harness@dts2` (the old names) are disabled, so agents are not duplicated.
-- Point the user to the blueprint repo's `apply.ps1` (Windows) or `apply.sh` (WSL/Linux) for Codex agents and the weekly budget audit, if they want those too.
-- Remind them to restart Claude Code and to sign in with `claude auth login` on the binary they actually run.
+- Remind them to restart Claude Code and to sign in with `claude auth login` on the binary they actually run. Then `/dt-setup` in a repo is the next step.
 
 ## 7. Add the planning and PR rules to CLAUDE.md
 The rules ask for short scannable plans (files and a check per step, assumptions, numbered open questions with a default), a Merge danger line on every PR (one-way or two-way door, and the blast radius), and a check instead of a new prose rule when a mistake recurs.
@@ -96,5 +96,6 @@ The block sits between `<!-- dts2-plan-rules:start -->` and `<!-- dts2-plan-rule
 
 ## Guardrails
 - Never uninstall. Uninstall only if the user names the plugin and says uninstall.
+- A keep-set plugin that is not installed is only reported (`missingFromKeepSet`). It is never enabled or installed, and the user does not need it.
 - Never edit `.claude.json`, `auth.json`, or any credential file.
 - Never write API keys.

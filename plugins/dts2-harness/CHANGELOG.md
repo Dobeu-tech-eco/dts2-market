@@ -7,6 +7,45 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed twice: `dts2-harness` became `dts2` in 4.0.0 and `dts2` became `dt` in 5.0.0. Older entries keep the command names that were current at the time.
 
+## [6.9.0]
+
+_Released 2026-12-28_
+
+A review of the whole plugin: first use, hooks, commands, docs and tests. Nothing breaking. Three defaults changed: skill sync shows its plan and needs `--apply`, the context guard stays quiet in repos you never set up, and `.harness/checks.sh` runs only where you set the plugin up yourself.
+
+### Added
+- Root `README.md` rewritten: who it is for, one next step, real script output, what it changes on your machine and how to undo it. A short terminal animation with a full text version.
+- `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`, issue forms, `llms.txt` and a social preview image.
+- `dt` says so at session start when Python 3 is missing and the guards are off.
+- Doctor checks `gh` and says how to fix a missing sandbox. Setup ends with what to run next.
+- `install.sh` and `install.ps1` read `DTS2_INSTALL_DIR`. `DTS2_HOME` stays the state folder.
+
+### Changed
+- Hooks start Python only when there is something to judge, so they take less time in every repo, and much less in a repo you never set up.
+- Hooks write state only at the root of a repo you set up. A bare `.harness` folder no longer counts as setup.
+- Messages from other agents, sessions and tools are not recorded as your prompts and do not lock a roadmap.
+- `/dt:onboard`, `/dt:setup` and `/dt:model` show the plan and ask before they update your other agent tools. A skill that differs is moved to `skills-archive`, never deleted, and `config.toml` keeps a backup.
+- Each merge guard refusal says what to do next.
+- `/dt:machine-prep` no longer enables plugins you have not installed.
+- Clearer slash-menu descriptions for `run`, `dpp`, `dpp-full`, `fullauto`, `loop`, `learn` and `evolve`. `gtm` uses the current marketing skill names.
+- The Cursor package carries the plugin's version. The directory edition no longer claims to upgrade itself or to install outside skills.
+- `make test` runs the whole suite with pytest when it is installed, and test runs clean up their temporary folders.
+
+### Fixed
+- Read-only `gh` loops, read-only `gh api` calls with a quoted variable, and plain notes that mention push or merge are no longer refused.
+- Running the installer from the installed folder no longer removes the install.
+- `env-detect.py` reads only the start of the `claude` program, not all of it. Machine prep and env-detect honor `CLAUDE_CONFIG_DIR`.
+- Scripts given a folder that does not exist say so and exit 2. `ensure-ignored`, `clarity-score` and `pr_loop.py check` print a message instead of a traceback.
+- Docs: corrected command counts, approval kinds, provider models, lane syntax, update steps, the Windows sandbox and what onboard, setup and run change. `main` is the integration branch.
+- Broken table rows and dark-theme diagram outlines.
+
+### Security
+- Approvals and guard off switches count only in a settings file that git does not track.
+- The PR receipt hook runs only in repos that use the harness, respects `enabled: false`, and uses only the run's own receipt.
+- The knowledge store token is sent only over https and never follows a redirect.
+- Refusal logs keep the reason and the command's name, not its text. Logs, the prompt queue and the fleet folder are readable only by you, and setup keeps them out of git.
+- Every role that reads the repository treats its text as data, not instructions. The scaffolded CI pins `actions/checkout` to a commit.
+
 ## [6.8.3]
 
 _Released 2026-12-28_

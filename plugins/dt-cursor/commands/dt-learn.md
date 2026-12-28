@@ -1,6 +1,6 @@
 ---
 name: dt-learn
-description: "Run the /dt-learn procedure shipped in this plugin. Consolidate reviewer and verifier findings into durable per-repo lessons in .harness/lessons.md that future runs read, and prune stale ones. Use after runs, or for learn from this, learn promote L-NNN, remember this mistake,..."
+description: "Run the /dt-learn procedure shipped in this plugin. Turn review and verify findings into per-repo lessons that later runs read (.harness/lessons.md), and prune stale ones. Use after runs, or for learn from this, learn promote L-NNN, remember this mistake, or update lessons."
 ---
 
 ## Cursor procedure
@@ -15,7 +15,7 @@ Phase files for this command are in `$PLUGIN/skills/dt-learn/`.
 
 Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls are `CURSOR_UNSUPPORTED` even after a permission phrase is recorded.
 
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Learn — the harness lessons loop
 

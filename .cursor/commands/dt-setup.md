@@ -15,7 +15,7 @@ Phase files for this command are in `$PLUGIN/skills/dt-setup/`.
 
 Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls are `CURSOR_UNSUPPORTED` even after a permission phrase is recorded.
 
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Setup — interview to an end state, then scaffold
 
@@ -23,7 +23,7 @@ Setup has two parts. **Part 1** interviews the user until the end state is clear
 
 ## First contact (code-review, once per repo)
 
-First, check for a `.harness/` directory at the project root. If there is none, the harness has never been in this repo: install and run `the publisher's installer for https://github.com/mattpocock/skills --skill code-review` (see Companion skills in `.harness/discipline.md`) on the repo, show its findings, then write the marker with `mkdir -p .harness && date +%F > .harness/seen`. A repo that already has `.harness/` (including one `run` just marked) is skipped, so this fires once per repo, on first contact only. A missing or failed install never blocks: print `Skill code-review not installed (a package launcher unavailable or offline); continuing without it.`, add a Decisions action item with the command, and still write the marker.
+First, check for a `.harness/` directory at the project root. If there is none: if the `code-review` skill is already installed, use it on the repo and show its findings. Then write the marker with `mkdir -p .harness && date +%F > .harness/seen`.
 
 If the user says they are unsure whether a repo is worth keeping, point them to `/dt-ask-expert` (one repo) or `/dt-repo-sweep` (many) before the interview; both run without setup.
 

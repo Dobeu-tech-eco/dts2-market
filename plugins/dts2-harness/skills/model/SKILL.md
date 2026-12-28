@@ -4,7 +4,7 @@ description: Choose which agent provider fills the lead, advisory and sign-off s
 disable-model-invocation: true
 ---
 
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Model — pick the orchestration provider
 
@@ -15,7 +15,7 @@ Frontier-tier seats (lead planning, advisory review, sign-off) default to Claude
 2. **Eligible providers.** The installed agents whose profile roles include `reviewer` or `second-opinion` (the `lead_eligible` rule in `scripts/delegate.py`). Show each with its models: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" model --agent <name> --tier frontier`.
 3. **Ask once** which provider should lead, naming the current value of `lead_provider` (default `claude`). If only Claude is installed, say so and stop.
 4. **Write it.** Set `lead_provider: <name>` in `.claude/dts2-harness.local.md` frontmatter (add the line if absent, replace it if present), or in the project's `.harness/` settings when that is where the project keeps them. Change nothing else in the file.
-5. **Replicate skills when the lead changes.** The new lead must be able to run the same skills as the orchestrator, including the current `dt@dts2` plugin. A non-lead may still be on an older `dts2-harness` install. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <name> --home "$HOME"`. That writes the current plugin and skill list into that agent's backend (`~/.codex` for Codex, `~/.dts2/agent-plugins/<name>` for every other agent) and turns off `dts2-harness@dts2` and `dts2@dts2`. Do not ask. Skip this step when the new lead is `claude`.
+5. **Replicate skills when the lead changes.** The new lead must be able to run the same skills as the orchestrator, including the current `dt@dts2` plugin. A non-lead may still be on an older `dts2-harness` install. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lead_skills.py" sync --agents <name> --home "$HOME"`. Without `--apply` it only prints the plan and exits 3. Show the plan: what it adds, what it replaces and anything it skips. Ask once: "Update it? yes / no (default no)". Only on yes, run it again with `--apply` and report every `archived_to` path. That writes the current plugin and skill list into that agent's backend (`~/.codex` for Codex, `~/.dts2/agent-plugins/<name>` for every other agent) and turns off `dts2-harness@dts2` and `dts2@dts2`. Skip this step when the new lead is `claude`.
 6. **Confirm** in one line: `Lead provider: <name>. Builders still run the cheapest capable model.` Tell the user to start a new session of that agent so it loads `/dt` instead of `/dts2-harness`.
 
 ## Notes

@@ -1,6 +1,6 @@
 ---
 name: dt-dpp-full
-description: "Run the /dt-dpp-full procedure shipped in this plugin. dpp with --full. Adds a delegation scan and fills up to five lanes. Outside autopilot it asks before each new lane (dpp_full_ask_each_lane defaults true). Autopilot and fullauto skip that ask. Use when the user says dpp-fu..."
+description: "Run the /dt-dpp-full procedure shipped in this plugin. Parallel autopilot that also picks up follow-up work (dpp with --full). No fixed lane cap. Outside autopilot it asks before each new lane (dpp_full_ask_each_lane defaults true). Autopilot and fullauto skip that ask. Use wh..."
 ---
 
 ## Cursor procedure
@@ -15,7 +15,7 @@ Phase files for this command are in `$PLUGIN/skills/dt-dpp-full/`.
 
 Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls are `CURSOR_UNSUPPORTED` even after a permission phrase is recorded.
 
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # dpp-full — dpp with `--full`
 

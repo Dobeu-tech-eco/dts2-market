@@ -3,7 +3,7 @@ name: go
 description: Pick and run the next harness command from the repo's state, then repeat until a person is needed. A script chooses the route. Use when the user says go, what next, which command do I use, or take this repo forward. `status` shows the ladder; `stop` sets the stop file.
 ---
 
-> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Go: the next command, chosen from repo state
 

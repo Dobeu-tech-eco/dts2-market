@@ -1,6 +1,6 @@
 ---
 name: dt-dpp
-description: "Run the /dt-dpp procedure shipped in this plugin. Run several autopilot lanes in parallel as headless sons, one worktree each, under a head that plans lanes, supervises, serialises merges and writes one report. Use when the user says dpp, parallel autopilot, or work several ch..."
+description: "Run the /dt-dpp procedure shipped in this plugin. Work several open items at once, one headless Claude session and git worktree each, merged in order (parallel autopilot). Use when the user says dpp, parallel autopilot, or work several check-in items at once."
 ---
 
 ## Cursor procedure
@@ -15,11 +15,11 @@ Phase files for this command are in `$PLUGIN/skills/dt-dpp/`.
 
 Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls are `CURSOR_UNSUPPORTED` even after a permission phrase is recorded.
 
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # dpp — parallel autopilot under one head
 
-`/dt-dpp [dry-run] [--full] [resume]` is the head. Each lane is `/dt-autopilot --son <stamp>/<lane>` (autopilot §6) in its own worktree on `dts2/<stamp>/lane-<lane>` (the head works on `dts2/<stamp>/main`), run dir `.harness/runs/<stamp>/<lane>/`. The rules are `discipline.md`, the run and ship skills and autopilot §0–§5a; this file only says what the head does with them.
+`/dt-dpp [dry-run] [--full] [resume]` is the head. Each lane is `/dt-autopilot --son <stamp>/<lane>` (autopilot §6) in its own worktree on `dts2/<stamp>/lane-<lane>` (the head works on `dts2/<stamp>/main`), run dir `.harness/runs/<stamp>/<lane>/`. The rules are `discipline.md`, the run and deliver skills and autopilot §0–§5a; this file only says what the head does with them.
 
 ## 0. Pre-check
 

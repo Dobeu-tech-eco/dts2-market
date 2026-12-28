@@ -6,13 +6,13 @@ Which runtimes the harness supports and the exit codes each one reports. It is f
 
 ## For people
 
-`dpp` runs on all of these. Run `scripts/doctor.py` to see what your machine supports.
+`dpp` runs on all of these. On native Windows it first needs your `unsafe_no_sandbox` approval. Run `scripts/doctor.py` to see what your machine supports.
 
 | Platform | Sandbox | What `dpp` needs |
 |---|---|---|
 | Linux | `bwrap` + `socat` | nothing extra |
 | macOS | `sandbox-exec` | nothing extra |
-| Native Windows | none (Claude Code has no OS sandbox there) | Preflight records a sandbox fallback. The deny hook, tool allowlist, minimal env, `--setting-sources local` and the `settings.local.json` deny rules still apply |
+| Native Windows | none (Claude Code has no OS sandbox there) | Preflight records a sandbox fallback, and `spawn` needs the `unsafe_no_sandbox` approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist, minimal env, `--setting-sources local` and the `settings.local.json` deny rules still apply |
 | WSL2 | `bwrap` + `socat` | nothing extra; recommended on Windows for full sandboxing |
 | T3 Code | that of the machine the session runs on | see below |
 

@@ -1,4 +1,4 @@
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # Phase 1 — standing rules, inventory, buckets
 
@@ -32,7 +32,7 @@ python3 "$PLUGIN/scripts/dt_gate.py" bridge pr_sweep.py classify --inventory .ha
 ## Buckets
 Put each PR in exactly one bucket with one line of evidence. The script gives A to D and G; you settle E, F and H from its candidates and the diff.
 
-| | Bucket | Meaning | Action |
+| Letter | Bucket | Meaning | Action |
 |---|---|---|---|
 | A | GREEN | checks green, mergeable, not draft | merge |
 | B | NEEDS REBASE | conflicts or behind base, CI otherwise fine | worker rebases, re-run CI |

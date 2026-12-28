@@ -10,7 +10,7 @@ You describe the end state you want once. A scout sizes the job, a lead plans it
 
 ## Directory edition
 
-This folder is the instruction edition published to the Claude plugin directory. It contains skills, roles, and documents. It does not contain hooks or scripts. The directory accepts those only from a Verified organization.
+This folder is the instruction edition prepared for the Claude plugin directory. It contains skills, roles, and documents. It does not contain hooks or scripts. The directory accepts those only from a Verified organization.
 
 Follow each skill with Claude's own tools. When a step names a file under `scripts/` or `hooks/`, do the work the step describes and write the files it names. Configure remote connections through Claude Code. Enter credentials only in the masked configuration field for the connection. Do not download a program and run it.
 
@@ -57,10 +57,11 @@ Update:
 
 ```
 /plugin marketplace update dts2
+claude plugin update dt@dts2
 /reload-plugins
 ```
 
-The check that runs before every run command also refreshes marketplaces and upgrades the plugin in place when a newer version is published. It writes a handoff first, and the next run finishes the upgrade.
+Run the middle line in your shell, not inside Claude Code. The first line refreshes the catalog; the second moves your installed plugin.
 
 Uninstall:
 
@@ -70,6 +71,8 @@ Uninstall:
 ```
 
 Uninstalling leaves your repos alone. `.harness/` folders, `.claude/dts2-harness.local.md` and `~/.dts2/` stay until you delete them.
+
+It also leaves the permission profile that `/dt:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added.
 
 ### Coming from dts2 or dts2-harness
 
@@ -94,7 +97,7 @@ This edition does not include Python scripts or shell hooks. The full harness, w
 
 ## Quick start
 
-1. `/dt:onboard` explains the roles and commands and recommends where to start. It changes nothing until you pick.
+1. `/dt:onboard` explains the roles and commands and recommends where to start. If it finds other agent tools, it offers to copy the plugin and your `~/.claude/skills` into them and asks first. A skill it replaces there is moved to that tool's `skills-archive` folder. For Codex it also edits `~/.codex/config.toml`.
 2. `/dt:setup` (in a repo) interviews you until you approve an end state, then scaffolds `.harness/`. Pass several paths, or a workspace file, for a multi-repo project.
 3. `/dt:run add rate limiting to the public API` plans the work. You answer `approve`, `edit` or `stop` at the plan, let it build, then answer again at the ship summary.
 4. `/dt:check-in` shows progress against the end state, such as `3 of 8 complete`. It is read-only.
@@ -136,7 +139,7 @@ Which command to use when: [docs/GUIDE.md](docs/GUIDE.md). Exact invocation of e
 Plugin contents:
 
 - Roles: lead, builder, fixer, reviewer, verifier, scout, auditor, incident-reviewer
-- Skills: onboard, composio, machine-prep, setup, run, learn, evolve, loop, gtm, sdk, action-items, model, find-skills, check-in, ship, feature, autopilot, dpp, dpp-full, fullauto, ask-expert, repo-sweep, pr-sweep, fleet, cooldown, knowledge, incidents, steer, go
+- Skills: onboard, composio, machine-prep, setup, run, learn, evolve, loop, gtm, sdk, action-items, model, find-skills, deliver, check-in, ship, feature, autopilot, dpp, dpp-full, fullauto, ask-expert, repo-sweep, pr-sweep, fleet, cooldown, knowledge, incidents, steer, go
 - Hooks: session start (lessons, cooldowns), prompt intake, pre-compact handoff, stop checks (typecheck and lint), merge guard, policy gate, PR receipt, context guard, role report check, action-items ledger, session end
 - Settings: `.claude/dts2-harness.local.md` (template in `templates/`)
 
@@ -162,7 +165,7 @@ One profile per provider lives in `profiles/agents/`. `tokenBurn` is a relative,
 | grok | grok-4.7 / grok-4.7 / grok-4.7-build-fast | builder, reviewer, second opinion | 3 | medium |
 | opencode | CLI default | builder | 2 | medium |
 | copilot | CLI default | builder, security reviewer | 2 | medium |
-| muse | muse-spark-1.3 on every tier | builder, second opinion (Meta's Muse Code terminal tool) | 2 | medium |
+| muse | muse-wonder-1.0 / muse-spark-1.3 / muse-spark-1.3 | builder, second opinion (Meta's Muse Code terminal tool) | 2 | medium |
 | factory-droid | CLI default | builder, second opinion (Factory `droid exec`) | 2 | medium |
 | mistral-vibe | CLI default | builder (Mistral `vibe --prompt`) | 2 | medium |
 | kiro | CLI default | builder (`kiro-cli chat --no-interactive`) | 2 | medium |
@@ -175,18 +178,18 @@ Effort levels beyond `medium` are verified only for claude and codex. Every othe
 
 ## All commands
 
-Every slash command in the plugin (29). Commands marked "never starts on its own" run only when you type them. Exact flags are in [docs/COMMANDS.md](docs/COMMANDS.md).
+All 29 commands are below. `/dt:ship` also still works: it is the old name of `/dt:deliver`, kept for one release. Commands marked "never starts on its own" run only when you type them. Exact flags are in [docs/COMMANDS.md](docs/COMMANDS.md).
 
 | Command | What it does | Example |
 |---|---|---|
 | **Getting started** | | |
-| `/dt:onboard` | Tour of the plugin, its roles and commands, with optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dt:onboard` |
+| `/dt:onboard` | Tour of the plugin, its roles and commands. Offers to copy the plugin and your skills into other agent tools, and asks first (see Quick start). Optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dt:onboard` |
 | `/dt:machine-prep` | Audits installed plugins, tools and skills, then disables overlap (never deletes; settings backed up first). Never starts on its own. | `/dt:machine-prep` |
 | `/dt:composio` | Optional Composio setup: connects your account, maps toolkits, offers to disable tools Composio already covers. Never starts on its own. | `/dt:composio` |
 | `/dt:setup` | Interviews you until the end state is approved, then scaffolds `.harness/` for one repo, several repos or a workspace. | `/dt:setup` or `/dt:setup --scaffold-only` |
 | `/dt:model` | Chooses which provider (Claude, Codex, Gemini) leads, advises and signs off; adds and renames roster providers. Never starts on its own. | `/dt:model` |
 | **Everyday work** | | |
-| `/dt:run` | One task end to end: plan, parallel build, review, verify, receipt and PR. You approve the plan and the ship. | `/dt:run add rate limiting to the API`, `/dt:run resume` |
+| `/dt:run` | One task end to end: plan, parallel build, review, verify, receipt and PR. You approve the plan and the ship. Writes a permission profile to `.claude/settings.local.json` so a run does not stop at every permission prompt, and keeps a backup next to it (see Update and uninstall). | `/dt:run add rate limiting to the API`, `/dt:run resume` |
 | `/dt:steer` | Redirects a running task without losing work: checkpoint, re-plan, resume. | `/dt:steer use the Postgres schema instead` |
 | `/dt:feature` | Puts a feature on the roadmap and opens a plan PR. Builds nothing. | `/dt:feature "nightly report email"` |
 | `/dt:deliver` | Turns your branch into a checked PR (checks, secret scan, review, receipt). Never merges. | `/dt:deliver` |
@@ -228,7 +231,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 
 | Key | Default | What it does |
 |---|---|---|
-| `enabled` | `true` | Turns the plugin's hooks on or off for this repo. |
+| `enabled` | `true` | Turns the plugin's hooks on or off for this repo. Off counts only while git does not track this file; the same goes for `policy_gate` and `merge_guard`. |
 | `stop_checks` | `true` | Runs typecheck and lint when a turn stops. |
 | `stop_checks_block` | `false` | A red stop check blocks the stop once (never twice in a row). |
 | `lessons_inject` | `true` | Feeds saved lessons to new sessions. |
@@ -251,7 +254,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `end_state_threshold` | `80` | Clarity score the end-state interview must reach. |
 | `auto_learn` | `true` | Runs `learn` after the ship checkpoint. |
 | `learn_env` | `notebooklm` | Learn environment chosen in `/dt:setup`: `notebooklm`, `gemini-notebook-api` or `none`. Holds no credentials. |
-| `context_guard` | `true` | Stops a run and re-runs setup on a context spike. |
+| `context_guard` | `true` | Stops a run and re-runs setup on a context spike. Only in a repo you set up. |
 | `context_guard_tool_calls` | `250` | Tool calls in a session before the guard fires. |
 | `context_guard_mb` | `12` | Transcript size in MB before the guard fires. |
 | `context_guard_stop` | `false` | The guard also ends the turn instead of only advising. |
@@ -260,11 +263,19 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `delegation_strict` | `true` | Blocks ship if any builder ran a frontier model. |
 | `lead_provider` | `claude` | Provider that leads, advises and signs off. Set it with `/dt:model`. |
 
-Two more keys are documented in [docs/GUIDE.md](docs/GUIDE.md): `intake: false` turns off the prompt queue, and `autonomy: unattended` enables unattended mode when it is set in both `.claude/dts2-harness.local.md` and `.harness/config.yaml`.
+More keys, not in the template:
+
+- `intake: false` turns off the prompt queue ([docs/GUIDE.md](docs/GUIDE.md), section 1).
+- `autonomy: unattended` enables unattended mode. Set it in both this file and `.harness/config.yaml` (GUIDE section 7).
+- `incident_capture: false` stops incident recording. `incident_hung_minutes` (default 20) sets when a silent agent counts as hung.
+- `fleet: false` keeps this repo's sessions out of the fleet registry.
+- `subagent_report_check: false` turns off the check on role reports.
+- `merge_guard: false` turns off the merge guard hook. The policy gate stays on.
+- `session_end_release: false` skips the clean-up when a session ends (releasing its leases, last handoff note).
 
 Budgets, spend caps, council, merge target, shared files and the roster live in `<repo>/.harness/config.yaml`. See `templates/config-supervisor.yaml`.
 
-Approvals are not a setting. They are a top-level `dts2_approvals` key in `.claude/settings.local.json`, for example `{"dts2_approvals": {"merge": ["42"]}}`. Only a person edits that file, and `scripts/approvals.py` reads nothing else. The kinds are `recorded_yes`, `unsafe_no_sandbox`, `blocked_pr_done`, `lane_override` and `merge`. A merge that deploys production (`merge: deploys_production: true` in `.harness/config.yaml`) needs its PR number there.
+Approvals are not a setting. They are a top-level `dts2_approvals` key in `.claude/settings.local.json`, for example `{"dts2_approvals": {"merge": ["42"]}}`. `scripts/approvals.py` reads approvals from nowhere else. You write this file. The one exception is the roadmap lock (`roadmap`): the harness records it when you say so in chat, and an agent can record it after agents from two providers have signed the same roadmap. The kinds are `recorded_yes`, `unsafe_no_sandbox`, `blocked_pr_done`, `lane_override`, `merge`, `merge_policy` and `roadmap`. A merge that deploys production (`merge: deploys_production: true` in `.harness/config.yaml`) needs its PR number there.
 
 ### Team charter
 
@@ -292,7 +303,7 @@ Keep secrets out of chat, repos and the roster file. Secrets never go into logs 
 | `<repo>/.harness/config.yaml` | Budgets, council, merge target, shared files, timeouts. |
 | `<repo>/.harness/` (the rest) | Lessons, state, handoff, action items, receipts, run records. |
 | `<repo>/.claude/settings.local.json` | Your approvals under `dts2_approvals`. |
-| `~/.dts2/` | Machine-wide state: fleet registry, cooldowns, Composio map, repo backups, knowledge store. |
+| `~/.dts2/` | Machine-wide state: fleet registry, cooldowns, Composio map, your agent profiles, API-agent homes, repo backups, knowledge store. |
 
 ## Safety and limits
 
@@ -301,8 +312,8 @@ What it does without asking: the hooks run as soon as the plugin is installed, e
 What it will not do without you:
 
 - **Treat a team charter as permission.** `TEAM.md` chooses providers. It does not approve a merge, a deploy or a spend.
-- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, or when `merge_policy` includes `auto-when-green` and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dt:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log`.
-- **Run risky commands.** The policy gate denies force-push, `--admin`, deploy CLIs, `gh secret`, `vercel env` and a bare `env`, for the head session and every worker.
+- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, or when `merge_policy` includes `auto-when-green` and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dt:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log` and `.harness/policy-gate.log`.
+- **Run risky commands.** The policy gate denies force-push, `--admin`, the deploy commands of Vercel, Wrangler, Fly, Netlify and Supabase, `gh secret`, `gh repo delete`, `vercel env`, and a bare `env` or `printenv`, for the head session and every worker. The list is in `templates/policy.json`.
 - **Approve itself.** Workers cannot write `dts2_approvals`. Under `dpp`, workers commit a branch, and only the head pushes and opens PRs.
 - **Delete.** `/dt:machine-prep` disables and never deletes. `/dt:repo-sweep` never deletes in bulk. `/dt:evolve` pushes only on your yes.
 - **Update companion skills.** Skills pinned in `.harness/keep.yaml` stay put without your explicit yes. `a bulk skill update` never runs; updates arrive as proposals in `.harness/skill-updates.json`.
@@ -314,7 +325,7 @@ Tradeoffs:
 - Login state for gemini, grok, muse and opencode is self-reported by you. The harness cannot verify it.
 - Impeccable and marketing-skills are separate plugins. The harness uses them when installed and does not bundle them.
 - Grok review and builder commands (`roster.py command`) were exercised on 2026-10-22. Model ids stay marked unverified.
-- Muse Code CLI flags and the `muse-spark-1.3` model id are unverified and user-editable.
+- Muse Code CLI flags and the `muse-wonder-1.0` and `muse-spark-1.3` model ids are unverified and user-editable.
 - The factory-droid, mistral-vibe, kiro, pi and fx profiles come from public docs only. Their flags and model ids are unverified and user-editable, and none of them can lead.
 - The Sol 6.1 roster slot is user-editable. Check it matches what you run.
 
@@ -325,7 +336,8 @@ Run `python3 scripts/doctor.py` first. It reports Python, git, the `claude` CLI,
 - **`/dt:` commands do not appear.** Restart Claude Code or run `/reload-plugins`, then check that `/plugin` shows `dt` as enabled.
 - **Every role shows up twice.** An older `harness`, `harness-ops` or `dts2` copy is still enabled. Disable it under `/plugin`, Installed, or run `/dt:machine-prep`.
 - **Settings changes do nothing.** Edits to `.claude/dts2-harness.local.md` need a Claude Code restart.
-- **A merge or push was denied.** The policy gate or the merge guard is working as designed. Add your approval under `dts2_approvals` in `.claude/settings.local.json` and see `.harness/merge-guard.log`. Details: [docs/GUIDE.md](docs/GUIDE.md).
+- **A merge or push was denied.** The policy gate or the merge guard is working as designed. Read the reason in `.harness/policy-gate.log` or `.harness/merge-guard.log`. If you want the merge, add your approval under `dts2_approvals` in `.claude/settings.local.json`. Details: [docs/GUIDE.md](docs/GUIDE.md).
+- **The first push to a new, empty repo is refused.** If the remote has no default branch yet, do the first push yourself in your own terminal: `git push -u origin main`.
 - **`dpp` on native Windows asks for `unsafe_no_sandbox`.** Claude Code has no OS sandbox there, so spawn needs that approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env still apply. WSL2 gives full sandboxing ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 - **A run stopped midway, or a provider hit a usage limit.** `/dt:check-in` shows what is outstanding, `/dt:action-items` shows what waits on you, and `/dt:run resume` continues from the handoff file. `/dt:cooldown set <provider> <date or duration>` skips a limited provider everywhere until it resets.
 - **WSL cannot find your Claude settings.** If `claude` in WSL wraps `claude.exe`, the Windows home is the live one. `python3 scripts/env-detect.py` shows which.

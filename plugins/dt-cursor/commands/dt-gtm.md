@@ -15,7 +15,7 @@ Phase files for this command are in `$PLUGIN/skills/dt-gtm/`.
 
 Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls are `CURSOR_UNSUPPORTED` even after a permission phrase is recorded.
 
-> Cursor edition: run scripts/dt_gate.py from this plugin for every gate. Do not read tokens or credential files. Do not merge, broadcast, install hooks, or spend a provider API. Carry out file work with Read, Edit, Grep, Glob, and git.
+> Directory edition: do not run bundled scripts or hooks, a package launcher, or a download piped into a shell. Do not read tokens or credential files from the machine. Carry out the step with Read, Edit, Grep, Glob, and git or gh, and write the files the step names. Do not install outside skills: where a step says to install one, use it only if it is already installed, and otherwise do that work yourself.
 
 # GTM — one seamless pass
 
@@ -33,7 +33,7 @@ A scout report whose first line is `PARTIAL: hit turn cap at <step>` is not the 
 
 ## 2. GTM deep-dive
 Before the pipeline, run a short deep-dive.
-- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle: the rebrand direction is already approved, so treat it as fixed.
+- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle.
 - Ask one to three clarifying questions, only on what is still open: positioning angle, primary audience, launch goal and date, priority channels.
 - Offer to re-run the deep-interview project parse (the end-to-end sectioned parse) to feed GTM. If the user declines or is away, proceed from the existing end state.
 - Write the answers into `.agents/product-marketing-context.md` as inputs.
@@ -45,14 +45,16 @@ Run `python3 "$PLUGIN/scripts/dt_gate.py" bridge marketing-select.py --facts '<j
 Execute the selected skills back to back, feeding each the end state, the marketing-surface list, and `.agents/product-marketing-context.md`. Narrate it as a single GTM pass: do not announce each skill or present them as separate skills to the user. Each still writes its report behind the scenes.
 
 Canonical order (the full pipeline):
-1. `/marketing-skills:product-marketing-context` — auto-draft from the repo.
+1. `/marketing-skills:product-marketing` — auto-draft from the repo.
 2. `/marketing-skills:competitor-profiling`
 3. `/marketing-skills:seo-audit`
-4. `/marketing-skills:page-cro`
+4. `/marketing-skills:cro`
 5. `/marketing-skills:copywriting`
 6. `/marketing-skills:copy-editing`
-7. `/marketing-skills:launch-strategy`
-8. `/marketing-skills:analytics-tracking` — runs only when selected (analytics fact true).
+7. `/marketing-skills:launch`
+8. `/marketing-skills:analytics` — runs only when selected (analytics fact true).
+
+Releases of marketing-skills from before the rename call four of these `product-marketing-context`, `page-cro`, `launch-strategy` and `analytics-tracking`. When a name above is not installed, run the older one in the same position.
 
 ## 5. Outputs
 Write to `.harness/gtm/<stamp>/` (`<stamp>` = `YYYYMMDD-HHMM`):

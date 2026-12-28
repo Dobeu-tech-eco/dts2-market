@@ -333,8 +333,8 @@ For bounded instruction research, use `/dt:loop <experiment.json>` with the iner
 | `.harness/pr-sweep/<stamp>/` | `inventory.json`, `inventory.md`, `buckets.md`, `flaky.md`, `ledger.jsonl`, `report.md` | `pr-sweep`, `pr_sweep.py` |
 | `.harness/council.md` | Every council vote, dissent and decision | `council.py ledger` |
 | `.harness/runs/<stamp>/` | `lanes.json`, `run.json`, `builders.jsonl`, `ledger.jsonl`, `merge-journal.jsonl`, `merge-go.md`, per-lane `brief.md`, `report.md`, `questions/` | `lanes.py`, `checks.py` only |
-| `.harness/merge-guard.log` | Refused merges and pushes | `guard.py` |
-| `.harness/policy-gate.log` | Commands and tool calls the policy gate refused | `policy_gate.py` |
+| `.harness/merge-guard.log` | Refused merges and pushes: the reason and the command's name, not its text | `guard.py` |
+| `.harness/policy-gate.log` | Commands and tool calls the policy gate refused: the reason and the command's name, not its text | `policy_gate.py` |
 | `.harness/research/<series>/` | Frozen definition and receipt snapshots, immutable artifacts, append-only `runs.jsonl` including invalid attempts; indexed in `.harness/state.md` | `loop` controller; never the candidate role |
 | `.harness/cache` | Shared build cache across lanes | sons |
 

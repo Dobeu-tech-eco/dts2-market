@@ -227,7 +227,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 
 | Key | Default | What it does |
 |---|---|---|
-| `enabled` | `true` | Turns the plugin's hooks on or off for this repo. |
+| `enabled` | `true` | Turns the plugin's hooks on or off for this repo. Off counts only while git does not track this file; the same goes for `policy_gate` and `merge_guard`. |
 | `stop_checks` | `true` | Runs typecheck and lint when a turn stops. |
 | `stop_checks_block` | `false` | A red stop check blocks the stop once (never twice in a row). |
 | `lessons_inject` | `true` | Feeds saved lessons to new sessions. |
@@ -250,7 +250,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `end_state_threshold` | `80` | Clarity score the end-state interview must reach. |
 | `auto_learn` | `true` | Runs `learn` after the ship checkpoint. |
 | `learn_env` | `notebooklm` | Learn environment chosen in `/dt:setup`: `notebooklm`, `gemini-notebook-api` or `none`. Holds no credentials. |
-| `context_guard` | `true` | Stops a run and re-runs setup on a context spike. |
+| `context_guard` | `true` | Stops a run and re-runs setup on a context spike. Only in a repo you set up. |
 | `context_guard_tool_calls` | `250` | Tool calls in a session before the guard fires. |
 | `context_guard_mb` | `12` | Transcript size in MB before the guard fires. |
 | `context_guard_stop` | `false` | The guard also ends the turn instead of only advising. |
@@ -267,6 +267,7 @@ More keys, not in the template:
 - `fleet: false` keeps this repo's sessions out of the fleet registry.
 - `subagent_report_check: false` turns off the check on role reports.
 - `merge_guard: false` turns off the merge guard hook. The policy gate stays on.
+- `session_end_release: false` skips the clean-up when a session ends (releasing its leases, last handoff note).
 
 Budgets, spend caps, council, merge target, shared files and the roster live in `<repo>/.harness/config.yaml`. See `templates/config-supervisor.yaml`.
 
