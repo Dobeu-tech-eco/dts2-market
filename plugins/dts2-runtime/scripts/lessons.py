@@ -279,7 +279,7 @@ def main() -> int:
         result = stats(repo)
     json.dump(result, sys.stdout)
     sys.stdout.write("\n")
-    return 0
+    return 0 if result.get("ok", True) else 1
 
 
 if __name__ == "__main__":
