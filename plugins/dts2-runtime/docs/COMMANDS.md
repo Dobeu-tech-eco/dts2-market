@@ -194,9 +194,9 @@ Also outside `scripts/`: `sdk/dts2-run.py <task> [--repo R] [--yes] [--api-key-e
 
 Library modules, not invoked directly (22): `_load.py`, `agent_names.py`, `agent_rules.py`, `api_keys.py`, `contracts.py`, `eval_stats.py`, `harness_skew.py`, `incidents_detect.py`, `incidents_lessons.py`, `mdparse.py`, `miniyaml.py`, `model_call.py`, `ownership_audit.py`, `portable.py`, `pr_receipt.py`, `prep-tiers.py`, `proc.py`, `profiles.py`, `skill_pins.py`, `son_launch.py`, `son_stream.py`, `state_ids.py`. The modules of `scripts/lanes/` are libraries behind `lanes.py` and have no command line either.
 
-## 4. Skills (29 slash commands)
+## 4. Skills (30 slash commands, one of them an alias)
 
-Typed as `/dt:<name>`. `user only` means `disable-model-invocation: true` in the skill's frontmatter: the model never starts it, a person must type it (eight skills: `composio`, `dpp-full`, `fullauto`, `knowledge`, `machine-prep`, `model`, `onboard`, `sdk`). `user or model` skills, `cooldown` included, may also be started by the model when the conversation calls for them.
+Typed as `/dt:<name>`. `user only` means `disable-model-invocation: true` in the skill's frontmatter: the model never starts it, a person must type it (nine skills: `composio`, `dpp-full`, `fullauto`, `knowledge`, `machine-prep`, `model`, `onboard`, `sdk`, `ship`). `user or model` skills, `cooldown` included, may also be started by the model when the conversation calls for them.
 
 | Command | Role | What it does | Exact invocation | Writes / side effects |
 |---|---|---|---|---|
@@ -208,7 +208,7 @@ Typed as `/dt:<name>`. `user only` means `disable-model-invocation: true` in the
 | `/dt:learn` | user or model | Consolidate review findings into lessons; prune stale ones only after the user approves. | `/dt:learn [promote L-NNN]` | lessons file |
 | `/dt:sdk` | user only | Set up and run the pipeline headless with the Agent SDK (CI, cron, servers, WSL). | `/dt:sdk` | SDK runner config |
 | `/dt:evolve` | user or model | Change the harness itself in its source repo: edit, validate, test, bump, commit; push only on an explicit yes. | `/dt:evolve [deploy]` | plugin source files, version, commit |
-| `/dt:loop` | user or model; explicit frozen definition required | Bounded research on one role file, frozen past-month receipt batch, one metric, strict keep/revert and no effect approval. | `/dt:loop <experiment.json>` | `.harness/research/<series>/definition.json`, frozen batch, append-only `runs.jsonl`, artifacts and `.harness/state.md` index; proposal to `ship` |
+| `/dt:loop` | user or model; explicit frozen definition required | Bounded research on one role file, frozen past-month receipt batch, one metric, strict keep/revert and no effect approval. | `/dt:loop <experiment.json>` | `.harness/research/<series>/definition.json`, frozen batch, append-only `runs.jsonl`, artifacts and `.harness/state.md` index; proposal to `deliver` |
 | `/dt:action-items` | user or model | Show open Secrets, Decisions, Handoff, Deploy and Promotions items; mark done, add, assign. | `/dt:action-items [done <id> \| add <group> <text> \| assign <id> <agent>]` | action-items file |
 | `/dt:gtm` | user or model | Go-to-market pass: installs marketing-skills if missing, ends with a readiness scorecard. | `/dt:gtm` | readiness file, gitignore |
 | `/dt:ship` | user | Old name for `/dt:deliver`, kept for one release; runs it with the same arguments. | `/dt:ship [base]` | as `/dt:deliver` |
