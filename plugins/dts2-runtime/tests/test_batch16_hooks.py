@@ -294,7 +294,7 @@ class PrReceiptTests(unittest.TestCase):
         repo: Path = make_tmp_home()
         self.receipts(repo)
         code: str = ("import sys; sys.path.insert(0, sys.argv[1]); import pr_receipt; "
-                     "found = pr_receipt.branch_receipt(sys.argv[2]) or pr_receipt.newest_receipt(); print(found or '')")
+                     "print(pr_receipt.branch_receipt(sys.argv[2]) or '')")
         done = subprocess.run([sys.executable, "-I", "-c", code, str(SCRIPTS), branch], cwd=str(repo), capture_output=True,
                               text=True, check=False)
         return done.stdout.strip()
@@ -303,8 +303,9 @@ class PrReceiptTests(unittest.TestCase):
         self.assertEqual(self.pick("dts2/20260101-000001/main"), ".harness/runs/20260101-000001/receipt.md")
         self.assertEqual(self.pick("dts2/20260202-000002/lane-a"), ".harness/runs/20260202-000002/a/receipt.md")
 
-    def test_other_branches_take_newest_stamped_or_ship_run_not_a_named_folder(self) -> None:
-        self.assertEqual(self.pick("feature"), ".harness/runs/ship-20260301-000003/receipt.md")
+    def test_a_branch_that_names_no_run_takes_no_receipt(self) -> None:
+        self.assertEqual(self.pick("feature"), "")
+        self.assertEqual(self.pick("dts2/20260909-000009/main"), "")
 
     def test_gh_api_post_to_pulls_is_a_pr_create(self) -> None:
         api: list[str] = [sys.executable, "-I", str(SCRIPTS / "pr_payload.py"), "api"]

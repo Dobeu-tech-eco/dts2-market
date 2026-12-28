@@ -10,5 +10,8 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 payload="$(cat)"
 # Cheap prefilter: skip python3 unless the payload mentions `gh pr ` or `gh api ` with `/pulls`.
 [[ "$payload" == *"gh pr "* || ( "$payload" == *"gh api "* && "$payload" == *"/pulls"* ) ]] || exit 0
+# From here on the current folder is the project root, also when the session is in a subfolder of it.
+# shellcheck source-path=SCRIPTDIR source=lib-settings.sh
+source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 printf '%s' "$payload" | python3 -I "${PLUGIN_ROOT}/scripts/pr_receipt.py" || true
 exit 0
