@@ -34,6 +34,6 @@ nothing_new() {
   [[ -n "$(find "$entry" -mmin -1 2>/dev/null)" ]]
 }
 if [[ "$event" == "PostToolUse" ]] && nothing_new; then exit 0; fi
-# $PPID is the Claude process; the python child's own parent would be `timeout`, so it is passed in.
+# $PPID is Claude or the shell it runs this hook in; fleet.py finds Claude from there. The python child's own parent would be `timeout`.
 printf '%s' "$HOOK_INPUT" | timeout "$FLEET_TIMEOUT_SECONDS" python3 -I "${PLUGIN_ROOT}/scripts/fleet.py" hook --event "$event" --pid "$PPID" 2>/dev/null
 exit 0

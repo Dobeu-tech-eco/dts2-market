@@ -45,6 +45,8 @@ IDLE: Final[str] = "idle"
 ENDED: Final[str] = "ended"
 STALE: Final[str] = "stale"
 DEAD: Final[str] = "dead"
+SHELLS: Final[frozenset[str]] = frozenset({"sh", "bash", "dash", "zsh", "ksh", "timeout"})
+MAX_SHELLS: Final[int] = 5
 HEARTBEAT_SECONDS: Final[int] = 60
 STALE_AFTER: Final[timedelta] = timedelta(minutes=30)
 PRUNE_DAYS: Final[int] = 14
@@ -261,6 +263,23 @@ def pid_alive(pid: Any) -> bool | None:
     return True
 
 
+def claude_pid(pid: int) -> int:
+    """The process that outlives the hook: `pid`, or the first one above it that is no shell, because Claude Code runs each hook in a
+    short-lived one. 0 when it cannot be told, so the session is judged by its last activity."""
+    for _ in range(MAX_SHELLS):
+        try:
+            done = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return 0
+        parent, _, name = done.stdout.strip().partition(" ")
+        if not parent.isdigit():
+            return 0
+        if os.path.basename(name.strip()).lstrip("-") not in SHELLS:
+            return pid
+        pid = int(parent)
+    return 0
+
+
 def effective_state(entry: dict[str, Any], now: datetime) -> str:
     """The stored state, except: ended stays ended, a vanished pid is dead, 30 minutes of silence is stale."""
     state: str = str(entry.get("state") or IDLE)
@@ -325,6 +344,8 @@ def apply_event(event: str, payload: dict[str, Any], now: datetime, pid: int | N
     entry["harness"] = (Path(cwd) / state_io.HARNESS).is_dir()
     if pid:
         entry["pid"] = pid
+    elif pid == 0:
+        entry.pop("pid", None)
     if event == "SessionStart":
         entry["state"] = IDLE
     elif event == "UserPromptSubmit":
@@ -975,7 +996,7 @@ def cmd_hook(args: argparse.Namespace) -> int:
     """Hook entry point. Never raises and always exits 0, whatever arrives on stdin."""
     try:
         raw: str = "" if sys.stdin.isatty() else sys.stdin.read()
-        output: str | None = run_hook(args.event, json.loads(raw) if raw.strip() else None, args.pid or os.getppid())
+        output: str | None = run_hook(args.event, json.loads(raw) if raw.strip() else None, claude_pid(args.pid or os.getppid()))
         if output:
             print(output)
     except Exception:  # noqa: BLE001 - a hook must never fail a session
@@ -988,7 +1009,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     hook = sub.add_parser("hook", help="hook entry point (reads hook JSON on stdin)")
     hook.add_argument("--event", required=True, choices=EVENTS)
-    hook.add_argument("--pid", type=int, default=None, help="the Claude process id (the hook shell's $PPID)")
+    hook.add_argument("--pid", type=int, default=None, help="the hook shell's $PPID: Claude, or the shell it runs the hook in")
     hook.set_defaults(func=cmd_hook)
     listing = sub.add_parser("list", help="table of sessions (ended hidden)")
     listing.add_argument("--all", action="store_true", help="include ended sessions")

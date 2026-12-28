@@ -732,6 +732,12 @@ class ShellHookTests(FleetCase):
             self.assertIn(f'bash "${{CLAUDE_PLUGIN_ROOT}}/hooks/fleet-session.sh" {event}', commands, event)
         self.assertTrue(os.access(HOOK, os.X_OK))
 
+    def test_a_hook_started_through_a_shell_records_the_process_above_it(self) -> None:
+        """Claude Code runs a hook command in a short-lived shell. Its process id would make every running session look dead."""
+        body: str = json.dumps(self.payload())
+        subprocess.run(["sh", "-c", 'bash "$0" UserPromptSubmit; :', str(HOOK)], input=body, text=True, cwd=self.repo, check=True, capture_output=True)
+        self.assertEqual(self.entry()["pid"], os.getpid())
+
     def test_end_to_end_registers_with_claude_pid_and_delivers(self) -> None:
         # The subprocess uses the real clock; a fixed-date broadcast expires.
         self.send("note", "from the shell", now=fleet.utc_now())
