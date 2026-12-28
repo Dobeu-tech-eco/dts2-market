@@ -40,6 +40,8 @@ class StopChecksWithoutTimeout(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         subprocess.run(["git", *GIT_IDENT, "init", "-q"], cwd=str(self.repo), check=True, capture_output=True)
         (self.repo / ".harness").mkdir()
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: true\n---\n", encoding="utf-8")  # the user's own, untracked
         (self.repo / ".harness" / "checks.sh").write_text(f"echo {MARKER}\n", encoding="utf-8")
         (self.repo / ".gitignore").write_text(".harness/handoff/\n.harness/cache/\n", encoding="utf-8")
         (self.repo / "a.txt").write_text("one\n", encoding="utf-8")

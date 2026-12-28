@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import incidents_detect as detect  # noqa: E402
 import incidents_lessons as learn  # noqa: E402
 import settings_cache  # noqa: E402
+from hook_util import state_root  # noqa: E402
 import state_io  # noqa: E402
 import subagent_report  # noqa: E402
 
@@ -537,8 +538,8 @@ def session_note(repo: Path, cfg: dict[str, Any], now: int) -> str | None:
 
 
 def run_hook(event: str, payload: dict[str, Any], now: int | None = None) -> dict[str, Any] | str | None:
-    repo: Path = Path(str(payload.get("cwd") or Path.cwd()))
-    if not (repo / state_io.HARNESS).is_dir():
+    repo: Path | None = state_root(Path(str(payload.get("cwd") or Path.cwd())))
+    if repo is None:
         return None
     cfg: dict[str, Any] = settings(repo)
     if not cfg["incident_capture"]:

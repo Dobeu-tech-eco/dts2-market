@@ -5,11 +5,16 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any, Final
 
 from helpers import PLUGIN_ROOT, make_tmp_home
+
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+from lanes.planner import read_setting  # noqa: E402
 
 HOOKS: Final[Path] = PLUGIN_ROOT / "hooks"
 SETTINGS: Final[str] = ".claude/dts2-harness.local.md"
@@ -38,7 +43,10 @@ class StateRootTests(unittest.TestCase):
         self.sub.mkdir(parents=True)
 
     def opt_in(self) -> None:
-        (self.repo / ".harness").mkdir()
+        (self.repo / ".harness" / "runs").mkdir(parents=True)
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True)
 
     def write(self, name: str, text: str) -> None:
         path: Path = self.repo / name
@@ -74,6 +82,97 @@ class StateRootTests(unittest.TestCase):
         self.write(SETTINGS, "---\nenabled: true\n---\n")
         self.assert_refused("merge-guard.sh", self.sub, FORCE_PUSH)
         self.assertTrue((self.repo / ".harness" / "merge-guard.log").is_file())
+
+    def test_a_bare_harness_folder_is_not_opting_in(self) -> None:
+        (self.repo / ".harness").mkdir()
+        for name in ("merge-guard.sh", "policy-gate.sh"):
+            self.assert_refused(name, self.repo, FORCE_PUSH)
+        self.write("a.txt", "x")
+        run_hook("prompt-intake.sh", self.repo, {"prompt": "Add pagination support to the invoices endpoint"})
+        run_hook("permission-denied.sh", self.repo, {"tool_name": "Bash", "reason": "no"})
+        run_hook("stop-failure.sh", self.repo, {"error": "rate_limit"})
+        run_hook("pre-compact.sh", self.repo, {})
+        run_hook("stop-checks.sh", self.repo, {})
+        run_hook("session-end.sh", self.repo, {"reason": "other"})
+        run_hook("agent-telemetry.sh", self.repo, {"session_id": "s", "agent_id": "a", "agent_type": "dt:scout"}, "subagent-start")
+        self.assertEqual(list((self.repo / ".harness").iterdir()), [])
+
+    def test_each_sign_of_setup_counts_as_opting_in(self) -> None:
+        for sign in (SETTINGS, ".harness/config.yaml", ".harness/runs/keep"):
+            with self.subTest(sign=sign):
+                self.setUp()
+                self.write(sign, "")
+                self.assert_refused("merge-guard.sh", self.repo, FORCE_PUSH)
+                self.assertTrue((self.repo / ".harness" / "merge-guard.log").is_file())
+
+    def test_a_refusal_log_names_the_command_and_not_its_text(self) -> None:
+        self.opt_in()
+        for name, log in (("merge-guard.sh", "merge-guard.log"), ("policy-gate.sh", "policy-gate.log")):
+            self.assert_refused(name, self.repo, "API_TOKEN=hunter2 " + FORCE_PUSH + " -o password=hunter3")
+            path: Path = self.repo / ".harness" / log
+            row: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(row["command"], "git")
+            self.assertTrue(row["reason"])
+            self.assertNotIn("hunter", json.dumps(row))
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600, name)
+
+    def test_the_prompt_queue_is_private_to_the_user(self) -> None:
+        self.opt_in()
+        self.write(".harness/intake.jsonl", "")
+        run_hook("prompt-intake.sh", self.repo, {"prompt": "Add pagination support to the invoices endpoint"})
+        for name in ("intake.jsonl", "intake.md"):
+            self.assertEqual((self.repo / ".harness" / name).stat().st_mode & 0o777, 0o600, name)
+
+    def test_a_tracked_settings_file_cannot_switch_the_guards_off(self) -> None:
+        for off in ("enabled: false", "enabled: no", "merge_guard: false\npolicy_gate: false"):
+            with self.subTest(off=off):
+                self.setUp()
+                self.write(SETTINGS, f"---\n{off}\n---\n")
+                self.git("add", SETTINGS)
+                for name in ("merge-guard.sh", "policy-gate.sh"):
+                    self.assert_refused(name, self.repo, FORCE_PUSH)
+                    self.assert_refused(name, self.sub, FORCE_PUSH)
+                self.git("rm", "-q", "--cached", SETTINGS)
+                for name in ("merge-guard.sh", "policy-gate.sh"):
+                    self.assertEqual(run_hook(name, self.repo, bash(FORCE_PUSH)).stdout, "")
+
+    def test_a_tracked_link_to_a_settings_folder_cannot_either(self) -> None:
+        self.write("cfg/dts2-harness.local.md", "---\nenabled: false\n---\n")
+        (self.repo / ".claude").symlink_to("cfg")
+        self.git("add", ".claude", "cfg")
+        self.assert_refused("merge-guard.sh", self.repo, FORCE_PUSH)
+
+    def test_the_python_reader_follows_the_same_rule(self) -> None:
+        self.write(SETTINGS, "---\nenabled: false\nintake: false\n---\n")
+        self.assertEqual(read_setting(self.repo, "enabled", "true"), "false")
+        self.git("add", SETTINGS)
+        self.assertEqual(read_setting(self.repo, "enabled", "true"), "true")
+        self.assertEqual(read_setting(self.repo, "intake", "true"), "false")
+
+    def stop(self) -> str:
+        self.write("changed.txt", os.urandom(4).hex())
+        return run_hook("stop-checks.sh", self.repo, {}).stderr
+
+    def test_the_repo_check_script_runs_only_with_the_users_own_settings(self) -> None:
+        self.write(".harness/checks.sh", "echo CHECKS-RAN\n")
+        self.assertNotIn("CHECKS-RAN", self.stop())
+        self.write(SETTINGS, "---\nenabled: true\n---\n")
+        self.assertIn("CHECKS-RAN", self.stop())
+        self.git("add", SETTINGS)
+        self.assertNotIn("CHECKS-RAN", self.stop())
+
+    def test_stop_checks_keep_their_notes_in_the_users_own_folder(self) -> None:
+        shared: Path = make_tmp_home()
+        with unittest.mock.patch.dict(os.environ, {"TMPDIR": str(shared)}):
+            self.stop()
+        self.assertEqual(list(shared.iterdir()), [])
+        self.assertEqual(len(list((self.repo / ".dts2" / "cache").glob("stop-*/stop-fingerprint"))), 1)
+
+    def test_a_folder_that_is_gone_does_not_let_a_call_through(self) -> None:
+        for script, args in (("guard.py", ["--mode", "merge"]), ("policy_gate.py", [])):
+            done = subprocess.run([sys.executable, "-I", str(PLUGIN_ROOT / "scripts" / script), *args, "--cwd", str(self.repo / "gone")],
+                                  input=json.dumps(bash(FORCE_PUSH)), capture_output=True, text=True, check=False)
+            self.assertIn('"deny"', done.stdout, script)
 
     def test_an_off_switch_at_the_root_holds_in_a_subfolder(self) -> None:
         self.write(SETTINGS, "---\nmerge_guard: false\npolicy_gate: false\n---\n")

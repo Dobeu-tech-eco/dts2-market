@@ -64,7 +64,7 @@ class MachinePromptTests(unittest.TestCase):
 class IntakeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.repo: Path = make_tmp_home()
-        (self.repo / state_io.HARNESS).mkdir()
+        (self.repo / state_io.RUNS_REL).mkdir(parents=True)
 
     def test_machine_turns_are_not_recorded_as_the_persons_words(self) -> None:
         for name, prompt in MACHINE.items():

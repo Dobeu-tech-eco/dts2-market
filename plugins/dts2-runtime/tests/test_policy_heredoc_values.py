@@ -57,6 +57,19 @@ class DataHeredocsPass(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(merge_denied(command))
 
+    def test_a_repo_kept_in_a_hooks_like_folder_can_still_write_text(self) -> None:
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            repo: str = os.path.join(tmp, "webhooks", "api")
+            os.makedirs(os.path.join(repo, ".git", "hooks"))
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(repo)
+            self.assertIsNone(denied("cat > a.md <<'EOF'\ngit push --force is denied\nEOF"))
+            self.assertIsNotNone(denied("cat > hooks/a <<'EOF'\ngit push --force\nEOF"))
+            os.chdir(os.path.join(repo, ".git", "hooks"))
+            self.assertIsNotNone(denied("cat > a.md <<'EOF'\ngit push --force\nEOF"))
+
     def test_command_after_a_data_heredoc_is_still_judged(self) -> None:
         self.assertTrue((denied("cat > a.md <<'EOF'\nhello\nEOF\ngit push --force") or "").startswith("force-push"))
         self.assertIsNotNone(merge_denied("cat > a.md <<'EOF'\nhello\nEOF\ngit push --force origin main"))

@@ -18,7 +18,7 @@ def run_hook(name: str, repo: Path) -> subprocess.CompletedProcess[str]:
 def make_repo() -> Path:
     repo: Path = make_tmp_home()
     subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
-    (repo / ".harness").mkdir()
+    (repo / ".harness" / "runs").mkdir(parents=True)
     return repo
 
 
@@ -26,6 +26,8 @@ class HookTests(unittest.TestCase):
     def test_stop_checks_runs_repo_local_checks_without_package_json(self) -> None:
         repo: Path = make_repo()
         (repo / ".harness" / "checks.sh").write_text("echo CHECKS-RAN\n", encoding="utf-8")
+        (repo / ".claude").mkdir(exist_ok=True)
+        (repo / ".claude" / "dts2-harness.local.md").write_text("---\nenabled: true\n---\n", encoding="utf-8")  # the user's own, untracked
         result = run_hook("stop-checks.sh", repo)
         self.assertEqual(result.returncode, 0)
         self.assertIn("CHECKS-RAN", result.stderr)

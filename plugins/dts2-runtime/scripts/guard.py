@@ -30,7 +30,7 @@ from typing import Any, Final
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_util import project_dir, state_root  # noqa: E402
+from hook_util import git_root, make_private, project_dir, state_root  # noqa: E402
 from son_launch import SON_RUNS_DIR, merge_config  # noqa: E402
 from state_io import MERGE_GUARD_LOG_REL, RUNS_REL, append_text  # noqa: E402
 
@@ -113,6 +113,7 @@ SLUG: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 PR_NUMBER: Final[re.Pattern[str]] = re.compile(r"^\d+$")
 PR_URL_PARTS: Final[re.Pattern[str]] = re.compile(r"^https://[^/\s]+/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/(\d+)$")
 HEAD_SHA: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{40}$")
+COMMAND_NAME: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._+-]{1,40}$")
 
 
 def binary(name: str, default: str) -> list[str]:
@@ -736,7 +737,11 @@ def heredoc_safe_path(raw: str) -> bool:
     named like a git hook."""
     if not raw or any(c in raw for c in "$`*?[{~") or raw.startswith("-"):
         return False
-    real: list[str] = norm_path(os.path.realpath(raw))
+    target: Path = Path(os.path.realpath(raw))
+    root: Path = git_root(Path.cwd())
+    if (root / ".git").exists() and target.is_relative_to(root):
+        target = target.relative_to(root)  # the folders above the repo say nothing about what the file is
+    real: list[str] = norm_path(str(target))
     if Path(raw).name in GIT_HOOK_NAMES or any(part == ".git" or "hook" in part.lower() or part == ".husky" for part in real):
         return False  # core.hooksPath can name any folder, so a hook-named file is never plain text
     return not is_protected_write(raw)
@@ -1593,16 +1598,35 @@ def command_of(payload: dict[str, Any]) -> str:
     return str(tool_input.get("command", "")) if isinstance(tool_input, dict) else ""
 
 
+def command_name(command: str) -> str:
+    """The first command a line runs, without assignments, wrappers, folder or arguments; empty when it is not a plain name."""
+    first: list[str] = next(iter(segments(command)), [""])
+    name: str = Path(first[0]).name
+    return name if COMMAND_NAME.match(name) else ""
+
+
 def log_denial(cwd: Path, log: str, reason: str, payload: dict[str, Any]) -> None:
-    """Append a refusal to `log` at the git root, only in a repo that opted in. A failed write must not turn the refusal into
-    exit 1, which lets the call through."""
+    """Append a refusal to `log` at the git root, only in a repo that opted in: the reason and the command's name, never its
+    text, which can hold a password. A failed write must not turn the refusal into exit 1, which lets the call through."""
     root: Path | None = state_root(cwd)
     if root is None:
         return
     try:
-        append_text(root / log, json.dumps({"event": "denied", "reason": reason, "command": command_of(payload)[:300]}) + "\n")
+        make_private(root / log)
+        append_text(root / log, json.dumps({"event": "denied", "reason": reason, "command": command_name(command_of(payload))}) + "\n")
+    except Exception:  # noqa: BLE001 - the refusal is already printed; a log must not undo it
+        pass
+
+
+def enter(raw: str) -> Path:
+    """Go to the session's folder, so a relative path in the command is resolved the way the command will, and return the folder
+    settings and state are read from. A folder that is gone is no reason to stop judging."""
+    start: Path = Path(raw).absolute()
+    try:
+        os.chdir(start)
     except OSError:
         pass
+    return project_dir(start)
 
 
 def main() -> int:
@@ -1619,7 +1643,7 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
-    cwd: Path = project_dir(Path(args.cwd))
+    cwd: Path = enter(args.cwd)
     try:
         reason: str | None = decide(payload, args.mode, cwd)
     except Exception as exc:  # noqa: BLE001 - an uncaught error exits non-zero, which lets the call through

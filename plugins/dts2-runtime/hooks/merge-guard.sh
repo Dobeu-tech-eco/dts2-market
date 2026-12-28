@@ -17,4 +17,4 @@ source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 payload="$(cat)"
 [[ "$payload" == *push* || "$payload" == *merge* || "$payload" == *git/refs* ]] || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
-printf '%s' "$payload" | python3 -I "${PLUGIN_ROOT}/scripts/guard.py" --mode merge --cwd . --deny-exit-code "$deny_exit"
+printf '%s' "$payload" | python3 -I "${PLUGIN_ROOT}/scripts/guard.py" --mode merge --cwd "$HOOK_CWD" --deny-exit-code "$deny_exit"

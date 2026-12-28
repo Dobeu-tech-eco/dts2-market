@@ -23,4 +23,4 @@ source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 [[ "$(setting enabled true)" == "true" ]] || exit 0
 [[ "$(setting policy_gate true)" == "true" ]] || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
-python3 -I "${PLUGIN_ROOT}/scripts/policy_gate.py" --cwd . --deny-exit-code "$deny_exit"
+python3 -I "${PLUGIN_ROOT}/scripts/policy_gate.py" --cwd "$HOOK_CWD" --deny-exit-code "$deny_exit"

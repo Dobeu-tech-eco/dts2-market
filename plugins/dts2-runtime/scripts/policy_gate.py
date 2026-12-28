@@ -33,7 +33,6 @@ import agent_rules  # noqa: E402
 import approvals  # noqa: E402
 import guard  # noqa: E402
 import state_io  # noqa: E402
-from hook_util import project_dir  # noqa: E402
 from state_io import rel  # noqa: E402
 
 POLICY_PATH: Final[Path] = Path(__file__).resolve().parent.parent / "templates" / "policy.json"
@@ -850,7 +849,7 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
-    cwd: Path = project_dir(Path(args.cwd))
+    cwd: Path = guard.enter(args.cwd)
     try:
         reason: str | None = decide(payload, cwd)
     except Exception as exc:  # noqa: BLE001 - a crash must not let a command naming a policy tool through silently

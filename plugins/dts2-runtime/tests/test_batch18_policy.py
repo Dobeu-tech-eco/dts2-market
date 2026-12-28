@@ -157,7 +157,7 @@ class PolicyGateTests(unittest.TestCase):
                 self.assertTrue(rule["id"] and rule["reason"], rule)
 
     def test_hook_end_to_end_prints_the_documented_deny_json(self) -> None:
-        (self.repo / state_io.HARNESS).mkdir(exist_ok=True)  # refusals are logged only in a repo that opted in
+        (self.repo / state_io.RUNS_REL).mkdir(parents=True, exist_ok=True)  # refusals are logged only in a repo that opted in
         done = subprocess.run(["bash", str(HOOK)], input=json.dumps(payload("bash -lc 'git push -f'")), capture_output=True, text=True,
                               cwd=self.repo, env={**CLEAN_ENV, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}, check=False)
         out = json.loads(done.stdout)["hookSpecificOutput"]

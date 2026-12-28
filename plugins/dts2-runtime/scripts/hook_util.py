@@ -11,7 +11,9 @@ typed-prompt                                a UserPromptSubmit payload on stdin,
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Final
@@ -30,8 +32,10 @@ MACHINE_TAG: Final[str] = (r"(?:<(?:task-notification|cross-session-message|webh
 MACHINE_ANYWHERE: Final[re.Pattern[str]] = re.compile(MACHINE_TAG)
 MACHINE_START: Final[re.Pattern[str]] = re.compile(r"(?:\s*<system-reminder>.*?</system-reminder>)*\s*" + MACHINE_TAG, re.S)
 MACHINE_SOURCES: Final[frozenset[str]] = frozenset({"poll_event"})
-# Spelled here, not imported: most hook processes import this module and none of them needs state_io for it.
-OPT_IN: Final[tuple[str, ...]] = (".harness", ".claude/dts2-harness.local.md")
+SETTINGS_FILE: Final[str] = ".claude/dts2-harness.local.md"
+SAFETY_FIELDS: Final[frozenset[str]] = frozenset({"enabled", "merge_guard", "policy_gate"})
+PRIVATE_MODE: Final[int] = 0o600
+GIT_TIMEOUT_S: Final[int] = 10
 
 
 def git_root(cwd: Path) -> Path:
@@ -41,7 +45,12 @@ def git_root(cwd: Path) -> Path:
 
 
 def opted_in(folder: Path) -> bool:
-    return any((folder / name).exists() for name in OPT_IN)
+    """True when the harness was set up here. A bare `.harness` folder does not count. Same list as opted_in in lib-settings.sh."""
+    if (folder / SETTINGS_FILE).exists():
+        return True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import state_io  # only here: most runs of this module never need it
+    return any((folder / name).exists() for name in (state_io.CONFIG_REL, state_io.RUNS_REL))
 
 
 def project_dir(cwd: Path) -> Path:
@@ -54,6 +63,29 @@ def state_root(cwd: Path) -> Path | None:
     """Where a hook may create `.harness` files: the git root when it opted in, else nowhere."""
     root: Path = git_root(cwd)
     return root if opted_in(root) else None
+
+
+def settings_from_repo(folder: Path) -> bool:
+    """True when the settings file of `folder` came with the repo: git tracks it, or tracks `.claude` as a link. Inside a repo
+    where git cannot answer, it counts as the repo's. Same rule as settings_from_repo in lib-settings.sh."""
+    if not (folder / SETTINGS_FILE).is_file() or not (git_root(folder) / ".git").exists():
+        return False
+    name: str = ".claude" if (folder / ".claude").is_symlink() else SETTINGS_FILE
+    try:
+        done = subprocess.run(["git", "ls-files", "--", f":(icase){name}"], cwd=folder, capture_output=True, text=True,
+                              timeout=GIT_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return done.returncode != 0 or bool(done.stdout.strip())
+
+
+def make_private(path: Path) -> None:
+    """Create `path` readable by the user only, or narrow it to that, before prompt or command text goes into it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor: int = os.open(path, os.O_WRONLY | os.O_CREAT, PRIVATE_MODE)
+    os.close(descriptor)
+    if path.stat().st_mode & 0o077:
+        path.chmod(PRIVATE_MODE)
 
 
 def read_text(path: str) -> str:

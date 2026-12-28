@@ -15,7 +15,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
-from hook_util import machine_prompt  # noqa: E402
+from hook_util import machine_prompt, make_private  # noqa: E402
 
 FOLD: Final[str] = "fold"
 CLARIFY: Final[str] = "clarify"
@@ -169,6 +169,8 @@ def load_items(root: Path) -> list[dict[str, Any]]:
 
 
 def save_items(root: Path, items: list[dict[str, Any]]) -> None:
+    for path in (intake_path(root), md_path(root)):
+        make_private(path)  # both hold the person's own words; atomic_write keeps the mode
     state_io.atomic_write(intake_path(root), "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))
     render_md(root, items)
 

@@ -6,10 +6,9 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/..
 # shellcheck source-path=SCRIPTDIR source=lib-settings.sh
 source "${PLUGIN_ROOT}/hooks/lib-settings.sh"
 INTAKE_TIMEOUT_SECONDS=5
-HARNESS_DIR=".harness"
 [[ "$(setting enabled true)" == "true" ]] || exit 0
 [[ "$(setting intake true)" == "true" ]] || exit 0
-[[ -d "$HARNESS_DIR" ]] || exit 0
+opted_in || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
 HOOK_INPUT=""
 [[ -t 0 ]] || read -r -t 1 -d '' HOOK_INPUT || true
