@@ -195,6 +195,35 @@ class ApprovalTests(unittest.TestCase):
         with self.assertRaises(approvals.ApprovalError):
             approvals.is_human_approved("deploy", "1", self.repo)
 
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
+
+    def test_a_tracked_file_holds_no_approvals(self) -> None:
+        """Approvals are personal and local: a table that arrived with the repository's own files does not count."""
+        self.write_marker({"dts2_approvals": {"merge": ["42"], "merge_policy": ["auto-when-green"]}})
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+        self.git("add", "-f", approvals.MARKER_REL)
+        self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
+        self.assertFalse(approvals.standing_auto_merge(self.repo))
+        self.assertFalse(approvals.grant(self.repo, "merge", "43"))
+        self.git("rm", "-q", "-f", "--cached", approvals.MARKER_REL)
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+
+    @unittest.skipIf(os.name == "nt", "symlinks need extra rights on Windows")
+    def test_a_link_to_a_tracked_file_holds_no_approvals(self) -> None:
+        folder: Path = self.repo / "shared"
+        folder.mkdir()
+        (folder / "settings.local.json").write_text(json.dumps({"dts2_approvals": {"merge": ["42"]}}), encoding="utf-8")
+        (self.repo / ".claude").symlink_to("shared")
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+        self.git("add", "-f", "-A")
+        self.assertFalse(approvals.is_human_approved("merge", "42", self.repo))
+
+    def test_approvals_work_outside_a_git_repository(self) -> None:
+        self.repo = Path(tempfile.mkdtemp(prefix="dts2-b5c-")).resolve()
+        self.write_marker({"dts2_approvals": {"merge": ["42"]}})
+        self.assertTrue(approvals.is_human_approved("merge", "42", self.repo))
+
     def test_recording_an_actor_never_grants(self) -> None:
         log = approvals.record_actor("merge", "42", "agent:s-1", self.repo)
         self.assertIn("| merge | 42 | agent:s-1 | False", log.read_text(encoding="utf-8"))

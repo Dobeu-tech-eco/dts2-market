@@ -23,7 +23,9 @@ Two ways in, both on the person's own input:
   This is a workflow gate for cooperating agents, not a defense against a hostile local process.
 
 `is_human_approved(kind, key)` reads only that file. Nothing an agent writes anywhere else counts, and `record_actor` only logs
-who asked (`agent:<session_id>` or `human`), so the log shows when an agent claimed an approval it did not hold."""
+who asked (`agent:<session_id>` or `human`), so the log shows when an agent claimed an approval it did not hold.
+The file is personal to one machine: when git tracks it (it came with the repository), its approvals are not read. Run
+`git rm --cached .claude/settings.local.json` and keep it git-ignored."""
 from __future__ import annotations
 
 import argparse
@@ -31,6 +33,7 @@ import json
 import io
 import os
 import re
+import subprocess
 import tempfile
 import sys
 import time
@@ -52,6 +55,9 @@ SESSION_VAR: Final[str] = "CLAUDE_CODE_SESSION_ID"
 UNKNOWN_SESSION: Final[str] = "unknown"
 LOG_REL: Final[str] = state_io.rel("approvals.log")
 LOG_HEADER: Final[str] = "# Approval requests: time | kind | key | actor | approved\n"
+GIT_TIMEOUT_S: Final[int] = 10
+GIT_REPO_VARS: Final[tuple[str, ...]] = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")  # would point git at another repository
+NOT_WRITTEN: Final[str] = f"the approvals file could not be written, or git tracks it (git rm --cached {MARKER_REL})"
 
 
 class ApprovalError(ValueError):
@@ -69,14 +75,29 @@ def check_kind(kind: str) -> str:
     return kind
 
 
+def is_tracked(path: Path) -> bool:
+    """True when git tracks `path`, or the file it links to. Outside a repository, or without git, nothing is tracked."""
+    env: dict[str, str] = {k: v for k, v in os.environ.items() if k not in GIT_REPO_VARS}
+    for file in dict.fromkeys((path.absolute(), path.resolve())):
+        try:
+            done = subprocess.run(["git", "-C", str(file.parent), "ls-files", "--error-unmatch", "--", file.name], env=env,
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_TIMEOUT_S, check=False)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0:
+            return True
+    return False
+
+
 def read_approvals(repo: Path | None = None) -> dict[str, list[str]]:
-    """The `dts2_approvals` table; an unreadable file, a missing key or a wrong shape is an empty table (fail closed)."""
+    """The `dts2_approvals` table; an unreadable file, a missing key, a wrong shape or a file git tracks is an empty table
+    (fail closed)."""
     try:
         data: Any = json.loads(human_marker_path(repo).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     table: Any = data.get(APPROVALS_KEY) if isinstance(data, dict) else None
-    if not isinstance(table, dict):
+    if not isinstance(table, dict) or not table or is_tracked(human_marker_path(repo)):
         return {}
     return {str(kind): [str(k) for k in keys] for kind, keys in table.items() if isinstance(keys, list)}
 
@@ -133,8 +154,8 @@ BACKUP_SUFFIX: Final[str] = ".bak"
 def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     """Append `key` under `kind` in the human file. The UserPromptSubmit hook calls this on text the person typed, and
     `lock_roadmap` calls it with `agent_lock=True` for an agent that passed the matching roadmap key.
-    Refused (False, nothing written) inside a son launch (`DTS2_SON` set) unless `agent_lock`, or when the existing file
-    is not a JSON object."""
+    Refused (False, nothing written) inside a son launch (`DTS2_SON` set) unless `agent_lock`, when the existing file is not
+    a JSON object, or when git tracks it."""
     check_kind(kind)
     if os.environ.get("DTS2_SON") and not agent_lock:
         return False
@@ -146,7 +167,7 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
             loaded: Any = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
-        if not isinstance(loaded, dict):
+        if not isinstance(loaded, dict) or is_tracked(path):
             return False
         data = loaded
     table: Any = data.get(APPROVALS_KEY)
@@ -222,7 +243,7 @@ def grant_from_prompt(raw: str, repo: Path) -> str:
         if blocked is not None:
             return f"{blocked}; nothing locked"
     if not grant(repo, roadmap.APPROVAL_KIND, typed):
-        return f"dt: roadmap {typed} was not locked (the approvals file could not be written)"
+        return f"dt: roadmap {typed} was not locked ({NOT_WRITTEN})"
     return f"dt: roadmap {typed} locked by the owner"
 
 
@@ -424,7 +445,7 @@ def lock_roadmap(repo: Path, key: str | None = None, terminal: Any = None, overr
     if answer not in ("y", "yes"):
         return 1, f"dt: roadmap {current} not locked"
     if not grant(repo, roadmap.APPROVAL_KIND, current):
-        return 1, f"dt: roadmap {current} was not locked (the approvals file could not be written)"
+        return 1, f"dt: roadmap {current} was not locked ({NOT_WRITTEN})"
     return 0, f"dt: roadmap {current} locked by the owner"
 
 
@@ -462,7 +483,7 @@ def agent_lock_roadmap(repo: Path, current: str, key: str | None, agent: str, ov
             return 3, (f"dt: roadmap {current} needs sign-offs from {REQUIRED_PROVIDERS} different providers "
                        f"(has {len(signed)}: {', '.join(signed) or 'none'}); run approvals.py sign-roadmap {current} from another provider; nothing locked")
     if not grant(repo, roadmap.APPROVAL_KIND, current, agent_lock=True):
-        return 1, f"dt: roadmap {current} was not locked (the approvals file could not be written)"
+        return 1, f"dt: roadmap {current} was not locked ({NOT_WRITTEN})"
     record_actor(roadmap.APPROVAL_KIND, current, actor, repo)
     return 0, f"dt: roadmap {current} locked by an agent ({agent})"
 
