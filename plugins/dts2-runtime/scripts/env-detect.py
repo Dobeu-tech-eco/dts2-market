@@ -42,7 +42,7 @@ def wraps_windows_claude(binary: str | None) -> bool:
 def live_claude_home(wsl: bool, wraps: bool) -> str:
     if wsl and wraps:
         return "Windows home (%USERPROFILE%\\.claude) via the WSL wrapper"
-    return str(Path.home() / ".claude")
+    return os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
 
 
 def detect() -> dict[str, object]:
