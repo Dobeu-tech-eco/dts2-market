@@ -1,0 +1,20 @@
+name: Idea
+description: Suggest a change or a new feature.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Leave private names out.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The problem, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you suggest
+    validations:
+      required: true
