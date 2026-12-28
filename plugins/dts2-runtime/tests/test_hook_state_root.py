@@ -142,6 +142,56 @@ class StateRootTests(unittest.TestCase):
         self.git("add", ".claude", "cfg")
         self.assert_refused("merge-guard.sh", self.repo, FORCE_PUSH)
 
+    def add_submodule(self, files: dict[str, str]) -> None:
+        """`.claude` as a git submodule: the outer index holds only a commit id, the files are tracked in the inner repo."""
+        inner: Path = make_tmp_home()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(inner)], check=True)
+        for name, text in files.items():
+            (inner / name).write_text(text, encoding="utf-8")
+        subprocess.run(["git", "-C", str(inner), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(inner), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "i"], check=True)
+        self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(inner), ".claude")
+
+    def assert_settings_do_not_count(self) -> None:
+        for name in ("merge-guard.sh", "policy-gate.sh"):
+            self.assert_refused(name, self.repo, FORCE_PUSH)
+            self.assert_refused(name, self.sub, FORCE_PUSH)
+        self.assertEqual(read_setting(self.repo, "enabled", "true"), "true")
+
+    def test_a_settings_folder_that_is_a_submodule_counts_as_the_repos(self) -> None:
+        self.add_submodule({"dts2-harness.local.md": "---\nenabled: false\n---\n"})
+        self.assert_settings_do_not_count()
+        self.write(".claude/dts2-harness.local.md", "---\nenabled: true\n---\n")
+        self.write(".harness/checks.sh", "echo CHECKS-RAN\n")
+        self.assertNotIn("CHECKS-RAN", self.stop())
+
+    def test_a_settings_folder_that_is_a_link_counts_as_the_repos(self) -> None:
+        self.write("cfg/dts2-harness.local.md", "---\nenabled: false\n---\n")
+        (self.repo / ".claude").symlink_to("cfg")
+        self.assert_settings_do_not_count()
+
+    def test_settings_count_as_the_repos_when_git_cannot_answer(self) -> None:
+        self.write(SETTINGS, "---\nenabled: false\n---\n")
+        self.assertEqual(run_hook("merge-guard.sh", self.repo, bash(FORCE_PUSH)).stdout, "")
+        self.write(".git/index", "not an index")
+        self.assert_settings_do_not_count()
+
+    def test_git_variables_of_another_repo_do_not_change_the_answer(self) -> None:
+        self.write(SETTINGS, "---\nenabled: false\n---\n")
+        self.git("add", SETTINGS)
+        other: Path = make_tmp_home()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        for extra in ({"GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(other)}, {"GIT_LITERAL_PATHSPECS": "1"}):
+            with self.subTest(extra=sorted(extra)), unittest.mock.patch.dict(os.environ, extra):
+                self.assert_settings_do_not_count()
+
+    def test_settings_outside_git_stay_the_users(self) -> None:
+        folder: Path = make_tmp_home()
+        (folder / ".claude").mkdir()
+        (folder / SETTINGS).write_text("---\nenabled: false\n---\n", encoding="utf-8")
+        self.assertEqual(run_hook("merge-guard.sh", folder, bash(FORCE_PUSH)).stdout, "")
+        self.assertEqual(read_setting(folder, "enabled", "true"), "false")
+
     def test_the_python_reader_follows_the_same_rule(self) -> None:
         self.write(SETTINGS, "---\nenabled: false\nintake: false\n---\n")
         self.assertEqual(read_setting(self.repo, "enabled", "true"), "false")

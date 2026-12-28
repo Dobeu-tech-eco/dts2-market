@@ -36,6 +36,8 @@ SETTINGS_FILE: Final[str] = ".claude/dts2-harness.local.md"
 SAFETY_FIELDS: Final[frozenset[str]] = frozenset({"enabled", "merge_guard", "policy_gate"})
 PRIVATE_MODE: Final[int] = 0o600
 GIT_TIMEOUT_S: Final[int] = 10
+# These would make git answer about another repository, or read a pathspec with magic as a plain file name.
+GIT_REPO_VARS: Final[frozenset[str]] = frozenset({"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_LITERAL_PATHSPECS"})
 
 
 def git_root(cwd: Path) -> Path:
@@ -65,18 +67,40 @@ def state_root(cwd: Path) -> Path | None:
     return root if opted_in(root) else None
 
 
-def settings_from_repo(folder: Path) -> bool:
-    """True when the settings file of `folder` came with the repo: git tracks it, or tracks `.claude` as a link. Inside a repo
-    where git cannot answer, it counts as the repo's. Same rule as settings_from_repo in lib-settings.sh."""
-    if not (folder / SETTINGS_FILE).is_file() or not (git_root(folder) / ".git").exists():
-        return False
-    name: str = ".claude" if (folder / ".claude").is_symlink() else SETTINGS_FILE
+def in_git(folder: Path) -> bool:
+    return (git_root(folder) / ".git").exists()
+
+
+def ask_git(folder: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+    """One git question about `folder`, or None when git is missing or does not answer in time."""
+    env: dict[str, str] = {k: v for k, v in os.environ.items() if k not in GIT_REPO_VARS}
     try:
-        done = subprocess.run(["git", "ls-files", "--", f":(icase){name}"], cwd=folder, capture_output=True, text=True,
-                              timeout=GIT_TIMEOUT_S, check=False)
+        return subprocess.run(["git", *args], cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              errors="replace", timeout=GIT_TIMEOUT_S, check=False)
     except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def git_tracks(folder: Path, name: str) -> bool:
+    """True when the repo of `folder` tracks `name` in any letter case, and when git cannot say."""
+    done = ask_git(folder, "ls-files", "--", f":(icase,literal){name}")
+    return done is None or done.returncode != 0 or bool(done.stdout.strip())
+
+
+def came_with_repo(folder: Path, name: str) -> bool:
+    """True when `<folder>/<name>` (a file in `.claude`) belongs to a repository and not to the person at this machine: git
+    tracks it, or its top folder is a link or has its own `.git` (a submodule, a nested clone). Outside git nothing does.
+    Inside a repo where git cannot answer, it counts as the repo's."""
+    top: Path = folder / Path(name).parts[0]
+    if os.path.lexists(top / ".git"):
         return True
-    return done.returncode != 0 or bool(done.stdout.strip())
+    return in_git(folder) and (top.is_symlink() or git_tracks(folder, name))
+
+
+def settings_from_repo(folder: Path) -> bool:
+    """True when the settings file of `folder` came with the repo (see came_with_repo). Same rule as settings_from_repo in
+    lib-settings.sh."""
+    return (folder / SETTINGS_FILE).is_file() and came_with_repo(folder, SETTINGS_FILE)
 
 
 def make_private(path: Path) -> None:

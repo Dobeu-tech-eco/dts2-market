@@ -22,13 +22,18 @@ enter_project() {
   if opted_in "$dir"; then cd -- "$dir" 2>/dev/null || return 0; fi
 }
 enter_project
-# True when the settings file came with the repo: git tracks it, or tracks `.claude` as a link. Inside a repo where git cannot answer,
-# it counts as the repo's. Same rule as hook_util.settings_from_repo.
+# True when the settings file came with a repo and not from the person at this machine: git tracks it, or `.claude` is a link or has
+# its own `.git` (a submodule, a nested clone). Inside a repo where git cannot answer, it counts as the repo's.
+# Same rule as hook_util.settings_from_repo.
 settings_from_repo() {
-  local name="$SETTINGS_FILE" tracked
-  [[ -f "$SETTINGS_FILE" && -n "$GIT_TOP" ]] || return 1
-  [[ -L ".claude" ]] && name=".claude"
-  tracked="$(git ls-files -- ":(icase)$name" 2>/dev/null)" || return 0
+  local tracked
+  [[ -f "$SETTINGS_FILE" ]] || return 1
+  [[ -e ".claude/.git" || -L ".claude/.git" ]] && return 0
+  [[ -n "$GIT_TOP" ]] || return 1
+  [[ -L ".claude" ]] && return 0
+  # These variables would make git answer about another repo, or read the pathspec as a plain file name.
+  tracked="$(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_LITERAL_PATHSPECS
+    git ls-files -- ":(icase,literal)$SETTINGS_FILE" 2>/dev/null)" || return 0
   [[ -n "$tracked" ]]
 }
 frontmatter_line() {
