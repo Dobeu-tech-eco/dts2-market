@@ -17,13 +17,20 @@ HOOK_INPUT=""
 [[ -n "$HOOK_INPUT" ]] || exit 0
 # After a tool call there is work only when the heartbeat is a minute old, the session was not marked working, or a broadcast is
 # newer than the last one this session read. fleet.py checks the same three things, but only after python has started.
+# The seen file is written after the read, so its time says nothing about a broadcast that came in between: its size field does.
+all_read() {
+  local seen="$1" broadcasts="$2"
+  [[ -e "$broadcasts" ]] || return 0
+  [[ "$seen" -nt "$broadcasts" && "$(<"$seen")" =~ \"size\":[[:space:]]*([0-9]+) ]] || return 1
+  [[ "${BASH_REMATCH[1]}" -eq "$(wc -c <"$broadcasts")" ]]
+}
 nothing_new() {
   local home="${DTS2_FLEET_HOME:-${DTS2_HOME:-$HOME/.dts2}/fleet}" id entry
   [[ "$HOOK_INPUT" =~ ^\{[[:space:]]*\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9][A-Za-z0-9._-]*)\" ]] || return 1
   id="${BASH_REMATCH[1]}"
   entry="$home/sessions/$id.json"
   [[ -f "$entry" && "$(<"$entry")" == *'"state": "working"'* ]] || return 1
-  [[ ! -e "$home/broadcasts.jsonl" || "$home/delivered/$id.seen.json" -nt "$home/broadcasts.jsonl" ]] || return 1
+  all_read "$home/delivered/$id.seen.json" "$home/broadcasts.jsonl" || return 1
   [[ -n "$(find "$entry" -mmin -1 2>/dev/null)" ]]
 }
 if [[ "$event" == "PostToolUse" ]] && nothing_new; then exit 0; fi

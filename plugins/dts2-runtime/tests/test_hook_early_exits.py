@@ -104,10 +104,14 @@ class EarlyExitTests(unittest.TestCase):
         seen.parent.mkdir()
         (home / "broadcasts.jsonl").write_text("{}\n", encoding="utf-8")
         self.assertEqual(runs(), 1, "a broadcast nobody has read")
-        seen.write_text("{}", encoding="utf-8")
+        size: int = (home / "broadcasts.jsonl").stat().st_size
+        seen.write_text(json.dumps({"mtime_ns": 1, "size": size, "ino": 1}, indent=1) + "\n", encoding="utf-8")
         now: float = time.time()
         os.utime(home / "broadcasts.jsonl", (now - 20, now - 20))
         self.assertEqual(runs(), 0, "every broadcast was read")
+        for text in (json.dumps({"mtime_ns": 1, "size": size - 1, "ino": 1}, indent=1), "{}", ""):
+            seen.write_text(text, encoding="utf-8")
+            self.assertEqual(runs(), 1, "the file is not the version that was read")
         os.utime(home / "broadcasts.jsonl", (now + 5, now + 5))
         self.assertEqual(runs(), 1, "a newer broadcast")
         (home / "broadcasts.jsonl").unlink()

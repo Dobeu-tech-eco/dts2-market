@@ -69,6 +69,34 @@ class FleetCase(unittest.TestCase):
         return entry
 
 
+class ShellSkipTests(FleetCase):
+    """The shell hook ends before python when nothing is new: a broadcast sent while another is delivered is new."""
+
+    def shell(self) -> str:
+        env: dict[str, str] = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+        done = subprocess.run(["bash", str(HOOK), "PostToolUse"], input=json.dumps(self.payload()), capture_output=True, text=True,
+                              cwd=str(self.repo), env={**env, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}, check=False)
+        return done.stdout
+
+    def test_a_broadcast_sent_during_a_delivery_comes_with_the_next_tool_call(self) -> None:
+        now: datetime = datetime.now(timezone.utc)
+        self.event("UserPromptSubmit", now=now)
+        self.send("note", "first one", now=now)
+        real = fleet.load_broadcasts
+
+        def read_then_another_arrives() -> list[dict[str, Any]]:
+            rows: list[dict[str, Any]] = real()
+            self.send("note", "second one", now=now)
+            return rows
+
+        with unittest.mock.patch.object(fleet, "load_broadcasts", read_then_another_arrives):
+            out: str = self.event("PostToolUse", now=now) or ""
+        self.assertIn("first one", out)
+        self.assertNotIn("second one", out)
+        self.assertIn("second one", self.shell())
+        self.assertEqual(self.shell(), "")
+
+
 class RegistryLifecycleTests(FleetCase):
     @unittest.skipIf(os.name == "nt", "POSIX file modes")
     def test_the_fleet_folder_is_private_to_the_user(self) -> None:
