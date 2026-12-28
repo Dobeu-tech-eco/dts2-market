@@ -2,7 +2,8 @@
 """PostToolUse PR-receipt hook body (hooks/pr-receipt.sh passes the payload on stdin after its cheap prefilter).
 
 On `gh pr create|edit` (or `gh api .../pulls -X POST`) make sure the PR body has a change receipt and the repo's PR template
-has the section. Never blocks: every failure goes to stderr and the exit code is 0. DTS2_GH_BIN overrides the gh binary.
+has the section. It runs only in a repo that uses the harness (a `.harness` folder or a settings file) and has not set
+`enabled: false`. Never blocks: every failure goes to stderr and the exit code is 0. DTS2_GH_BIN overrides the gh binary.
 The `git push` is the plugin's one deliberate push, limited to the PR's own head branch, and only with
 pr_receipt_template_push: true outside son mode."""
 from __future__ import annotations
@@ -104,7 +105,9 @@ def fallback_receipt() -> str:
 
 
 def build_receipt(branch: str) -> str:
-    found: Path | None = branch_receipt(branch) or newest_receipt()
+    """The receipt of the branch's own run; a branch with no stamp takes the newest one. A stamped branch whose run has no
+    receipt gets the blank template, never the receipt of another run."""
+    found: Path | None = branch_receipt(branch) or (None if BRANCH_STAMP_RE.match(branch) else newest_receipt())
     return read(found) if found else fallback_receipt()
 
 
@@ -192,6 +195,16 @@ def write_template() -> None:
         shutil.copyfile(PR_TEMPLATE, target)
 
 
+def hook_enabled() -> bool:
+    """True when this repo uses the harness and its settings do not say `enabled: false`."""
+    from lanes.common import SETTINGS_FILE  # noqa: PLC0415 - only a PR command needs these
+    from lanes.planner import read_setting  # noqa: PLC0415
+    root: Path = Path.cwd()
+    if not (root / state_io.HARNESS).is_dir() and not (root / SETTINGS_FILE).is_file():
+        return False
+    return read_setting(root, "enabled", "true") == "true"
+
+
 def template_push_enabled() -> bool:
     if os.environ.get("DTS2_SON") or os.environ.get("DTS2_SON_BRANCH_PREFIX"):
         return False
@@ -242,6 +255,8 @@ def main() -> None:
     data = pr_payload.load(payload)
     parsed = pr_payload.parse_payload(data) or pr_payload.parse_api_payload(data)
     if parsed is None:
+        return
+    if not hook_enabled():
         return
     session, selector = parsed
     gh: str = gh_bin()
