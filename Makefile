@@ -10,8 +10,9 @@ package:
 	git archive --format=zip -o $(DIST)/dts2-harness-$(VERSION).zip HEAD:$(PLUGIN_DIR)
 	git archive --format=zip -o $(DIST)/dts2-marketplace-$(VERSION).zip HEAD
 
+# pytest runs every test, on all cores. The unittest fallback needs no install but leaves out the plain pytest classes.
 test:
-	cd $(PLUGIN_DIR) && python3 -m unittest discover -s tests
+	cd $(PLUGIN_DIR) && if python3 -c "import pytest, xdist" 2>/dev/null; then python3 -m pytest -n auto -q tests; else python3 -m unittest discover -s tests; fi
 
 check-version:
 	python3 $(PLUGIN_DIR)/scripts/bump-version.py $(VERSION) --check
