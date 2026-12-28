@@ -38,7 +38,7 @@ A review of the whole plugin: first use, hooks, commands, docs and tests. Nothin
 - Read-only `gh` loops, read-only `gh api` calls with a quoted variable, and plain notes that mention push or merge are no longer refused.
 - Running the installer from the installed folder no longer removes the install. It moves a folder aside only when that folder is an earlier dts2 copy and holds nothing else, and refuses a folder that contains the clone or is inside it.
 - Skill sync lists each `config.toml` key it changes, keeps your marketplace source and a plugin you switched off, previews exactly what `--apply` does, and changes nothing when the plugin cannot be installed.
-- `knowledge setup` keeps a README that is already in the folder. Cloudflare sync saves a copy before it replaces a local value.
+- `knowledge setup` keeps a README that is already in the folder. Cloudflare sync saves a copy before it replaces a local value. Entry files keep the access rights they had.
 - `env-detect.py` reads only the start of the `claude` program, not all of it. Machine prep and env-detect honor `CLAUDE_CONFIG_DIR`.
 - Scripts given a folder that does not exist say so and exit 2. `ensure-ignored`, `clarity-score` and `pr_loop.py check` print a message instead of a traceback.
 - Docs: corrected command counts, approval kinds, provider models, lane syntax, update steps, the Windows sandbox and what onboard, setup and run change. `main` is the integration branch.

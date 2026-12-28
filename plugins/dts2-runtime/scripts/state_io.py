@@ -55,20 +55,21 @@ def fsync_dir(folder: Path) -> None:
         os.close(descriptor)
 
 
-def atomic_write(path: Path | str, text: str, *, newline: str | None = None) -> Path:
+def atomic_write(path: Path | str, text: str, *, newline: str | None = None, mode: int | None = None) -> Path:
     """Replace `path` with `text` atomically. Creates the parent folder. Returns the path written.
 
-    `newline` goes to the text-mode handle: pass "" to write line endings exactly as given (CRLF stays CRLF)."""
+    `newline` goes to the text-mode handle: pass "" to write line endings exactly as given (CRLF stays CRLF).
+    `mode` sets the file mode; without it target_mode decides."""
     target: Path = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    mode: int = target_mode(target)
+    file_mode: int = target_mode(target) if mode is None else mode
     descriptor, temp_name = tempfile.mkstemp(prefix=TEMP_PREFIX + target.name + ".", dir=str(target.parent))
     try:
         with os.fdopen(descriptor, "w", encoding=ENCODING, newline=newline) as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(temp_name, mode)
+        os.chmod(temp_name, file_mode)
         os.replace(temp_name, target)
     except BaseException:
         Path(temp_name).unlink(missing_ok=True)

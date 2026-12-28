@@ -226,6 +226,28 @@ class BackendTest(unittest.TestCase):
         self.assertEqual([kc.parse_entry(t)["value"] for t in self.copies()], ["mine"])
         self.assertFalse((self.tmp / "entries" / "preference" / "shift.md").exists())
 
+    @unittest.skipIf(os.name == "nt", "Windows has no file modes")
+    def test_a_private_entry_stays_private(self) -> None:
+        """Also in its conflict copy, and when the entry moves to another kind."""
+        for kind in ("term", "preference"):
+            with self.subTest(kind):
+                for old in self.tmp.rglob("*.md"):
+                    old.unlink()
+                path = self.hand_file(entry_file_text("mine", OLD))
+                path.chmod(0o600)
+                kc.write_local(self.tmp, entry("style", "theirs", NEW, kind=kind), path)
+                files = list(self.tmp.rglob("*.md"))
+                self.assertEqual([oct(f.stat().st_mode & 0o777) for f in files], ["0o600", "0o600"])
+
+    @unittest.skipIf(os.name == "nt", "Windows has no file modes")
+    def test_a_new_entry_follows_the_umask(self) -> None:
+        before = os.umask(0o077)
+        try:
+            kc.write_local(self.tmp, entry("style", "new", NEW, kind="term"), None)
+        finally:
+            os.umask(before)
+        self.assertEqual([oct(f.stat().st_mode & 0o777) for f in self.tmp.rglob("*.md")], ["0o600"])
+
     def test_a_failed_write_leaves_the_entry_as_it_was(self) -> None:
         path = self.hand_file(entry_file_text("mine", OLD))
         with unittest.mock.patch("os.replace", side_effect=OSError("disk full")), self.assertRaises(OSError):

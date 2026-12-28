@@ -15,12 +15,14 @@ import json
 import os
 import re
 import sys
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Final
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from state_io import atomic_write, target_mode  # noqa: E402
 
 ENV_TOKEN: Final[str] = "DTS2_KNOWLEDGE_TOKEN"
 ENCODING: Final[str] = "utf-8"
@@ -147,28 +149,12 @@ def keep_conflict_copy(path: Path, entry: Entry) -> None:
     while True:
         suffix = f"-{number}" if number else ""
         try:
-            with open(path.with_name(f"{path.stem}{CONFLICT_MARK}{stamp}{suffix}.md"), "xb") as handle:
+            copy = path.with_name(f"{path.stem}{CONFLICT_MARK}{stamp}{suffix}.md")
+            with open(copy, "xb", opener=lambda name, flags: os.open(name, flags, target_mode(path))) as handle:
                 handle.write(data)
             return
         except FileExistsError:
             number += 1
-
-
-def atomic_write(target: Path, text: str) -> None:
-    """Temp file in the same folder, fsync, os.replace. A linked entry file is written through the link."""
-    target = Path(os.path.realpath(target))
-    target.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=".tmp")
-    try:
-        with os.fdopen(descriptor, "w", encoding=ENCODING) as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temp_name, 0o644)
-        os.replace(temp_name, target)
-    except BaseException:
-        Path(temp_name).unlink(missing_ok=True)
-        raise
 
 
 def write_local(store: Path, entry: Entry, old_path: Path | None) -> None:
@@ -177,7 +163,8 @@ def write_local(store: Path, entry: Entry, old_path: Path | None) -> None:
     for path in (target, moved):
         if path is not None and path.is_file():
             keep_conflict_copy(path, entry)
-    atomic_write(target, entry_text(entry))
+    # A linked entry file is written through the link. A moved entry keeps the mode of the file it had.
+    atomic_write(os.path.realpath(target), entry_text(entry), mode=target_mode(moved) if moved is not None and not target.exists() else None)
     if moved is not None:
         moved.unlink()
 

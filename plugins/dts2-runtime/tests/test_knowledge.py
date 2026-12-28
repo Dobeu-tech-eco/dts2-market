@@ -74,6 +74,15 @@ class KnowledgeCase(unittest.TestCase):
 
 
 class WriteReadTests(KnowledgeCase):
+    @unittest.skipIf(os.name == "nt", "Windows has no file modes")
+    def test_a_private_entry_stays_private(self) -> None:
+        path: Path = self.store / "entries" / "term" / "style.md"
+        for value in ("one", "two"):
+            self.ok("set", "style", value, "--kind", "term")
+            path.chmod(0o600) if value == "one" else None
+        self.assertIn("two", path.read_text(encoding="utf-8"))
+        self.assertEqual(oct(path.stat().st_mode & 0o777), "0o600")
+
     def test_init_without_git_binary_still_creates_store(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"DTS2_GIT_BIN": str(self.root / "no-such-git")}):
             self.ok("init")

@@ -11,7 +11,6 @@ CLI: python3 knowledge.py setup|join|init|set|get|find|list|rm|sync|status|conte
 from __future__ import annotations
 
 import argparse
-import contextlib
 import getpass
 import json
 import os
@@ -19,10 +18,12 @@ import re
 import socket
 import subprocess
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Final
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from state_io import atomic_write  # noqa: E402
 
 ENV_STORE: Final[str] = "DTS2_KNOWLEDGE"
 ENV_HOME: Final[str] = "DTS2_HOME"
@@ -174,24 +175,6 @@ def check_secrets(key: str, aliases: list[str], value: str) -> None:
     for token in value.split():
         if len(token) >= LONG_TOKEN_CHARS and re.search(r"[A-Za-z]", token) and re.search(r"\d", token):
             raise ValueError(SECRET_MESSAGE)
-
-
-def atomic_write(target: Path, text: str) -> None:
-    """Temp file in the same folder, fsync, os.replace."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=ENTRY_SUFFIX)
-    try:
-        with os.fdopen(descriptor, "w", encoding=ENCODING) as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temp_name, 0o644)
-        os.replace(temp_name, target)
-    except BaseException:
-        # Best-effort cleanup of the temp file; the original error is re-raised.
-        with contextlib.suppress(OSError):
-            os.unlink(temp_name)
-        raise
 
 
 def render_entry(entry: dict[str, Any]) -> str:
