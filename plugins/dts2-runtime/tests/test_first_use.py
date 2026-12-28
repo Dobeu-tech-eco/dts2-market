@@ -133,5 +133,12 @@ class EntrySkillTests(unittest.TestCase):
         self.assertIn("first push", text)
 
 
+class BlueprintProfileTests(unittest.TestCase):
+    def test_profile_points_at_no_outside_repository(self) -> None:
+        raw = (PLUGIN_ROOT / "profiles" / "blueprint.json").read_text(encoding="utf-8")
+        self.assertNotIn("source", json.loads(raw))
+        self.assertNotIn("origin.cursor.com", raw)
+
+
 if __name__ == "__main__":
     unittest.main()
