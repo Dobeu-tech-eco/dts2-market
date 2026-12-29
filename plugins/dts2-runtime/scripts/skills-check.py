@@ -57,7 +57,7 @@ HARNESS_PLUGIN: Final[str] = "dts2@dts2-market"
 TIMEOUT_S: Final[int] = 120
 # G-76: the `skills` npm CLI is pinned. A moving `latest` could change flags or lock-file shape under a run; raise this
 # constant in a reviewed commit, with the tests, when a newer CLI is wanted.
-SKILLS_CLI_VERSION: Final[str] = "1.7.6"
+SKILLS_CLI_VERSION: Final[str] = "1.12.2"
 TIMED_OUT: Final[int] = 124
 NOT_FOUND: Final[int] = 127
 RUNNER: proc.Runner | None = None  # tests set a proc.FakeRunner; None starts real processes

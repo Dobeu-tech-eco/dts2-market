@@ -9,7 +9,7 @@
 | schedule | daily, plus one immediately before any destructive migration |
 | retention | <days> |
 | copy location | <a place the app's own credentials cannot delete from> |
-| who is told when a backup fails | see `ops/monitoring.md` alert route |
+| who is told when a backup fails | see `docs/ops/monitoring.md` alert route |
 
 ## Restore test
 
@@ -34,4 +34,4 @@ Rules:
 - A destructive step (drop, truncate, type narrowing, rename) needs a fresh backup taken and checked immediately before it, and the backup id written in the change receipt.
 - Each migration is idempotent and has a written way back, or says plainly that it has none.
 - Large backfills run in batches with a pause between them, never in one transaction.
-- The agent does not run a destructive migration against production. It prepares the change and the backup command; a person with the scoped credential from `ops/credential-handoff.md` runs it.
+- The agent does not run a destructive migration against production. It prepares the change and the backup command; a person with the scoped credential from `docs/ops/credential-handoff.md` runs it.

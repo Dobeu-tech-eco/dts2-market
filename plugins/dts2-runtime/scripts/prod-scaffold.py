@@ -24,11 +24,11 @@ HOSTED: Final[frozenset[str]] = frozenset({"web-app", "api", "static-site"})
 # template file -> (repo path, app types that get it)
 OPS_FILES: Final[tuple[tuple[str, str, frozenset[str]], ...]] = (
     ("RUNBOOK.md", "RUNBOOK.md", SERVICES),
-    ("ops/monitoring.md", "ops/monitoring.md", HOSTED),
-    ("ops/backups.md", "ops/backups.md", SERVICES),
-    ("ops/credential-handoff.md", "ops/credential-handoff.md", SERVICES),
-    ("ops/rollback.md", "ops/rollback.md", HOSTED),
-    ("ops/release.md", "ops/release.md", frozenset({"web-app", "api", "static-site", "cli", "library"})),
+    ("ops/monitoring.md", "docs/ops/monitoring.md", HOSTED),
+    ("ops/backups.md", "docs/ops/backups.md", SERVICES),
+    ("ops/credential-handoff.md", "docs/ops/credential-handoff.md", SERVICES),
+    ("ops/rollback.md", "docs/ops/rollback.md", HOSTED),
+    ("ops/release.md", "docs/ops/release.md", frozenset({"web-app", "api", "static-site", "cli", "library"})),
 )
 COMMAND_LINE: Final[re.Pattern[str]] = re.compile(r"^\s{2,}([a-z_]+):\s*(.*?)\s*$")
 YAML_NULLS: Final[frozenset[str]] = frozenset({"~", "null", "Null", "NULL"})
@@ -67,9 +67,9 @@ def node_install(repo: Path) -> str:
 
 
 def python_install(repo: Path) -> str:
-    if (repo / "requirements.txt").is_file():
-        return "python -m pip install -r requirements.txt"
-    return "python -m pip install -e ."
+    base: str = "-r requirements.txt" if (repo / "requirements.txt").is_file() else "-e ."
+    runs_pytest: bool = any("pytest" in command for command in read_commands(repo).values())
+    return f"python -m pip install {base}{' pytest' if runs_pytest else ''}"
 
 
 def setup_block(repo: Path, stack: str) -> str:
@@ -199,7 +199,7 @@ def scaffold(repo: Path, app_type: str, *, with_ci: bool = True) -> dict[str, An
     if with_ci:
         write_new(repo, CI_PATH, render_ci(repo, stack, dropped), written, skipped)
     for source, target, types in OPS_FILES:
-        if app_type == "unknown" or app_type in types:
+        if (app_type == "unknown" or app_type in types) and (source == target or not (repo / source).is_file()):  # an older setup wrote ops/
             write_new(repo, target, (TEMPLATES / source).read_text(encoding="utf-8"), written, skipped)
     return {"appType": app_type, "stack": stack, "written": written, "skipped": skipped, "dropped": dropped}
 

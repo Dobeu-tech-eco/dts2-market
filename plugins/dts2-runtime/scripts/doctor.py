@@ -33,7 +33,6 @@ SANDBOX_TOOLS: Final[dict[str, str]] = {"linux": "bwrap", "darwin": "sandbox-exe
 SANDBOX_OVERRIDE: Final[str] = "DTS2_SANDBOX_BIN"
 SOCAT_TOOL: Final[str] = "socat"  # the sandbox's network proxy helper on Linux
 SANDBOX_FIX: Final[str] = "Fix (Debian, Ubuntu): sudo apt install bubblewrap socat"
-SRT_TOOL: Final[str] = "srt"  # Anthropic sandbox-runtime CLI: the same sandbox the Claude Code session starts
 UNSHARE_TOOL: Final[str] = "unshare"
 TRUE_BIN: Final[str] = "/bin/true"
 MACOS_TRUE_BIN: Final[str] = "/usr/bin/true"
@@ -161,13 +160,11 @@ def check_helper_tools() -> list[dict[str, str]]:
 
 
 def probe_argv() -> list[str] | None:
-    """The command that starts one real sandboxed process on this platform; None when no sandbox tool is available."""
+    """The command that starts one real sandboxed process on this platform; None when no sandbox tool is available. A separately
+    installed `srt` is not asked: it can start on a machine where the sandbox inside Claude Code cannot."""
     if sys.platform == "darwin":
         tool: str | None = shutil.which(SANDBOX_TOOLS["darwin"])
         return [tool, "-p", MACOS_PROBE_PROFILE, MACOS_TRUE_BIN] if tool else None
-    srt: str | None = shutil.which(SRT_TOOL)
-    if srt:
-        return [srt, TRUE_BIN]
     bwrap: str | None = shutil.which(os.environ.get(SANDBOX_OVERRIDE) or SANDBOX_TOOLS["linux"])
     if bwrap is None:
         return None
