@@ -259,11 +259,9 @@ FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke", "disa
 FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help", "h", "version"})
 PS_TIMEOUT_S: Final[int] = 3
 CLAUDE_PROCESS: Final[str] = "claude"
-# The program name of a Claude Code started by its full path (`.../claude/versions/2.1.358`) or through Node says nothing; its arguments do.
-CLAUDE_ARGS: Final[re.Pattern[str]] = re.compile(r"/claude/versions/[\w.]+(?:\s|$)|^\S*(?:node|bun)\s+\S*(?:/claude|claude-code/\S+)(?:\s|$)")
-CLAUDE_HOST: Final[re.Pattern[str]] = re.compile(r"\s(?:remote-control|rc|daemon)(?:\s|$)")
-HEADLESS: Final[re.Pattern[str]] = re.compile(r"\s(?:-p|--print)(?:\s|=|$)")
-STREAMED_INPUT: Final[re.Pattern[str]] = re.compile(r"--input-format[= ]stream-json")  # an app or editor passes the owner's typing on this way
+# Claude Code started by its full path (`.../claude/versions/2.1.358`) or through Node: its process name says nothing, its first words do.
+CLAUDE_PATH: Final[re.Pattern[str]] = re.compile(r"/claude/versions/[\w.]+$|/claude$|/claude-code/\S+$")
+CLAUDE_HOSTS: Final[frozenset[str]] = frozenset({"remote-control", "rc", "daemon"})  # sub-commands that only host sessions
 FULL_AUTO_ON: Final[str] = (
     "dts2: full auto is on for this repo, because the owner typed /dts2:fullauto. Do not ask for a plan, merge or default-branch approval: "
     "merge each pull request yourself once every check on it is green. The hard stops still apply. The owner ends it with /dts2:fullauto off")
@@ -325,11 +323,11 @@ def started_by_agent() -> bool:
         if pid not in parents:
             break
         above, name = parents[pid]
-        line: str = command_line(pid)
-        if name == CLAUDE_PROCESS or CLAUDE_ARGS.search(line):
+        words: list[str] = command_words(pid)
+        if name == CLAUDE_PROCESS or is_claude(words):
             # `claude remote-control` and the background supervisor only host the session the owner types in, and a direct parent is a
             # launcher (a version manager's `claude`): an agent starts Claude Code through a shell, which also leaves its marker.
-            if CLAUDE_HOST.search(line) is None and (not inner or parents[inner][0] != pid):
+            if not hosts_sessions(words) and (not inner or parents[inner][0] != pid):
                 sessions.append(pid)
             inner = pid
         elif name.lower() in OTHER_AGENTS:
@@ -337,9 +335,7 @@ def started_by_agent() -> bool:
         pid = above
     if not sessions:
         return False
-    typed_in: str = command_line(sessions[0])
-    headless: bool = HEADLESS.search(typed_in) is not None and STREAMED_INPUT.search(typed_in) is None
-    return len(sessions) > 1 or headless or started_in_agent_shell(sessions[0])
+    return len(sessions) > 1 or is_one_shot(command_words(sessions[0])) or started_in_agent_shell(sessions[0])
 
 
 def process_table(*args: str) -> list[str]:
@@ -350,8 +346,30 @@ def process_table(*args: str) -> list[str]:
         return []
 
 
-def command_line(pid: int) -> str:
-    return " ".join(process_table("-o", "args=", "-p", str(pid)))
+def command_words(pid: int) -> list[str]:
+    """The arguments process `pid` was started with. Linux gives them one by one; elsewhere `ps` joins them, so a prompt is several words."""
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").rstrip("\0").split("\0")
+    except OSError:
+        return " ".join(process_table("-o", "args=", "-p", str(pid))).split()
+
+
+def is_claude(words: list[str]) -> bool:
+    """`.../claude/versions/2.1.358 ...`, or `node .../claude-code/cli.js ...`."""
+    program: list[str] = words[1:2] if words and os.path.basename(words[0]) in ("node", "bun") else words[:1]
+    return bool(program) and CLAUDE_PATH.search(program[0]) is not None
+
+
+def hosts_sessions(words: list[str]) -> bool:
+    """`claude remote-control` and the background supervisor: the first word after the program that is not an option."""
+    after: list[str] = words[2:] if words and os.path.basename(words[0]) in ("node", "bun") else words[1:]
+    return next((word for word in after if not word.startswith("-")), "") in CLAUDE_HOSTS
+
+
+def is_one_shot(words: list[str]) -> bool:
+    """`claude -p <prompt>`. An app or editor passes the owner's typing on with `--input-format stream-json`, so that one is a session."""
+    streamed: bool = "--input-format=stream-json" in words or ("--input-format", "stream-json") in zip(words, words[1:])
+    return not streamed and any(word in ("-p", "--print") for word in words)
 
 
 def started_in_agent_shell(pid: int) -> bool:

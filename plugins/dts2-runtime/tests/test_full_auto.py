@@ -101,7 +101,7 @@ class TypedApprovalTests(FullAutoCase):
             def line_of(pid: int) -> str:
                 name = os.path.basename(next(row.split(None, 2)[2] for row in rows.splitlines() if int(row.split()[0]) == pid))
                 return first if first and name == os.path.basename(names[0]) else lines.get(name, name)
-            with patch.object(approvals, "process_table", return_value=rows.splitlines()), patch.object(approvals, "command_line", side_effect=line_of), \
+            with patch.object(approvals, "process_table", return_value=rows.splitlines()), patch.object(approvals, "command_words", side_effect=lambda pid: line_of(pid).split()), \
                     patch.object(approvals, "started_in_agent_shell", return_value=marked):
                 return approvals.started_by_agent()
         for names, nested in ((("claude", "zsh", "Terminal"), False), (("claude", "bash", "/usr/local/bin/claude", "zsh"), True), (("sh", "login"), False),
@@ -113,6 +113,10 @@ class TypedApprovalTests(FullAutoCase):
         self.assertTrue(judge(("claude", "zsh"), "claude --print /dts2:fullauto"))
         self.assertFalse(judge(("claude", "t3-server", "zsh"), "claude -p --input-format stream-json --output-format stream-json"))
         self.assertTrue(judge(("claude",), marked=True), "a session left behind by an agent's shell")
+        self.assertFalse(approvals.hosts_sessions(["claude", "restart the daemon"]), "a prompt that names a host is no host")
+        self.assertTrue(approvals.hosts_sessions(["claude", "--dangerously-skip-permissions", "daemon", "run"]))
+        self.assertTrue(approvals.is_one_shot(["claude", "-p", "/dts2:fullauto --input-format stream-json"]), "a flag inside the prompt is text")
+        self.assertFalse(approvals.is_one_shot(["claude", "explain the -p flag"]))
         lines["rc-host"] = "/home/u/.local/share/claude/versions/2.1.354 remote-control --name x"
         self.assertFalse(judge(("claude", "sh", "rc-host", "zsh")), "the owner types from the app through `claude remote-control`")
         self.assertTrue(judge(("claude", "rc-host", "bash", "2.1.358")), "an agent started the host")
