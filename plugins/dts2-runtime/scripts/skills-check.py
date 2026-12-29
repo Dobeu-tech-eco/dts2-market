@@ -28,6 +28,7 @@ import proc  # noqa: E402
 import _load  # noqa: E402
 import state_io  # noqa: E402
 import harness_skew  # noqa: E402
+import approvals  # noqa: E402
 
 SCRIPTS: Final[Path] = Path(__file__).resolve().parent
 PLUGIN_ROOT: Final[Path] = SCRIPTS.parent
@@ -695,9 +696,12 @@ def check_harness(repo: Path, home: Path, plugin_root: Path, fix: bool, daily: b
     result: dict[str, Any] = {"installed": installed_v, "published": None, "upgrade_available": False,
                               "upgrade_started": False, "upgrade_deferred": None, "upgrade_failed": None, "resume_upgrade": None,
                               "marketplaces": {}, "plugins_updated": [], "restart_required": False}
+    unattended: bool = approvals.full_auto(repo)  # an upgrade needs a restart, and nobody is there to do it
     if marker.is_file():
-        result["resume_upgrade"] = upgrade.check(marker, plugin_json)
-        return result
+        resume: dict[str, Any] = upgrade.check(marker, plugin_json)
+        if not (unattended and resume.get("same")):
+            result["resume_upgrade"] = resume
+            return result
     # A keep list written before 5.0 still names the old plugin ids; they are the harness itself, not an extra plugin.
     plugins: list[str] = [p for p in read_keep(repo)["plugins"]
                           if SAFE_PLUGIN.fullmatch(p) and p not in state_io.LEGACY_HARNESS_PLUGINS]
@@ -712,6 +716,9 @@ def check_harness(repo: Path, home: Path, plugin_root: Path, fix: bool, daily: b
     result["published"] = published
     result["upgrade_available"] = published is not None and upgrade.ordering(installed_v, published) < 0
     if not fix:
+        return result
+    if unattended:
+        result["upgrade_deferred"] = "full auto is on: the run stays on the installed version"
         return result
     held: list[str] = harness_skew.live_leases(repo, int(time.time()))
     if held:  # G-76: a plugin update swaps files under running sons; wait until no lane lease is live

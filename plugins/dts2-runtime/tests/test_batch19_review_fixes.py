@@ -146,12 +146,12 @@ class FrozenScopePlanTests(LaneCase):
 
 
 class SonContractTextTests(unittest.TestCase):
-    def test_the_contract_reports_pr_open_before_waiting_for_the_grant(self) -> None:
+    def test_the_son_reports_pr_open_and_stops_and_the_head_merges(self) -> None:
         text = (PLUGIN_ROOT / "skills" / "autopilot" / "son-contract.md").read_text(encoding="utf-8")
         self.assertNotIn("Before it reports `pr-open` as ready", text)
-        line = next(row for row in text.splitlines() if row.startswith("- **Merge needs the exact head.**"))
-        self.assertLess(line.index("reports `pr-open` first"), line.index("merge-go-check"))
-        self.assertIn("then waits for the grant", line)
+        line = next(row for row in text.splitlines() if row.startswith("- **The head merges.**"))
+        self.assertLess(line.index("reports `pr-open`"), line.index("merge-go-check"))
+        self.assertIn("waits for nothing", line)
 
 
 def load_guard() -> Any:

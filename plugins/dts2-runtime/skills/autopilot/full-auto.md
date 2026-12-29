@@ -12,12 +12,15 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 |---|---|
 | Upfront confirmation (section 0 step 5), merge target is the default branch | Ask nothing. `merge-go` and `merge-go-step` accept the default branch without the recorded yes. |
 | Plan checkpoint, ship checkpoint, a new lane | The vote decides (section 1). |
-| Newer plugin version, newer or missing companion skill | Stay on the installed version and go on. List it in the final report. |
-| Uncommitted changes at the start | `git stash push --include-untracked -m "dts2 <stamp>"`, and `git stash pop` after the final report. If the pop conflicts, leave the stash and name it in the report. |
-| Fewer than three frontier providers | Keep three seats. Fill the empty ones with other models of the usable providers, never one model twice and never the Chairman (with only claude: `opus`, `claude-opus-5`, `sonnet`). Print `Panel: <seats> (<n> provider(s))`. |
+| Newer plugin version, newer or missing companion skill | Stay on the installed version and go on: with full auto on, `skills-check.py --fix` starts no upgrade. List it in the final report. |
+| Uncommitted changes at the start (`ensure-run` makes one itself, in `.harness/config.yaml`) | Leave them alone: never stash, commit, reset or edit them. Lanes build in their own worktrees from the fetched base. Name the files in the report. |
+| Fewer than three frontier providers | Keep three seats; the rule of three providers does not apply. Fill the empty seats with other models of the usable providers, each resolved to its full model id first. No two seats may resolve to one id, and none to the Chairman's (`chairman-resolution.json`) or an alias of it. Print `Panel: <seats> (<n> provider(s))`. |
 | A voter fails and no other provider is left | Seat another model by the same rule. No distinct model left: park the step. |
 | The base requires no checks | Merge when every check on the head is green. The merge gate verifies it. A repo with no CI merges on the run's own checks and vote. |
 | Pull request checks are red | Fix rounds as usual. Never merge red. |
+| Third send-back, review or fix cap reached, `team_charter.py review-cap` says escalate | Get the second opinion, then park the lane with the reason. The other lanes go on. |
+| `deploy.status: planned` in the end state | Build the production target as one of the steps, up to the pull request. The deploy itself parks. Do not ask before the next step. |
+| `stop-check` lists `deferred` items (added after the first plan) | Finish the frozen set, then start one new run (new stamp) for the items the owner or the end state added. Items this run added itself go in the report, not into another run. |
 | Context guard message, or the context is getting full | Write the handoff, then go on with `autopilot resume`. Do not re-run setup unless `scope-check.py` says the folder is wrong. |
 | A value only the owner has | Section 4: wire it by name, mock it in tests, file the item, go on. |
 | A step would run a deploy command, delete data, spend money, force-push or touch `do_not_touch` | Park that step with an action item and go on with the rest. |

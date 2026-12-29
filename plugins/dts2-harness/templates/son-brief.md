@@ -32,7 +32,7 @@ Tasks:
 
 ## Heartbeat and phase
 - At every turn boundary: `python3 -I "{{plugin_root}}/scripts/lanes.py" --runs-dir {{runs_dir}} heartbeat {{stamp}} --lane {{lane}} --epoch {{epoch}}`.
-- Set the phase only through that script, never by writing `status.json`: `--status pr-open` once your last commit is in and you wait for `merge-go.md`, then `--status done`, `--status blocked` or `--status incomplete` (with `--reason "..."`) at the end.
+- Set the phase only through that script, never by writing `status.json`: `--status pr-open` once your last commit is in, and stop there (the head publishes and merges), or `--status blocked` or `--status incomplete` (with `--reason "..."`) at the end.
 
 ## Questions
 Write the question to `questions/<n>.md` in the run dir and wait for the head's answer file. The head answers alone. Do not ask the user.

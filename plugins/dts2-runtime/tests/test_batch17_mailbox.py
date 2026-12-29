@@ -291,6 +291,16 @@ class StopCheckTests(MailboxCase):
         path.write_text(json.dumps({"outstanding_items": outstanding, "complete_items": []}), encoding="utf-8")
         return path
 
+    def test_items_outside_the_frozen_scope_do_not_keep_the_run_going(self) -> None:
+        self.write_status("a", status="done", pr=1)
+        found = self.checkin(["section 1: first", "section 2: later"])
+        (self.runs / STAMP / "scope.json").write_text(json.dumps({"v": 1, "items": ["section 1"]}), encoding="utf-8")
+        first = stop_check(self.runs, STAMP, found)
+        self.assertEqual((first["stop"], first["outstanding"], first["deferred"]), (False, ["section 1: first"], ["section 2: later"]))
+        self.assertTrue(stop_check(self.runs, STAMP, self.checkin(["section 2: later"]))["stop"])
+        (self.runs / STAMP / "scope.json").write_text(json.dumps({"v": 1, "items": []}), encoding="utf-8")
+        self.assertFalse(stop_check(self.runs, STAMP, self.checkin(["section 2: later"]))["stop"])
+
     def test_items_tied_to_a_ledgered_blocked_pr_do_not_keep_the_run_going(self) -> None:
         self.write_status("a", status="done", pr=1)
         self.write_status("b", status="blocked", pr=12, item="S1", tasks=["B1"], blocked_by=["A4"])

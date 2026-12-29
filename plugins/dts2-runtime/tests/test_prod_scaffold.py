@@ -103,7 +103,13 @@ class OpsFilesTests(unittest.TestCase):
 
     def test_an_older_ops_folder_is_not_doubled(self) -> None:
         repo: Path = make_repo({"ops/release.md": "mine"})
-        self.assertEqual(run(repo, "--app-type", "cli", "--no-ci")["written"], [])
+        out: dict[str, Any] = run(repo, "--app-type", "cli", "--no-ci")
+        self.assertEqual((out["written"], out["skipped"]), ([], ["ops/release.md"]))
+        repo = make_repo({"ops/backups.md": "mine"})
+        run(repo, "--app-type", "api", "--no-ci")
+        runbook: str = (repo / "RUNBOOK.md").read_text(encoding="utf-8")
+        self.assertIn("`ops/backups.md`", runbook)
+        self.assertIn("`docs/ops/rollback.md`", runbook)
 
     def test_a_python_project_still_installs_and_gets_pytest(self) -> None:
         """A top-level ops/ folder made setuptools refuse a flat layout, and nothing installed pytest."""
@@ -111,6 +117,12 @@ class OpsFilesTests(unittest.TestCase):
                                 ".harness/config.yaml": "commands:\n  test: python -m pytest\n"})
         run(repo, "--app-type", "library")
         self.assertFalse((repo / "ops").exists())
+        for requirements, command, extra in (("click==8.1.8\n", "pytest -q", " pytest"), ("pytest==8.3.4 --hash=sha256:00\n", "python -m pytest", ""),
+                                             ("--require-hashes\n", "python -m pytest", ""), ("pytest==8.3.4\n", "pytest", ""),
+                                             ("click\n", "python -m unittest tests.test_pytest_compat", "")):
+            other: Path = make_repo({"requirements.txt": requirements, ".harness/config.yaml": f"commands:\n  test: {command}\n"})
+            run(other, "--app-type", "library")
+            self.assertIn(f'"python -m pip install -r requirements.txt{extra}"', (other / ".github/workflows/ci.yml").read_text(encoding="utf-8"), requirements)
         self.assertIn("python -m pip install -e . pytest", (repo / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
 
     def test_bad_repo_path(self) -> None:

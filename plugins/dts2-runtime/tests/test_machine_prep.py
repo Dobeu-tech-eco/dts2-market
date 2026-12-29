@@ -146,6 +146,12 @@ class InventoryTest(unittest.TestCase):
                                  capture_output=True, text=True, check=False)
             found = json.loads(out.stdout)["inventory"]
             self.assertEqual((found["syncedPluginsLoading"], found["syncedPluginsOnDisk"]), (["kept@synced"], 1))
+            (account / "f2.meta.json").write_text(json.dumps({"server_plugin_id": "p1", "installation_preference": "required"}))
+            for manifest in ('{"plugins": [{"pluginId": "p1"}]}', "{", "[]"):
+                (account / "manifest.json").write_text(manifest)
+                out = subprocess.run([sys.executable, "-I", str(PLUGIN_ROOT / "scripts" / "machine-prep.py"), "audit", "--claude-home", tmp, "--home", tmp],
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(json.loads(out.stdout)["inventory"]["syncedRequiredByOrg"], ["kept@synced"], manifest)
 
     def test_redundant_packs_detected_and_keep_is_most_used(self) -> None:
         packs = self.audit()["redundantAgentPacks"]

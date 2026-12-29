@@ -66,10 +66,22 @@ def node_install(repo: Path) -> str:
     return "npm install"
 
 
+PYTEST_RUN: Final[re.Pattern[str]] = re.compile(r"(?:^|[;&|]\s*|\s-m\s+|\brun\s+|/)(?:pytest|py\.test)(?=\s|$)")
+
+
 def python_install(repo: Path) -> str:
-    base: str = "-r requirements.txt" if (repo / "requirements.txt").is_file() else "-e ."
-    runs_pytest: bool = any("pytest" in command for command in read_commands(repo).values())
-    return f"python -m pip install {base}{' pytest' if runs_pytest else ''}"
+    requirements: Path = repo / "requirements.txt"
+    if requirements.is_file():
+        text: str = requirements.read_text(encoding="utf-8", errors="replace")
+        # pip refuses an extra name next to hash-pinned requirements, and a listed pytest keeps its own version
+        needs: bool = "--hash" not in text and "--require-hashes" not in text and not re.search(r"^\s*(?:pytest\b|-r\b|--requirement\b)", text, re.MULTILINE)
+        return "python -m pip install -r requirements.txt" + (" pytest" if needs and runs_pytest(repo) else "")
+    return "python -m pip install -e ." + (" pytest" if runs_pytest(repo) else "")
+
+
+def runs_pytest(repo: Path) -> bool:
+    """True when a configured command starts pytest itself, as `pytest` or `python -m pytest`."""
+    return any(PYTEST_RUN.search(command) for command in read_commands(repo).values())
 
 
 def setup_block(repo: Path, stack: str) -> str:
@@ -198,9 +210,18 @@ def scaffold(repo: Path, app_type: str, *, with_ci: bool = True) -> dict[str, An
     stack: str = detect_stack(repo)
     if with_ci:
         write_new(repo, CI_PATH, render_ci(repo, stack, dropped), written, skipped)
+    # An older setup wrote ops/ at the root: keep such a file where it is, and point the other notes at it.
+    kept: dict[str, str] = {target: source for source, target, _types in OPS_FILES if source != target and (repo / source).is_file()}
     for source, target, types in OPS_FILES:
-        if (app_type == "unknown" or app_type in types) and (source == target or not (repo / source).is_file()):  # an older setup wrote ops/
-            write_new(repo, target, (TEMPLATES / source).read_text(encoding="utf-8"), written, skipped)
+        if app_type != "unknown" and app_type not in types:
+            continue
+        if target in kept:
+            skipped.append(source)
+            continue
+        text: str = (TEMPLATES / source).read_text(encoding="utf-8")
+        for moved, old in kept.items():
+            text = text.replace(moved, old)
+        write_new(repo, target, text, written, skipped)
     return {"appType": app_type, "stack": stack, "written": written, "skipped": skipped, "dropped": dropped}
 
 

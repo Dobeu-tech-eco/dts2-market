@@ -79,13 +79,18 @@ def synced_plugins(claude_home: Path) -> list[dict[str, str]]:
         for folder in sorted(p for p in account.glob("*") if p.is_dir()):
             if listed is None or load_json(folder.with_suffix(".meta.json")).get("server_plugin_id") in listed:
                 plugin: dict[str, str] = synced_plugin(folder)
-                found.setdefault(plugin["id"], plugin)
+                if plugin["id"] not in found or plugin["preference"] == REQUIRED_PREFERENCE:  # a required copy wins over an optional one
+                    found[plugin["id"]] = plugin
     return list(found.values())
 
 
 def listed_plugins(account: Path) -> set[str] | None:
     """The plugin ids the account's manifest.json lists; None without a readable list. Folders of plugins that were removed can stay on disk."""
-    rows: object = load_json(account / "manifest.json").get("plugins")
+    try:
+        manifest: object = load_json(account / "manifest.json")
+    except (OSError, ValueError):
+        manifest = {}
+    rows: object = manifest.get("plugins") if isinstance(manifest, dict) else None
     if not isinstance(rows, list):
         return None
     return {str(row.get("pluginId")) for row in rows if isinstance(row, dict)}

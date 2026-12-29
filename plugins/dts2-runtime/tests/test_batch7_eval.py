@@ -161,6 +161,23 @@ class LeaseGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(harness_skew.live_leases(Path(tmp), 0), [])
 
+    def test_full_auto_starts_no_upgrade_and_does_not_wait_for_a_restart(self) -> None:
+        sc = load("skills_check_b7_auto", SKILLS_CHECK)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, root = Path(tmp) / "repo", Path(tmp) / "plugin"
+            (repo / ".harness").mkdir(parents=True)
+            (root / ".claude-plugin").mkdir(parents=True)
+            (root / ".claude-plugin" / "plugin.json").write_text('{"version": "7.1.0"}', encoding="utf-8")
+            for marker in (None, "7.1.0\n"):
+                if marker:
+                    (repo / ".harness" / "upgrade-from.txt").write_text(marker, encoding="utf-8")
+                with unittest.mock.patch.object(sc, "published_version", return_value="7.2.0"), unittest.mock.patch.object(sc.approvals, "full_auto", return_value=True), \
+                        unittest.mock.patch.object(sc, "run", return_value=(0, "")) as calls:
+                    result = sc.check_harness(repo, Path(tmp) / "home", root, True, False)
+                self.assertIn("full auto", result["upgrade_deferred"])
+                self.assertFalse(result["upgrade_started"] or result["restart_required"] or result["resume_upgrade"])
+                calls.assert_not_called()
+
     def test_self_upgrade_deferred_while_a_lease_is_live(self) -> None:
         sc = load("skills_check_b7_lease", SKILLS_CHECK)
         with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(sc, "published_version", return_value="9.9.9"), \
