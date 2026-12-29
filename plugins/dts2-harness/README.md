@@ -117,7 +117,9 @@ Which command to use when: [docs/GUIDE.md](docs/GUIDE.md). Exact invocation of e
 | `auditor` | Inventories your installed tooling for `/dts2:machine-prep`. Read-only. |
 | `incident-reviewer` | Finds a root cause for each open incident. Read-only. |
 
-**Checkpoints.** A checkpoint is a question with the plan or the ship summary and the words `approve`, `edit` or `stop`. `/dts2:run` asks you. `/dts2:autopilot` replaces your answer with a vote across three providers.
+**Checkpoints.** A checkpoint is a question with the plan or the ship summary and the words `approve`, `edit` or `stop`. `/dts2:run` asks you. `/dts2:fullauto`, `/dts2:dpp-full` and `/dts2:autopilot` replace your answer with a vote across three providers.
+
+**Full auto.** The normal way to work once setup is done. Type `/dts2:fullauto` once in a repo: that is your approval for its runs to plan, build, review and merge green pull requests on their own, into the default branch too, which may deploy. `/dts2:fullauto off` takes it back. Details: [docs/GUIDE.md](docs/GUIDE.md), section 7.
 
 **Lanes.** A lane is one stream of work on its own git branch and worktree (a separate checkout of the repo). `/dts2:dpp` runs several lanes in parallel. A head session plans them, supervises them, merges them in order and writes one report. Each lane is run by a headless worker that commits but never pushes. The docs call these workers "sons".
 
@@ -303,7 +305,7 @@ What it does without asking: the hooks run as soon as the plugin is installed, e
 What it will not do without you:
 
 - **Treat a team charter as permission.** `TEAM.md` chooses providers. It does not approve a merge, a deploy or a spend.
-- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, or when `merge_policy` includes `auto-when-green` and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dts2:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log` and `.harness/policy-gate.log`.
+- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, or when you turned full auto on by typing `/dts2:fullauto` (`merge_policy: full-auto`) or set `auto-when-green`, and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dts2:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log` and `.harness/policy-gate.log`.
 - **Run risky commands.** The policy gate denies force-push, `--admin`, the deploy commands of Vercel, Wrangler, Fly, Netlify and Supabase, `gh secret`, `gh repo delete`, `vercel env`, and a bare `env` or `printenv`, for the head session and every worker. The list is in `templates/policy.json`.
 - **Approve itself.** Workers cannot write `dts2_approvals`. Under `dpp`, workers commit a branch, and only the head pushes and opens PRs.
 - **Delete.** `/dts2:machine-prep` disables and never deletes. `/dts2:repo-sweep` never deletes in bulk. `/dts2:evolve` pushes only on your yes.

@@ -28,6 +28,7 @@ Read the file for a section only when you reach it; do not read ahead. All files
 
 | File | Read when |
 |---|---|
+| `full-auto.md` | Read `full-auto.md` (same folder) first when `approvals.py full-auto status` says `on`: what to do wherever another file says ask or wait. |
 | `phase-0-preflight.md` | Read `phase-0-preflight.md` (same folder) at the start of a run: section 0, pre-check, preflight, queue, base and merge target, voters, state. |
 | `phase-1-gate.md` | Read `phase-1-gate.md` (same folder) when a plan or build goes to the vote: section 1, the consensus gate, and section 1b, the council. |
 | `phase-2-step.md` | Read `phase-2-step.md` (same folder) for each step: section 2, plan, build, verify, vote, and section 3, PR, CI, merge. |

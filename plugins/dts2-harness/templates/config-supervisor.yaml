@@ -25,7 +25,7 @@ sandbox:
   # extra_domains: example.internal,registry.example.com   # added to the package registry, GitHub and model API allowlist
   # More than one unattended son with enabled: false is refused unless `lanes.py spawn --unsafe-no-sandbox` is passed (logged as a warning).
 merge:
-  target: dev              # the branch a dpp run merges into
+  target: dev              # the branch a run merges into; the default branch when the remote has no dev
   default_branch: main     # merging a run into this branch needs `lanes.py merge-target <stamp> --yes-default-branch` first
 lanes:
   port_base: 4000          # lane N gets PORT = port_base + 10 * N, plus its own COMPOSE_PROJECT_NAME and DTS2_DB_NAME

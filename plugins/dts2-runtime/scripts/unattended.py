@@ -79,8 +79,9 @@ class ProfileError(Exception):
 
 def sandbox_off_allowed(cwd: Path) -> bool:
     """True when the person granted the standing `unsafe_no_sandbox` approval keyed `sandbox-fallback` in this repo's
-    .claude/settings.local.json. Only that grant lets the harness turn the OS sandbox off on its own."""
-    return approvals.is_human_approved(SANDBOX_GRANT_KIND, SANDBOX_GRANT_KEY, cwd)
+    .claude/settings.local.json, or turned full auto on. Only these let the harness turn the OS sandbox off, and only where it
+    cannot start."""
+    return approvals.is_human_approved(SANDBOX_GRANT_KIND, SANDBOX_GRANT_KEY, cwd) or approvals.full_auto(cwd)
 
 
 def sandbox_off_refusal(reason: str) -> str:
@@ -89,6 +90,7 @@ def sandbox_off_refusal(reason: str) -> str:
             "commands would then run unsandboxed. Nothing was changed and the strict sandbox block stays.\n"
             "  To allow the sandbox-off fallback for this repo, add this to .claude/settings.local.json yourself (a model cannot) and run again:\n"
             f'    {{"{approvals.APPROVALS_KEY}": {{"{SANDBOX_GRANT_KIND}": ["{SANDBOX_GRANT_KEY}"]}}}}\n'
+            "  Typing /dts2:fullauto in Claude Code allows it too, and lets runs merge.\n"
             "  Or fix the sandbox (see `python3 scripts/doctor.py`), or run under WSL2 or a machine where it starts.")
 
 
@@ -302,7 +304,7 @@ def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback:
 def relaxed_banner(relaxed: dict[str, Any]) -> str:
     return "\n".join([
         f"{BANNER_HEAD}: {relaxed['reason']}",
-        f"  Allowed by your {SANDBOX_GRANT_KIND} approval keyed {SANDBOX_GRANT_KEY} in .claude/settings.local.json.",
+        f"  Allowed by your {SANDBOX_GRANT_KIND} approval keyed {SANDBOX_GRANT_KEY}, or by full auto, in .claude/settings.local.json.",
         "  The unattended profile was written with sandbox.enabled false (the sandbox is turned OFF), failIfUnavailable false",
         "  and allowUnsandboxedCommands true, because a sandbox that cannot start fails every Bash command.",
         "  Bash commands will run UNSANDBOXED on this machine until the sandbox can start again.",

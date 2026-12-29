@@ -7,6 +7,35 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.1.0]
+
+_Released 2026-12-29_
+
+`/dts2:fullauto` now works from setup to merge without stopping. Typing it once in a repo is the approval.
+
+### Added
+- Full auto. The owner types `/dts2:fullauto`, and runs in that repo plan, build, review and merge green pull requests on their own, into the default branch too. `/dts2:fullauto status` shows it and `/dts2:fullauto off` ends it. Outside Claude Code the owner runs `approvals.py full-auto on` in a terminal. An agent, a worker or a file that came with the repo cannot turn it on.
+- `skills/autopilot/full-auto.md`: what a run does wherever another instruction says ask, confirm or wait.
+- PRIVACY.md lists everything the plugin stores and sends. LEGAL.md says the MIT License governs the software.
+
+### Changed
+- An unattended run may use every built-in tool, so an ordinary command such as `npm install` is no longer refused. Workers get the same. Force-push, `--admin`, deploy commands, `gh secret` and environment dumps stay refused, and a worker still cannot push or use `gh`.
+- Under full auto a merge into a branch with no required checks needs every reported check to be green. A repo with no CI merges on the run's own checks and vote. Migrations are covered. Changes to CI workflows, settings, the policy file and `.env` files still wait for the owner.
+- Under full auto a machine whose OS sandbox cannot start runs without it and says so, instead of stopping.
+- The unattended profile no longer locks `claude --permission-mode bypassPermissions`. A lock you set yourself stays.
+- With fewer than three AI providers, the vote seats different models of the ones you have.
+- Workers can reach the yarn, Node.js, Rust, Go, Ruby and Maven registries.
+- The licence's copyright line names the original repository.
+
+### Fixed
+- Runs merge into the default branch when the remote has no `dev` branch.
+- `/dts2:setup` puts the operations notes in `docs/ops/`, and its CI installs pytest when the tests use it. A Python project's `pip install -e .` keeps working after setup.
+- `/dts2:machine-prep` counts only the synced plugins your account still lists, each once.
+- The companion skill installer reads the lock file that current versions write.
+- `/dts2:incidents` finds its script, `/dts2:gtm` reads the handoff file, and `/dts2:steer` changes no code when no run is in progress.
+- The autopilot and pr-sweep merge commands pin the commit, which a standing approval needs.
+- The sandbox check tests the sandbox Claude Code uses. A separately installed `srt` no longer answers for it, so a run does not leave a repo with a sandbox that fails every command.
+
 ## [7.0.0]
 
 _Released 2026-12-28_

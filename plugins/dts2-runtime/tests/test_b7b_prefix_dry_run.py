@@ -91,7 +91,7 @@ class DryRunTests(Fixture):
         self.assertEqual(self.prefix_of(plain), self.prefix_of(noisy))
 
     def test_report_has_command_env_allowlist_and_prompt_bytes(self) -> None:
-        result: dict[str, Any] = self.dry_run("a", {"GH_TOKEN": "secret"})
+        result: dict[str, Any] = self.dry_run("a", {"GH_TOKEN": "token-value-x1"})
         self.assertFalse(result["started"])
         self.assertIn(str(self.fake), result["command"])
         self.assertIn("--append-system-prompt", result["command"])
@@ -101,7 +101,7 @@ class DryRunTests(Fixture):
         self.assertIn("PATH", result["env_allowlist"])
         self.assertIn("DTS2_SON", result["env_allowlist"])
         self.assertNotIn("GH_TOKEN", result["env_allowlist"])
-        self.assertNotIn("secret", json.dumps(result))
+        self.assertNotIn("token-value-x1", json.dumps(result))
 
     def test_no_session_is_started(self) -> None:
         self.dry_run("a")

@@ -139,6 +139,26 @@ class MergeTests(FullAutoCase):
         self.write(FULL)
         self.assertTrue(merge.merge_target_state(runs, "20260101-000000", self.repo)["default_ok"])
 
+    def test_a_run_targets_the_default_branch_when_the_remote_has_no_dev(self) -> None:
+        def remote(branch: str) -> None:
+            subprocess.run([*git, "update-ref", f"refs/remotes/origin/{branch}", "HEAD"], check=True)
+        git = ["git", "-C", str(self.repo), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        runs = self.repo / ".harness" / "runs"
+        self.assertEqual(merge.merge_target_state(runs, "20260101-000000", self.repo)["target"], "dev")
+        remote("main")
+        state = merge.merge_target_state(runs, "20260101-000000", self.repo)
+        self.assertEqual((state["target"], state["is_default"], state["default_ok"]), ("main", True, False))
+        remote("dev")
+        self.assertEqual(merge.merge_target_state(runs, "20260101-000000", self.repo)["target"], "dev")
+
+    def test_a_sandbox_that_cannot_start_does_not_stop_a_full_auto_run(self) -> None:
+        self.assertFalse(unattended.sandbox_off_allowed(self.repo))
+        self.assertTrue(approvals.grant(self.repo, "merge_policy", approvals.FULL_AUTO))
+        self.assertTrue(unattended.sandbox_off_allowed(self.repo))
+        approvals.revoke(self.repo, "merge_policy", approvals.FULL_AUTO)
+        self.assertFalse(unattended.sandbox_off_allowed(self.repo))
+
     def test_the_head_merges_green_work_into_a_deploying_default_branch(self) -> None:
         green = {"base": "main", "checks": [{"name": "test", "conclusion": "SUCCESS"}], "has_ci": True}
         self.assertEqual(len(head_publish.merge_blockers(green, "main", True, "5", self.repo)), 2)

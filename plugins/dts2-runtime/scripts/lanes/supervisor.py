@@ -244,8 +244,9 @@ WINDOWS_REFUSAL: Final[str] = ("native Windows has no OS sandbox: grant the unsa
 
 def windows_refusal(runs_dir: Path, stamp: str, cwd: Path, lane_id: str, unsafe: bool) -> tuple[str, str] | None:
     """On native Windows every son runs without an OS sandbox, so each needs --unsafe-no-sandbox or the person's
-    `unsafe_no_sandbox` approval (keyed by the lane id or the run stamp). An allowed son is logged and warned about."""
-    if not unsafe and not any(approvals.is_human_approved("unsafe_no_sandbox", key, cwd) for key in (lane_id, stamp)):
+    `unsafe_no_sandbox` approval (keyed by the lane id or the run stamp), or full auto. An allowed son is logged and warned about."""
+    if not unsafe and not approvals.full_auto(cwd) and not any(
+            approvals.is_human_approved("unsafe_no_sandbox", key, cwd) for key in (lane_id, stamp)):
         return REASON_SANDBOX, WINDOWS_REFUSAL
     warning: str = f"lane {lane_id} starts without an OS sandbox on native Windows"
     append_ledger(runs_dir, stamp, {"lane": lane_id, "event": "unsafe-no-sandbox", "warning": warning, "platform": "windows"})

@@ -34,7 +34,7 @@ A scout report whose first line is `PARTIAL: hit turn cap at <step>` is not the 
 
 ## 2. GTM deep-dive
 Before the pipeline, run a short deep-dive.
-- Read `.harness/end-state.md` and `.harness/latest.md` first. Do not re-ask anything they settle.
+- Read `.harness/end-state.md` and `.harness/handoff/latest.md` first. Do not re-ask anything they settle.
 - Ask one to three clarifying questions, only on what is still open: positioning angle, primary audience, launch goal and date, priority channels.
 - Offer to re-run the deep-interview project parse (the end-to-end sectioned parse) to feed GTM. If the user declines or is away, proceed from the existing end state.
 - Write the answers into `.agents/product-marketing-context.md` as inputs.

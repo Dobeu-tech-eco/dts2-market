@@ -16,7 +16,7 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 
 | Item | Why |
 |---|---|
-| Put a repo's permission settings back when a run ends | `/dts2:run` writes them so it can work without a prompt at every step. Today they stay until you restore the backup by hand. |
+| One command that puts a repo's old permission settings back | Runs leave the unattended settings on, on purpose. Undoing them means restoring the backup by hand. |
 | A shorter first setup | The full interview is a lot to ask before the first result. |
 | Offer setup before the optional Composio question in `/dts2:go` | A new repo is asked about an add-on first. |
 | Ask before setup installs the code review skill | It is the one thing setup installs before you answer anything. |
@@ -30,7 +30,6 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 |---|---|
 | Remove `/dts2:ship` | It was kept for one release after `/dts2:deliver` replaced it. |
 | Decide whether `dpp`, `dpp-full` and `fullauto` should be one command | They run the same skill with different settings, and the names say little to a new user. |
-| Use the default branch for parallel runs when a repo has no `dev` branch | The scaffold sets `dev`, so many repos must edit the config before their first merge. |
 
 ## Trust and data
 

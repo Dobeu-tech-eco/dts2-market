@@ -140,7 +140,7 @@ class EnvAndFlagTests(unittest.TestCase):
         self.assertNotIn("--bare", argv)  # bare mode would ignore the deny hook passed with --settings
         self.assertEqual(argv[argv.index("--setting-sources") + 1], "local")
         self.assertIn("Bash", argv[argv.index("--tools") + 1].split(","))
-        self.assertIn("Bash(gh pr merge *)", argv[argv.index("--disallowedTools") + 1])
+        self.assertIn("Bash(gh *)", argv[argv.index("--disallowedTools") + 1].split(","))
         self.assertIn("--mcp-config", argv)
         settings = json.loads(argv[argv.index("--settings") + 1])
         hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]

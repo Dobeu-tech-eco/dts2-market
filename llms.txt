@@ -14,7 +14,8 @@ Then restart Claude Code and run `/dts2:onboard`.
 - Write commands as `/dts2:<command>`. There are 29, plus `/dts2:ship`, the old name of `/dts2:deliver`.
 - Roles: lead, builder, fixer, reviewer, verifier, scout, auditor, incident-reviewer.
 - Require: Claude Code with plugin support, Python 3.10+, git 2.38+, bash for hooks, signed-in `gh` for pull requests.
-- `/dts2:run` waits for `approve`, `edit` or `stop`. `/dts2:autopilot` replaces that answer with a vote of three AI providers, which must be installed and signed in.
+- `/dts2:setup` once per repo, then `/dts2:fullauto`: plans, builds, reviews and merges unattended. Only a person can turn it on, by typing it.
+- `/dts2:run` waits for `approve`, `edit` or `stop`. `/dts2:autopilot` replaces that answer with a vote of three models, from three AI providers when they are signed in.
 - Edit only the source, `plugins/dts2-runtime`. Never hand-edit `plugins/dts2-harness`, `.cursor/`, `.cursor-plugin/` or the generated parts of `plugins/dt-cursor`.
 - Prove a change from the repository root: `(cd plugins/dts2-runtime && python3 -m pytest -n auto -q tests)`. Full list in AGENTS.md.
 

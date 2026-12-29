@@ -342,10 +342,18 @@ For bounded instruction research, use `/dts2:loop <experiment.json>` with the in
 
 ## 7. Unattended mode
 
-Unattended mode lets a lane run for hours without permission prompts while every dangerous action stays blocked.
+This is the normal way to use the plugin once setup is done: type `/dts2:fullauto` and it plans, builds, reviews and merges until nothing is left.
+
+- **One approval.** Typing `/dts2:fullauto` is your approval for the repo. It is kept as `"merge_policy": ["full-auto"]` under `dts2_approvals` in `.claude/settings.local.json`. A model cannot type it, and it does not count when it came with the repo or when another agent started the session. In another agent tool, run `python3 -I scripts/approvals.py full-auto on` in your own terminal.
+- **What it covers.** Plans, builds, pull requests and merges, the default branch included, which may deploy. The merge gate still pins the commit and needs every check on it to be green. With no required checks on the branch it needs all reported checks green.
+- **What it never does.** Force-push, `--admin`, deploy commands, `gh secret`, deleting a repository, merging red, or merging a change to CI workflows, settings files, the policy file or `.env` files. Such a step parks, and the run goes on.
+- **The sandbox.** Commands run in the OS sandbox. Where that cannot start (some Ubuntu versions block it, and native Windows has none), full auto runs them without it and says so. To keep the sandbox, fix it first: `python3 scripts/doctor.py` says what is missing.
+- **Turn it off.** `/dts2:fullauto off`. See it with `/dts2:fullauto status`.
+
+Unattended mode, which every run turns on, lets a lane work for hours without permission prompts.
 
 - **Turn it on.** `/dts2:setup` offers it (step 9b). Or run `python3 -I scripts/unattended.py diff` to see the change and `apply` to merge it into `.claude/settings.json`. Then set `autonomy: unattended` in both `.claude/dts2-harness.local.md` (the permission hook and `unattended.py`) and `.harness/config.yaml` (this lifts the `max_fullauto_loops` cap of 3). Setting it in only one of those files leaves the other half attended.
-- **What it adds.** `permissions.defaultMode: dontAsk`; an allowlist for normal work (file tools, git read and commit, push, `gh pr view/create/checks`, `gh pr merge`, the plugin scripts, tests, ruff, shellcheck); `permissions.deny` rules that mirror every deny rule in `templates/policy.json` plus the human approvals file; `disableBypassPermissionsMode: disable`; and the sandbox.
+- **What it adds.** `permissions.defaultMode: dontAsk`, which never prompts and refuses what is not allowed; an allow rule for every built-in tool, so an ordinary command is never refused; `permissions.deny` rules that mirror every deny rule in `templates/policy.json` plus the human approvals file; and the sandbox. MCP tools need their own allow rule (`mcp__<server>__*`), or start Claude Code with `claude --permission-mode bypassPermissions`. Claude Code ignores that mode in a project's settings file.
 - **Append-only.** `apply` adds list entries and missing keys. A value you already set is kept and reported. The old file is saved as `settings.json.bak-<stamp>`.
-- **When something is blocked.** The PermissionDenied hook still adds a Handoff action item. In unattended mode a lane also gets a `need-human` item in its mailbox and parks (`incomplete`, reason `permission-denied`), so the run goes on and a person answers later. A push to the default branch and `gh pr merge` still need the person's approval.
+- **When something is blocked.** The PermissionDenied hook still adds a Handoff action item. In unattended mode a lane also gets a `need-human` item in its mailbox and parks (`incomplete`, reason `permission-denied`), so the run goes on and a person answers later. Without full auto, a push to the default branch and `gh pr merge` still need the person's approval.
 - **Off by default.** Without `autonomy: unattended` (or `DTS2_UNATTENDED=1`) the hook behaves as before.

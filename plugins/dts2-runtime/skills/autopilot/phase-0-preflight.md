@@ -5,6 +5,7 @@ Chairman dispatch prerequisite: resolve the class as specified in docs/CHAIRMAN.
 # autopilot - section 0, pre-check and preflight
 
 ## 0. Pre-check and preflight
+0. Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/unattended.py" ensure-run` (a son skips it), then `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/approvals.py" full-auto status`. `on` → read `full-auto.md` (same folder); it replaces every question below.
 1. Run the run skill's **Pre-check (every run command)**. An upgrade it starts stops autopilot; the handoff records `Next action: /dts2:autopilot resume`.
 2. Open the typed run record: `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/lanes.py" run-record <stamp> --init --kind autopilot` (a dpp son's record already exists; skip it there). Then run the run skill's Preflight steps 0–7 (scope, harness-change guard, config, ignore guard, end state, settings, roster, clean tree). Skip its loop-me check-in and the step-8 clarifying question: autopilot asks nothing mid-run.
 3. **Resolve the steps** into an ordered queue: sections by their `depends on` order (a listed section whose dependency is neither `done` nor in the queue → park it, see section 4); action items in the order given; a `feature` step runs the feature skill first and its new sections join the queue right after it.

@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lanes.common import COST_SOURCES, DEFAULT_CALL_TIMEOUT_S, HEARTBEAT_PHASES, LaneError, RUNS_DIR, load_manifest  # noqa: E402
 from head_publish import publish_lane  # noqa: E402
-from son_launch import SON_LEASE_EPOCH, SON_RUNS_DIR, merge_config  # noqa: E402
+from son_launch import SON_LEASE_EPOCH, SON_RUNS_DIR, run_target  # noqa: E402
 from lanes.gitrefs import branch_check, lane_ref  # noqa: E402
 from lanes.records import inside_son, non_head_role, son_refusal  # noqa: E402
 from lanes.amend import amend_lane, split_list  # noqa: E402
@@ -381,7 +381,7 @@ def publish_command(args: argparse.Namespace, cwd: Path) -> dict[str, Any]:
     if non_head_role():
         return {**son_refusal("publish"), "lane": args.lane}
     branch: str = args.branch or lane_ref(args.stamp, args.lane)
-    base: str = args.base or merge_config(cwd)["target"]
+    base: str = args.base or run_target(cwd)
     return publish_lane(cwd, args.lane, branch, base, args.title or f"dts2: lane {args.lane} ({args.stamp})", args.body)
 
 

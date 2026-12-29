@@ -239,6 +239,25 @@ def merge_config(cwd: Path) -> dict[str, str]:
     return {"target": raw.get("target") or DEFAULT_TARGET, "default_branch": raw.get("default_branch") or "main"}
 
 
+def has_remote_branch(cwd: Path, branch: str) -> bool:
+    """True when the last fetch saw `origin/<branch>`."""
+    try:
+        done = subprocess.run([*binary("DTS2_GIT_BIN", "git"), "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{branch}"], cwd=cwd,
+                              capture_output=True, timeout=GIT_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
+def run_target(cwd: Path) -> str:
+    """The branch a run merges into: `merge: target:`, or the default branch when that is `dev` and the remote has no `dev`."""
+    config: dict[str, str] = merge_config(cwd)
+    target, default = config["target"], config["default_branch"]
+    if target == DEFAULT_TARGET and not has_remote_branch(cwd, target) and has_remote_branch(cwd, default):
+        return default
+    return target
+
+
 def git_common_dir(cwd: Path) -> Path:
     """Absolute `git rev-parse --git-common-dir` of the root (a linked worktree commits into it); `<root>/.git` when git
     cannot say."""

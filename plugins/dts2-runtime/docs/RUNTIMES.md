@@ -6,7 +6,7 @@ Which runtimes the harness supports and the exit codes each one reports. It is f
 
 ## For people
 
-`dpp` runs on all of these. On native Windows it first needs your `unsafe_no_sandbox` approval. Run `scripts/doctor.py` to see what your machine supports.
+`dpp` runs on all of these. On native Windows it first needs your `unsafe_no_sandbox` approval, or full auto (`/dts2:fullauto`). Run `scripts/doctor.py` to see what your machine supports.
 
 | Platform | Sandbox | What `dpp` needs |
 |---|---|---|
