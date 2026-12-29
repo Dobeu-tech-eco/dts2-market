@@ -154,6 +154,17 @@ class AutoMergePolicyTests(unittest.TestCase):
         self.assertIn("cannot tell which checks", str(self.full_auto(branch={"protected": True})))
         queued = {"total_count": 101, "workflow_runs": [{"name": "a", "status": "completed", "conclusion": "success"}]}
         self.assertIn("cannot read the workflow runs", str(self.full_auto(flow_runs=queued)))
+        # editing a PR description restarts CI: the cancelled run stays listed on the same head next to its replacement
+        twice = {"check_runs": [{"name": "test", "conclusion": "cancelled", "check_suite": {"id": 1}},
+                                {"name": "test", "conclusion": "success", "check_suite": {"id": 2}}]}
+
+        def flows(newer: int, workflow: int = 5) -> dict[str, Any]:
+            return {"workflow_runs": [{"id": 10, "workflow_id": 5, "check_suite_id": 1, "status": "completed", "conclusion": "cancelled"},
+                                      {"id": newer, "workflow_id": workflow, "check_suite_id": 2, "status": "completed", "conclusion": "success"}]}
+        self.assertIsNone(self.full_auto(check_runs=twice, flow_runs=flows(11)))
+        self.assertIsNone(self.full_auto(check_runs=twice, flow_runs=flows(11), protection={"contexts": ["test"]}), "a required check too")
+        self.assertIn("test is not green", str(self.full_auto(check_runs=twice, flow_runs=flows(9))), "the cancelled run is the newer one")
+        self.assertIn("test is not green", str(self.full_auto(check_runs=twice, flow_runs=flows(11, workflow=6))), "another workflow's job")
         broken = {"workflow_runs": [{"name": "ci", "status": "completed", "conclusion": "startup_failure"}]}
         self.assertIn("ci is not green", str(self.full_auto(flow_runs=broken)))
         cut_off = {"total_count": 31, "statuses": [{"context": f"ci/{n}", "state": "success"} for n in range(30)]}

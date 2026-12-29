@@ -340,6 +340,15 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(head_publish.walkthrough_env(True), {"DTS2_WALKTHROUGH_READONLY": "1"})
         self.assertFalse([c for c in self.calls if c[1:3] == ["pr", "merge"]])
 
+    def test_g65_a_cancelled_check_counts_unless_a_newer_run_of_the_job_replaced_it(self) -> None:
+        old = {"workflowName": "CI", "name": "test", "conclusion": "CANCELLED", "startedAt": "2026-01-01T00:00:00Z"}
+        new = {**old, "conclusion": "SUCCESS", "startedAt": "2026-01-01T00:05:00Z"}
+        self.assertEqual(head_publish.check_blockers([old, new]), [])
+        self.assertTrue(head_publish.check_blockers([old]))
+        self.assertTrue(head_publish.check_blockers([old, {**new, "workflowName": "Other"}]))
+        self.assertTrue(head_publish.check_blockers([old, {**new, "conclusion": "FAILURE"}]))
+        self.assertTrue(head_publish.check_blockers([new, {**old, "startedAt": "2026-01-01T00:09:00Z"}]))
+
     def test_g65_an_unreadable_pr_fails_closed(self) -> None:
         self.answers["pr view"] = (1, "")
         self.assertFalse(head_publish.merge_pr(self.repo, "5", True, "main", False, self.runner)["merged"])

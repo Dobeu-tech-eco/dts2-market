@@ -565,8 +565,19 @@ def required_check_names(base: str, repo: str, cwd: Path) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def replaced_suites(slug: str, head: str, cwd: Path) -> set[Any]:
+    """Check suites of cancelled workflow runs on `head` that a newer run of the same workflow replaced (an edited PR description
+    restarts CI and cancels the run before it). The newer run is judged in their place."""
+    answer: Any = gh_json(["api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=100"], cwd)
+    rows: Any = answer.get("workflow_runs") if isinstance(answer, dict) else None
+    known: list[dict[str, Any]] = [r for r in rows or [] if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("workflow_id")]
+    return {r.get("check_suite_id") for r in known if r.get("conclusion") == "cancelled"
+            and any(n["workflow_id"] == r["workflow_id"] and n["id"] > r["id"] for n in known)} - {None}
+
+
 def head_checks(slug: str, head: str, cwd: Path) -> tuple[list[Any], list[Any]] | None:
-    """(check runs, commit statuses) reported on `head`; None when gh cannot give the whole list."""
+    """(check runs, commit statuses) reported on `head`, without cancelled runs that a newer one replaced; None when gh cannot give the
+    whole list."""
     runs: Any = gh_json(["api", f"repos/{slug}/commits/{head}/check-runs?per_page=100"], cwd)
     status: Any = gh_json(["api", f"repos/{slug}/commits/{head}/status?per_page=100"], cwd)
     if not isinstance(runs, dict) or not isinstance(runs.get("check_runs"), list) or not isinstance(status, dict) \
@@ -574,7 +585,14 @@ def head_checks(slug: str, head: str, cwd: Path) -> tuple[list[Any], list[Any]] 
         return None
     listed: tuple[list[Any], list[Any]] = runs["check_runs"], status["statuses"]
     whole: bool = all(answer.get("total_count", len(rows)) == len(rows) for answer, rows in zip((runs, status), listed, strict=True))
-    return listed if whole else None
+    if not whole:
+        return None
+    if any(isinstance(r, dict) and r.get("conclusion") == "cancelled" for r in listed[0]):
+        old: set[Any] = replaced_suites(slug, head, cwd)
+        kept: list[Any] = [r for r in listed[0] if not (isinstance(r, dict) and r.get("conclusion") == "cancelled"
+                                                        and (r.get("check_suite") or {}).get("id") in old)]
+        return kept, listed[1]
+    return listed
 
 
 WORKFLOW_DIR: Final[str] = ".github/workflows/"

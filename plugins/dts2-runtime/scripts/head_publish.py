@@ -158,10 +158,20 @@ def check_state(item: dict[str, Any]) -> str:
     return "pending" if value in PENDING_STATES else "bad"
 
 
+def current_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`checks` without a cancelled one that a newer run of the same job in the same workflow replaced."""
+    def replaced(old: dict[str, Any]) -> bool:
+        return str(old.get("conclusion")).upper() == "CANCELLED" and bool(old.get("workflowName")) and any(
+            (new.get("workflowName"), new.get("name")) == (old["workflowName"], old.get("name"))
+            and str(new.get("startedAt") or "") > str(old.get("startedAt") or "") for new in checks)
+    return [check for check in checks if not replaced(check)]
+
+
 def check_blockers(checks: list[dict[str, Any]]) -> list[str]:
     """Zero reported checks is red, not green (G-65)."""
     if not checks:
         return ["no checks reported on the PR; zero checks counts as red"]
+    checks = current_checks(checks)
     states: list[str] = [check_state(c) for c in checks]
     problems: list[str] = []
     if "bad" in states:

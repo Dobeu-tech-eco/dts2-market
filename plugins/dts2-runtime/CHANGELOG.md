@@ -22,6 +22,7 @@ _Released 2026-12-29_
 - An unattended run may use every built-in tool, so an ordinary command such as `npm install` is no longer refused. Workers get the same. Force-push, `--admin`, deploy commands, `gh secret` and environment dumps stay refused, and a worker still cannot push or use `gh`.
 - A worker commits only: it is refused every push and every `gh` command, in any spelling.
 - The policy gate also refuses `vercel` with no sub-command, `vercel promote`, `redeploy`, `rollback` and `alias set`, `vc`, `wrangler rollback`, `wrangler pages deploy`, `wrangler versions deploy`, `supabase functions deploy`, and a deploy tool started through `pnpm`, `yarn` or `npx -p`. An unattended run leaves package publishing, GitHub releases, `terraform apply` and `kubectl apply` to the owner.
+- A cancelled check no longer blocks a merge when a newer run of the same workflow on the same commit replaced it.
 - Under full auto, a repo whose workflows never run for pull requests merges on the run's own tests and vote, and a session without admin rights reads the required checks from the branch.
 - A merge gate reads the old name of a renamed file, waits for workflow runs that have not reported yet, and refuses when a list of checks or files is cut off or cannot be read.
 - Under full auto a merge into a branch with no required checks needs every reported check to be green. A repo with no CI merges on the run's own checks and vote. Migrations are covered. Changes to CI workflows, settings, the policy file and `.env` files still wait for the owner.
