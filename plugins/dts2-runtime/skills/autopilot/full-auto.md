@@ -12,6 +12,7 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 |---|---|
 | Upfront confirmation (section 0 step 5), merge target is the default branch | Ask nothing. `merge-go` and `merge-go-step` accept the default branch without the recorded yes. |
 | Plan checkpoint, ship checkpoint, a new lane | The vote decides (section 1). |
+| The start, and each time a lane, step or review ends | Start every ready item at once: `${CLAUDE_PLUGIN_ROOT}/templates/discipline.md` Rule 9.10. |
 | Newer plugin version, newer or missing companion skill | Stay on the installed version and go on: with full auto on, `skills-check.py --fix` starts no upgrade. List it in the final report. |
 | Uncommitted changes at the start (`ensure-run` makes one itself, in `.harness/config.yaml`) | Leave them alone: never stash, commit, reset or edit them. Lanes build in their own worktrees from the fetched base. Name the files in the report. |
 | Fewer than three frontier providers | Keep three seats; the rule of three providers does not apply. Fill the empty seats with other models of the usable providers, each resolved to its full model id first. No two seats may resolve to one id, and none to the Chairman's (`chairman-resolution.json`) or an alias of it. Print `Panel: <seats> (<n> provider(s))`. |

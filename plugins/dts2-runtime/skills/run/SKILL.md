@@ -68,7 +68,7 @@ The pre-check has two speeds, and it picks for itself (`skills.freshness` says w
 - Context guard: a spike before the plan checkpoint stops the run and re-runs setup; never push through it.
 - Both checkpoints need a human. Headless runs stop at each and write what a human would have seen.
 - One writer per file across all builders.
-- Never idle while a ready, non-conflicting section exists; never dispatch two builders onto overlapping files to avoid idling.
+- Never idle while a ready, non-conflicting section exists; never dispatch two builders onto overlapping files to avoid idling. Fan out as discipline.md Rule 9.10 says.
 - Never write `do_not_touch` paths. Never push, deploy, or merge to main.
 - Never ask for, print, or log a secret's value.
 - Fix rounds cap at 5 (see phase-4-ship.md); escalations go to `.harness/state.md`.

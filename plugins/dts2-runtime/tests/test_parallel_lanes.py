@@ -1,4 +1,4 @@
-"""Independent items get their own lanes."""
+"""Independent items get their own lanes, and the fan-out rule lives in one place that runs point to."""
 from __future__ import annotations
 
 import json
@@ -14,6 +14,11 @@ from test_lanes import lane, manifest
 
 LANES_CLI: Final[Path] = PLUGIN_ROOT / "scripts" / "lanes.py"
 PAGES: Final[tuple[str, ...]] = ("about", "contact", "pricing")
+DISCIPLINE: Final[str] = "templates/discipline.md"
+
+
+def read(rel: str) -> str:
+    return (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
 
 
 class SameFolderTests(unittest.TestCase):
@@ -76,6 +81,26 @@ class SameFolderTests(unittest.TestCase):
         result = self.plan(self.pages(), "--full", "--max", "2")
         self.assertEqual(self.admitted(result), list(PAGES[:2]))
         self.assertIn("lane cap of 2", result["reported"][0]["reasons"][0])
+
+
+class RuleTests(unittest.TestCase):
+    def test_the_rule_is_written_once(self) -> None:
+        rule: str = read(DISCIPLINE)
+        for phrase in ("after every finished lane, step or review", "all in one message", "run beside building",
+                       "never bundle independent items", "A shared folder is not a reason", "in the plan",
+                       "Merging stays one at a time"):
+            self.assertIn(phrase, rule)
+        for path in (PLUGIN_ROOT / "skills").rglob("*.md"):
+            self.assertNotIn("after every finished lane, step or review", path.read_text(encoding="utf-8"), path.name)
+
+    def test_runs_point_to_the_rule(self) -> None:
+        for rel in ("skills/autopilot/full-auto.md", "skills/autopilot/phase-0-preflight.md",
+                    "skills/autopilot/phase-2-step.md", "skills/dpp/SKILL.md", "skills/run/SKILL.md",
+                    "skills/run/phase-2-build.md"):
+            self.assertIn("Rule 9.10", read(rel), rel)
+
+    def test_the_scout_count_does_not_hold_back_ready_builders(self) -> None:
+        self.assertNotIn("scout's builder count, `max_builders`", read("skills/run/phase-2-build.md"))
 
 
 if __name__ == "__main__":
