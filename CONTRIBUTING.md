@@ -11,7 +11,7 @@ Report a security problem as described in [SECURITY.md](SECURITY.md), not in an 
 Set up and test:
 
 ```
-git clone https://github.com/Dobeu-tech-eco/dts2-market.git && cd dts2-marketplace
+git clone https://github.com/Dobeu-tech-eco/dts2-market.git && cd dts2-market
 pip install -r plugins/dts2-runtime/requirements-dev.txt
 (cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py)
 ruff check plugins/dts2-runtime
@@ -19,6 +19,8 @@ python3 plugins/dts2-runtime/scripts/directory_edition.py --check
 ```
 
 The third line runs one test file. [AGENTS.md](AGENTS.md) lists every check to run before a commit.
+
+**Version:** a pull request that changes `plugins/dts2-runtime` also needs a higher version and a changelog entry, or CI fails.
 
 **Where to edit:** change `plugins/dts2-runtime`. `plugins/dts2-harness`, `.cursor/`, `.cursor-plugin/` and most of `plugins/dt-cursor` are generated from it, so do not edit them by hand. [AGENTS.md](AGENTS.md) says which script rebuilds what.
 
