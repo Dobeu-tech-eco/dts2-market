@@ -76,8 +76,7 @@ class SonDenyTests(unittest.TestCase):
             self.assertIsNotNone(self.deny({"tool_name": tool, "tool_input": {"file_path": path, "path": path}}), path)
 
     def test_normal_work_is_allowed(self) -> None:
-        for command in ("git status", "git push -u origin " + PREFIX, "gh api repos/o/r/pulls", "gh pr create --fill",
-                        "cat .env.example", "python3 -m unittest", "git diff | head", "ls .claude-plugin",
+        for command in ("git status", "git commit -m x", "npm install", "cat .env.example", "python3 -m unittest", "git diff | head", "ls .claude-plugin",
                         "python3 -I scripts/ask_expert.py check-report memo.md",
                         "python3 -I scripts/ask_expert.py sweep show --ledger x.jsonl"):
             self.assertIsNone(self.deny(bash(command)), command)

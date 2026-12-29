@@ -102,6 +102,19 @@ class GreenMergeTests(unittest.TestCase):
         self.assertIn("not the PR head", str(self.decide(REST_MERGE + OTHER_SHA)))
         self.assertIn("not the PR head", str(self.decide(f"gh pr merge 7 --match-head-commit {OTHER_SHA}")))
 
+    def test_under_full_auto_a_rest_merge_with_a_merge_go_is_still_checked(self) -> None:
+        run_dir = self.repo / ".harness" / "runs" / "20260101-000000" / "step-1"
+        run_dir.mkdir(parents=True)
+        (run_dir / "merge-go.md").write_text(f"# Merge go\n\nVerified head: {SHA}\nBase: main {'c' * 40}\n", encoding="utf-8")
+        red = {"check_runs": [{"name": "test (3.12)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}]}
+        with mock.patch.object(guard, "authorized", return_value=None), mock.patch.object(guard, "standing_full_auto", return_value=True):
+            self.assertIn("pin the PR head", str(self.decide("gh api -X PUT repos/o/r/pulls/7/merge")))
+            self.assertIsNone(self.decide(REST_MERGE + SHA))
+            self.set_gh(files=[{"filename": "docs/ci.txt", "previous_filename": ".github/workflows/ci.yml"}])
+            self.assertIn("sensitive path", str(self.decide(REST_MERGE + SHA)))
+            self.set_gh(check_runs=red)
+            self.assertIn("not green", str(self.decide(REST_MERGE + SHA)))
+
     def test_required_checks_must_all_be_green(self) -> None:
         cases: dict[str, dict[str, Any]] = {
             "failing": {"check_runs": {"check_runs": [{"name": "test (3.12)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}]}},

@@ -42,7 +42,7 @@ MIN_ABBREV: Final[int] = 5
 RUNNERS: Final[frozenset[str]] = frozenset({"npx", "pnpx", "bunx"})
 PACKAGE_MANAGERS: Final[frozenset[str]] = frozenset({"pnpm", "yarn", "npm", "bun"})
 RUNNER_VERBS: Final[frozenset[str]] = frozenset({"dlx", "exec", "x"})
-ALIASES: Final[dict[str, str]] = {"flyctl": "fly", "ntl": "netlify"}
+ALIASES: Final[dict[str, str]] = {"flyctl": "fly", "ntl": "netlify", "vc": "vercel"}
 TEXT_HEADS: Final[frozenset[str]] = frozenset({"echo", "printf", "grep", "egrep", "fgrep", "rg", "man", "cat", "less", "head", "tail",
                                                "which", "type", "diff", "wc", "git", "gh"})
 ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -56,7 +56,8 @@ MAX_LISTED_FILES: Final[int] = 100  # gh lists at most this many changed files; 
 HIDDEN_WORDS: Final[tuple[str, ...]] = ("push", "merge", "deploy", "publish", "secret")
 WRITE_TOOLS: Final[frozenset[str]] = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 PATH_KEYS: Final[tuple[str, ...]] = ("file_path", "notebook_path", "path")
-POLICY_TOOLS: Final[frozenset[str]] = frozenset({"git", "gh", "vercel", "wrangler", "fly", "flyctl", "netlify", "ntl", "supabase",
+DEPLOY_TOOLS: Final[frozenset[str]] = frozenset({"vercel", "wrangler", "fly", "netlify", "supabase"})
+POLICY_TOOLS: Final[frozenset[str]] = frozenset({"git", "gh", "vercel", "vc", "wrangler", "fly", "flyctl", "netlify", "ntl", "supabase",
                                                  "env", "printenv"})
 
 
@@ -141,11 +142,27 @@ def unwrap_runner(words: list[str]) -> list[str]:
         return words
     head: str = Path(words[0]).name
     if head in RUNNERS:
-        return words[skip_flags(words, 1):]
-    if head in PACKAGE_MANAGERS and len(words) > 1 and words[1] in RUNNER_VERBS:
-        rest: list[str] = words[2:]
-        return rest[skip_flags(rest, 0):] if rest and rest[0] != "--" else rest[1:]
+        return words[skip_runner_flags(words, 1):]
+    if head not in PACKAGE_MANAGERS:
+        return words
+    at: int = skip_flags(words, 1)
+    if at < len(words) and words[at] in RUNNER_VERBS:
+        return words[skip_runner_flags(words, at + 1):]
+    if at < len(words) and head != "npm" and ALIASES.get(words[at], words[at]) in DEPLOY_TOOLS:  # `pnpm vercel deploy` runs the local one
+        return words[at:]
     return words
+
+
+def skip_runner_flags(words: list[str], start: int) -> int:
+    """Index of the tool after a runner's own flags: `-p <package>` takes a value and `--` ends them."""
+    index: int = start
+    while index < len(words) and words[index].startswith("-"):
+        if words[index] == "--":
+            return index + 1
+        index = index + 2 if words[index] in ("-p", "--package", "-c", "--call") else max(skip_flags(words, index), index + 1)
+        if index > 0 and index <= len(words) and words[index - 1] == "--":
+            return index
+    return index
 
 
 def split_segments(command: str) -> list[str]:
@@ -295,6 +312,9 @@ def rule_matches(rule: dict[str, Any], words: list[str]) -> bool:
     if view is None or view[0] not in rule.get("cmd", []):
         return False
     _, positionals, flags = view
+    if rule.get("no_sub"):  # the tool run with no sub-command, at most a folder: `vercel`, `vercel --yes`, `vercel ./app`
+        folder: bool = not positionals or positionals[0].startswith((".", "/", "~"))
+        return folder and not any(flag in rule.get("reads", []) for flag in flags)
     if rule.get("sub") and not has_sequence(positionals, rule["sub"], sub_slack(words)):
         return False
     if not (rule.get("flags") or rule.get("short_flags") or rule.get("plus_refspec")):
@@ -544,6 +564,17 @@ def head_checks(slug: str, head: str, cwd: Path) -> tuple[list[Any], list[Any]] 
 WORKFLOW_DIR: Final[str] = ".github/workflows/"
 
 
+def requires_no_checks(slug: str, base: str, cwd: Path) -> bool:
+    """True when GitHub answers that `base` requires no status check. `required_check_names` is empty for a failed lookup too; the branch
+    itself lists its required checks to anyone who can read the repo."""
+    branch: Any = gh_json(["api", f"repos/{slug}/branches/{base}"], cwd)
+    if not isinstance(branch, dict) or not isinstance(gh_json(["api", f"repos/{slug}/rules/branches/{base}"], cwd), list):
+        return False
+    protection: Any = branch.get("protection")
+    checks: Any = protection.get("required_status_checks") if isinstance(protection, dict) else None
+    return not (isinstance(checks, dict) and (checks.get("contexts") or checks.get("checks")))
+
+
 def every_check_refusal(slug: str, head: str, cwd: Path) -> str | None:
     """For full auto on a base that requires no checks: None when every check on `head` is finished and green, or when the repo has no
     workflow that could report one (the run's own tests and vote then stand alone). Fails closed on any lookup error."""
@@ -553,6 +584,11 @@ def every_check_refusal(slug: str, head: str, cwd: Path) -> str | None:
     runs, statuses = found
     waiting: list[str] = [str(r.get("name")) for r in runs if isinstance(r, dict) and r.get("conclusion") not in GREEN_CONCLUSIONS]
     waiting += [str(s.get("context")) for s in statuses if isinstance(s, dict) and s.get("state") != "success"]
+    flows: Any = gh_json(["api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=100"], cwd)
+    started: Any = flows.get("workflow_runs") if isinstance(flows, dict) else None
+    if not isinstance(started, list):
+        return f"cannot read the workflow runs on {head[:10]}, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
+    waiting += [str(f.get("name")) for f in started if isinstance(f, dict) and f.get("status") != "completed"]  # no check of its own yet
     if waiting:
         return f"{', '.join(waiting[:3])} is not green on {head[:10]}: wait for it or fix it, then merge again"
     if runs or statuses:
@@ -572,6 +608,8 @@ def required_checks_refusal(base: str, repo: str, head: str, cwd: Path) -> str |
     names: list[str] = required_check_names(base, repo, cwd)
     slug: str = repo or "{owner}/{repo}"
     if not names and approvals.full_auto(cwd):
+        if not requires_no_checks(slug, base, cwd):
+            return f"cannot tell which checks {base} requires, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
         return every_check_refusal(slug, head, cwd)
     if not names:
         return (f"{base} has no required status checks (or they cannot be read), so a direct merge would skip CI; add a GitHub "
@@ -628,7 +666,11 @@ def standing_merge_refusal(policy: dict[str, Any], rule: dict[str, Any], words: 
     files: list[Any] = facts["files"]
     if len(files) >= MAX_LISTED_FILES:
         return f"PR {key} lists {len(files)} changed files, which may be cut short, so its paths cannot be checked; merge it with a per-PR approval"
-    hit: str | None = never_path_hit(policy, [str(f.get("path", "")) if isinstance(f, dict) else "" for f in files], approvals.full_auto(cwd))
+    paths, problem = guard.changed_paths(repo or "{owner}/{repo}", key, cwd)  # `gh pr view` leaves out the old name of a renamed file
+    if problem is not None:
+        return problem
+    paths += [str(f.get("path", "")) if isinstance(f, dict) else "" for f in files]
+    hit: str | None = never_path_hit(policy, paths, approvals.full_auto(cwd))
     if hit is not None:
         return f"PR {key} touches {hit}, a path the standing grant never covers (auto_merge_never_paths); the person approves it per PR under dts2_approvals.merge"
     return required_checks_refusal(facts["baseRefName"], repo, head, cwd)

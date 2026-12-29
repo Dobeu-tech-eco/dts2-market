@@ -1366,13 +1366,6 @@ RAW_PUSH: Final[frozenset[str]] = frozenset({"send-pack", "http-push"})
 RAW_PUSH_DENIAL: Final[str] = "this command writes to the remote below `git push`, where the guard cannot check the branch; use `git push origin <branch>`"
 
 
-def push_targets(args: list[str]) -> list[str]:
-    """Destination branch names named on a `git push` line (the refspec's right side)."""
-    plain: list[str] = [a for a in args if not a.startswith("-")]
-    specs: list[str] = plain[1:]
-    return [s.split(":", 1)[-1].removeprefix("refs/heads/") for s in specs]
-
-
 def son_bash_denial(words: list[str], prefix: str) -> str | None:
     head: str = Path(words[0]).name
     if head == "git":
@@ -1382,32 +1375,17 @@ def son_bash_denial(words: list[str], prefix: str) -> str | None:
         if sub in RAW_PUSH:
             return RAW_PUSH_DENIAL
         if sub == "push":
-            if is_force(args):
-                return "a son never force-pushes or deletes remote refs"
-            targets: list[str] = push_targets(args)
-            if not prefix or not targets or any(not own_branch(t, prefix) for t in targets):
-                return f"a son may push only its own lane branch ({prefix or 'none set'}*)"
+            return "a son never pushes: it commits, and the head pushes the lane branch"
     if head.startswith("git-") and head[4:] in ("push", *RAW_PUSH):
         return RAW_PUSH_DENIAL
     if head == "gh":
-        rest, _repo = gh_words(words)
-        if rest[:2] == ["pr", "merge"]:
-            return "a son never merges; the head merges after merge-go"
-        if rest[:2] == ["repo", "delete"]:
-            return "gh repo delete is denied"
-        if rest[:1] == ["api"]:
-            return gh_api_denial(rest[1:])
+        return "a son never runs gh: the head talks to GitHub and merges after merge-go"
     for i, word in enumerate(words):
         if Path(word).name == "lanes.py" and any(w in GRANT_COMMANDS for w in words[i + 1:]):
             return "merge-go, merge-target, gc-restore and publish are the head's alone"
         if Path(word).name == "ask_expert.py" and any(w in SWEEP_COMMANDS for w in words[i + 1:]):
             return "archive, backup and delete are the head's alone"
     return None
-
-
-def own_branch(target: str, prefix: str) -> bool:
-    """The lane's own branch or one of its builder branches (`<prefix>-b1`), never a sibling lane that shares the prefix."""
-    return target == prefix or target.startswith(prefix + "-")
 
 
 def interpreter_script(words: list[str]) -> str | None:
@@ -1743,10 +1721,17 @@ def gate_pr(selector: str, repo: str, cwd: Path, pin: str | None = None, flags: 
     if base not in protected_branches(cwd):
         return None
     reason: str | None = authorized(cwd, sha, base)
+    if reason is None and via_api and standing_full_auto(cwd):
+        return green_merge_refusal(selector, repo, cwd, base, sha, pin, flags or [], via_api)
     if reason is None or not green_merge_enabled():
         return reason
     refusal: str | None = green_merge_refusal(selector, repo, cwd, base, sha, pin, flags or [], via_api)
     return None if refusal is None else f"{reason}; green-merge path: {refusal}"
+
+
+def standing_full_auto(cwd: Path) -> bool:
+    import approvals  # noqa: PLC0415 - only a merge asks
+    return approvals.full_auto(cwd)
 
 
 def green_flag_refusal(flags: list[str]) -> str | None:
@@ -1793,20 +1778,27 @@ def green_merge_refusal(selector: str, repo: str, cwd: Path, base: str, sha: str
     return sensitive_paths_refusal(slug, number, cwd, policy_gate)
 
 
-def sensitive_paths_refusal(slug: str, number: str, cwd: Path, policy_gate: Any) -> str | None:
-    """Refusal when the PR touches an `auto_merge_never_paths` file (workflows, policy, settings, .env, migrations), the same
-    list the policy gate's standing grant honours; fails closed when the file list cannot be read or may be cut short."""
+def changed_paths(slug: str, number: str, cwd: Path) -> tuple[list[str], str | None]:
+    """(every path the PR adds, changes, deletes or renames, old names included; None), or (nothing, why it cannot be told)."""
     raw: str | None = run([*binary("DTS2_GH_BIN", "gh"), "api", f"repos/{slug}/pulls/{number}/files?per_page=100"], cwd)
     try:
         files: Any = json.loads(raw) if raw else None
     except ValueError:
         files = None
     if not isinstance(files, list):
-        return "cannot read the files this PR changes, so the sensitive-path check fails closed; retry, or merge with a per-PR approval"
+        return [], "cannot read the files this PR changes, so the sensitive-path check fails closed; retry, or merge with a per-PR approval"
     if len(files) >= 100:
-        return "the PR lists 100 or more files, so the sensitive-path check may be cut short; merge with a per-PR approval"
-    names: list[str] = [str(f["filename"]) for f in files if isinstance(f, dict) and f.get("filename")]
-    names += [str(f["previous_filename"]) for f in files if isinstance(f, dict) and f.get("previous_filename")]
+        return [], "the PR lists 100 or more files, so the sensitive-path check may be cut short; merge with a per-PR approval"
+    rows: list[dict[str, Any]] = [f for f in files if isinstance(f, dict)]
+    return [str(row[key]) for row in rows for key in ("filename", "previous_filename") if row.get(key)], None
+
+
+def sensitive_paths_refusal(slug: str, number: str, cwd: Path, policy_gate: Any) -> str | None:
+    """Refusal when the PR touches an `auto_merge_never_paths` file (workflows, policy, settings, .env, migrations), the same
+    list the policy gate's standing grant honours; fails closed when the file list cannot be read or may be cut short."""
+    names, problem = changed_paths(slug, number, cwd)
+    if problem is not None:
+        return problem
     hit: str | None = policy_gate.never_path_hit(policy_gate.load_policy(), names)
     if hit is not None:
         return f"the PR touches {hit}, a sensitive path (workflows, policy, settings, .env, migrations) that a green merge never covers; merge with a per-PR approval"

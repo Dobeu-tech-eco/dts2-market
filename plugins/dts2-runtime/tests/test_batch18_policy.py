@@ -43,6 +43,12 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
     ("pnpm dlx wrangler deploy", "deploy-wrangler"), ("fly deploy", "deploy-fly"), ("flyctl deploy --remote-only", "deploy-fly"),
     ("npm exec -- fly deploy", "deploy-fly"), ("netlify deploy --prod", "deploy-netlify"), ("supabase db push", "deploy-supabase"),
     ("gh secret set A", "gh-secret"), ("gh -R o/r secret list", "gh-secret"), ("vercel env pull", "vercel-env"),
+    ("vercel", "deploy-vercel-bare"), ("vercel --yes", "deploy-vercel-bare"), ("vercel ./app", "deploy-vercel-bare"),
+    ("vc --prod", "deploy-vercel-prod"), ("vc deploy", "deploy-vercel"), ("pnpm vercel deploy", "deploy-vercel"),
+    ("pnpm --silent dlx vercel deploy", "deploy-vercel"), ("npx -p vercel vercel deploy", "deploy-vercel"),
+    ("npm exec -p vercel -- vercel deploy", "deploy-vercel"), ("yarn wrangler deploy", "deploy-wrangler"),
+    ("wrangler pages deploy dist", "deploy-wrangler-pages"), ("wrangler pages publish dist", "deploy-wrangler-pages-publish"),
+    ("wrangler versions deploy", "deploy-wrangler-versions"), ("supabase functions deploy hello", "deploy-supabase-functions"),
     ("vercel --token x env ls", "vercel-env"), ("gh repo delete o/r --yes", "gh-repo-delete"),
     ("env", "env-dump"), ("printenv", "env-dump"), ("env | sort", "env-dump"), ("sudo env", "env-dump"), ("env -0", "env-dump"),
     ('bash -c "echo hi; env"', "env-dump"), ("cd x && printenv", "env-dump"), ("env > /tmp/x", "env-dump"),
@@ -50,6 +56,7 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
 ALLOWED: Final[tuple[str, ...]] = (
     "git push -u origin feat", "git push origin feat", "git status", "git commit -m 'git push --force'", "echo git push -f",
     "grep -r 'git push -f' docs", "printenv HOME", "env FOO=1 python3 x.py", "env -i gh pr list", "gh pr create --title t --body '$B'",
+    "vercel --version", "vercel ls", "npx vercel inspect x", "pnpm install", "pnpm add vercel", "npm install -D wrangler", "yarn", "npx -y prettier .",
     "gh pr view 3", "vercel logs", "git push --follow-tags origin feat", "SHA=$(git rev-parse HEAD)", "python3 -m unittest",
     "git log --oneline | head", "wrangler dev", "supabase db diff", "git add src/a.py", "ls && pwd",
 )

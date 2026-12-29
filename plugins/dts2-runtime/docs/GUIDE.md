@@ -348,7 +348,7 @@ This is the normal way to use the plugin once setup is done: type `/dts2:fullaut
 - **What it covers.** Plans, builds, pull requests and merges, the default branch included, which may deploy. The merge gate still pins the commit and needs every check on it to be green. With no required checks on the branch it needs all reported checks green.
 - **What it never does.** Force-push, `--admin`, deploy commands, `gh secret`, deleting a repository, merging red, or merging a change to CI workflows, settings files, the policy file or `.env` files. Such a step parks, and the run goes on.
 - **The sandbox.** Commands run in the OS sandbox. Where that cannot start (some Ubuntu versions block it, and native Windows has none), full auto runs them without it and says so. To keep the sandbox, fix it first: `python3 scripts/doctor.py` says what is missing.
-- **Turn it off.** `/dts2:fullauto off`. See it with `/dts2:fullauto status`.
+- **Turn it off.** `/dts2:fullauto off` takes the approval back and puts Claude Code's permission prompts back in this repo. See it with `/dts2:fullauto status`.
 
 Unattended mode, which every run turns on, lets a lane work for hours without permission prompts.
 

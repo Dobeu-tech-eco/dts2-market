@@ -36,6 +36,12 @@ elif args[:1] == ["api"] and "required_status_checks" in args[1]:
     out = cfg.get("protection")
 elif args[:1] == ["api"] and "/rules/branches/" in args[1]:
     out = cfg.get("rules")
+elif args[:1] == ["api"] and "/files" in args[1]:
+    out = cfg.get("files", [{"filename": f["path"]} for f in (cfg.get("view") or {}).get("files") or []])
+elif args[:1] == ["api"] and "/actions/runs" in args[1]:
+    out = cfg.get("flow_runs", {"workflow_runs": []})
+elif args[:1] == ["api"] and args[1].endswith("/branches/main"):
+    out = cfg.get("branch", {"protected": False})
 elif args[:1] == ["api"] and "/actions/workflows" in args[1]:
     out = cfg.get("workflows")
 else:
@@ -129,6 +135,13 @@ class AutoMergePolicyTests(unittest.TestCase):
             runs = {"check_runs": [{"name": "test", "conclusion": "success"}, {"name": "e2e", "conclusion": conclusion}]}
             self.assertIn("e2e is not green", str(self.full_auto(check_runs=runs)), str(conclusion))
         self.assertIn("ci/x is not green", str(self.full_auto(status={"statuses": [{"context": "ci/x", "state": "pending"}]})))
+        renamed = [{"filename": "docs/old-ci.txt", "previous_filename": ".github/workflows/ci.yml"}]
+        self.assertIn(".github/workflows/ci.yml", str(self.full_auto(files=renamed)))
+        self.assertIn("deploy is not green", str(self.full_auto(flow_runs={"workflow_runs": [{"name": "deploy", "status": "queued"}]})))
+        self.assertIn("cannot tell which checks", str(self.full_auto(rules={"message": "Server Error"})))
+        self.assertIn("cannot tell which checks", str(self.full_auto(branch=["odd"])))
+        needs_test = {"protected": True, "protection": {"required_status_checks": {"contexts": ["test"]}}}
+        self.assertIn("cannot tell which checks", str(self.full_auto(branch=needs_test)))
         cut_off = {"total_count": 31, "statuses": [{"context": f"ci/{n}", "state": "success"} for n in range(30)]}
         self.assertIn("fails closed", str(self.full_auto(status=cut_off)))
 

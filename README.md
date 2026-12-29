@@ -87,7 +87,7 @@ The sample project is made up and lives in [docs/assets/demo](docs/assets/demo).
 | You run `/dts2:onboard` | It copies the `dts2` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It asks first, and moves any skill it replaces into that tool's `skills-archive` folder. |
 | You run `/dts2:setup` in a repo | The first time, it installs a code review skill and shows what it finds. After you approve the end state, it writes `.harness/`, `.claude/dts2-harness.local.md`, lines in `.gitignore`, a marked block in `CLAUDE.md` or `AGENTS.md`, and starter CI and runbook files where none exist. |
 | You run `/dts2:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dts2` version and installs it. It also writes a permission profile to `.claude/settings.local.json`, so nothing in this repo asks for permission any more: every tool is allowed, a short list of dangerous commands is refused, and commands run in a sandbox. It keeps a backup next to it. |
-| You type `/dts2:fullauto` in a repo | It also saves your approval in `.claude/settings.local.json`: runs may merge green pull requests, into the default branch too. `/dts2:fullauto off` removes it. |
+| You type `/dts2:fullauto` in a repo | It also saves your approval in `.claude/settings.local.json`: runs may merge green pull requests, into the default branch too. `/dts2:fullauto off` removes it and puts the permission prompts back. |
 
 It does not send your code, prompts or usage to Dobeu ([privacy](PRIVACY.md)). To turn the hooks off in one repo, set `enabled: false` in `.claude/dts2-harness.local.md`. That works only while git does not track the file.
 

@@ -62,6 +62,11 @@ POLICY_MIRRORS: Final[dict[str, tuple[str, ...]]] = {
     "deploy-fly": ("Bash(fly deploy*)", "Bash(flyctl deploy*)"),
     "deploy-netlify": ("Bash(netlify deploy*)", "Bash(ntl deploy*)"),
     "deploy-supabase": ("Bash(supabase db push*)",),
+    "deploy-vercel-bare": ("Bash(vercel)", "Bash(vercel --yes*)", "Bash(vc)", "Bash(vc --yes*)", "Bash(vc deploy*)", "Bash(vc --prod*)"),
+    "deploy-supabase-functions": ("Bash(supabase functions deploy*)",),
+    "deploy-wrangler-pages": ("Bash(wrangler pages deploy*)",),
+    "deploy-wrangler-pages-publish": ("Bash(wrangler pages publish*)",),
+    "deploy-wrangler-versions": ("Bash(wrangler versions deploy*)",),
     "gh-secret": ("Bash(gh secret*)",),
     "vercel-env": ("Bash(vercel env*)",),
     "gh-repo-delete": ("Bash(gh repo delete*)",),
@@ -69,6 +74,13 @@ POLICY_MIRRORS: Final[dict[str, tuple[str, ...]]] = {
 }
 
 
+# Publishing a package or a release and changing live infrastructure cannot be taken back, so an unattended run leaves them to the owner.
+# The policy gate does not refuse them: outside an unattended profile Claude Code asks as usual.
+RELEASE_DENY: Final[tuple[str, ...]] = (
+    "Bash(npm publish*)", "Bash(pnpm publish*)", "Bash(yarn publish*)", "Bash(yarn npm publish*)", "Bash(bun publish*)", "Bash(cargo publish*)",
+    "Bash(twine upload*)", "Bash(uv publish*)", "Bash(gem push*)", "Bash(gh release create*)", "Bash(gh release delete*)",
+    "Bash(terraform apply*)", "Bash(terraform destroy*)", "Bash(kubectl apply*)", "Bash(kubectl delete*)",
+)
 SANDBOX_GRANT_KIND: Final[str] = "unsafe_no_sandbox"
 SANDBOX_GRANT_KEY: Final[str] = "sandbox-fallback"
 
@@ -87,7 +99,7 @@ def sandbox_off_allowed(cwd: Path) -> bool:
 def sandbox_off_refusal(reason: str) -> str:
     """Why the sandbox was not turned off, and the one setting that allows it."""
     return (f"the OS sandbox cannot start on this machine ({reason}). The harness will not turn it off by itself, because repo test and lint "
-            "commands would then run unsandboxed. Nothing was changed and the strict sandbox block stays.\n"
+            "commands would then run unsandboxed. Nothing was changed.\n"
             "  To allow the sandbox-off fallback for this repo, add this to .claude/settings.local.json yourself (a model cannot) and run again:\n"
             f'    {{"{approvals.APPROVALS_KEY}": {{"{SANDBOX_GRANT_KIND}": ["{SANDBOX_GRANT_KEY}"]}}}}\n'
             "  Typing /dts2:fullauto in Claude Code allows it too, and lets runs merge.\n"
@@ -299,6 +311,27 @@ def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback:
     return {"settings": str(target), **changes, "changed": changed, "dry_run": dry_run, "sandbox_fallback": sandbox_fallback,
             "sandbox_relaxed": relaxed, "backup": str(backup) if backup else None,
             "next": f"set `{AUTONOMY_KEY}: {AUTONOMY_UNATTENDED}` in {LOCAL_SETTINGS} so the PermissionDenied hook parks the lane"}
+
+
+def remove_profile(cwd: Path) -> bool:
+    """Put Claude Code's permission prompts back in this repo: take `dontAsk`, the profile's allow rules and a sandbox block this
+    harness turned off out of the local settings, after a backup. The deny rules and any other setting stay. True when it changed."""
+    target: Path = settings_path("local", cwd, Path.home())
+    settings: dict[str, Any] = load_json_object(target, missing_ok=True)
+    permissions: Any = settings.get("permissions")
+    profile: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)["permissions"]
+    if not isinstance(permissions, dict) or permissions.get("defaultMode") != profile["defaultMode"]:
+        return False
+    kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
+    after: dict[str, Any] = {key: value for key, value in permissions.items() if key not in ("defaultMode", "allow")}
+    changed: dict[str, Any] = {**settings, "permissions": {**after, **({"allow": kept} if kept else {})}}
+    record: Path | None = restorable_record(cwd, target)
+    if record is not None and isinstance(settings.get("sandbox"), dict) and is_relaxed(settings["sandbox"]):
+        del changed["sandbox"]
+        clear_fallback_target(record, target)
+    shutil.copy2(target, backup_path(target))
+    atomic_write(target, json.dumps(changed, indent=2, ensure_ascii=False) + "\n")
+    return True
 
 
 def relaxed_banner(relaxed: dict[str, Any]) -> str:

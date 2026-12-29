@@ -28,6 +28,7 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 
 | Item | Why |
 |---|---|
+| Replace the `setup-pre-commit` companion skill | Its publisher no longer offers it, so the daily check lists it as failed. |
 | Remove `/dts2:ship` | It was kept for one release after `/dts2:deliver` replaced it. |
 | Decide whether `dpp`, `dpp-full` and `fullauto` should be one command | They run the same skill with different settings, and the names say little to a new user. |
 

@@ -89,6 +89,10 @@ def git(repo: Path, *args: str, runner: Runner = run_tool) -> tuple[int, str]:
     return runner([*binary("DTS2_GIT_BIN", "git"), *args], repo)
 
 
+MAX_LISTED_CHECKS: Final[int] = 100
+PR_HINT: Final[str] = "check `gh auth status` and that `origin` is a GitHub repository"
+
+
 def gh(repo: Path, *args: str, runner: Runner = run_tool) -> tuple[int, str]:
     return runner([*binary("DTS2_GH_BIN", "gh"), *args], repo)
 
@@ -143,7 +147,7 @@ def publish_lane(repo: Path, lane: str, branch: str, base: str, title: str, body
         return {"ok": True, "pr": held["number"], "state": held.get("state"), "adopted": True}
     code, out = gh(repo, "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", body, runner=runner)
     return {"ok": code == 0, "pr": out.strip().rsplit("/", 1)[-1] if code == 0 else None, "adopted": False,
-            **({} if code == 0 else {"reason": f"gh pr create failed: {out.strip()[:200]}"})}
+            **({} if code == 0 else {"reason": f"gh pr create failed: {out.strip()[:200] or PR_HINT}"})}
 
 
 def check_state(item: dict[str, Any]) -> str:
@@ -201,7 +205,7 @@ def pr_facts(repo: Path, pr: str, runner: Runner = run_tool) -> dict[str, Any]:
         "base": base, "head": view.get("headRefOid"), "checks": [c for c in view.get("statusCheckRollup") or [] if isinstance(c, dict)],
         "review": view.get("reviewDecision"), "required_checks": bool(contexts),
         "merge_queue": isinstance(listed, list) and any(isinstance(r, dict) and r.get("type") == "merge_queue" for r in listed),
-        "readable": code == 0,
+        "readable": bool(view.get("headRefOid")) and isinstance(view.get("statusCheckRollup"), list),
     }
 
 
@@ -213,6 +217,16 @@ def deploys_production(repo: Path) -> bool:
 def default_branch_of(repo: Path) -> str:
     """`merge: default_branch:` from .harness/config.yaml, as deploys_production reads it; "main" when unset."""
     return read_block(repo, MERGE_BLOCK).get(DEFAULT_BRANCH_KEY) or FALLBACK_BRANCH
+
+
+def full_auto_refusal(repo: Path, args: list[str]) -> list[str]:
+    """No hook sees the `gh` this script starts, so under full auto it asks the policy gate itself: merge-go for this head, protected
+    paths, every check."""
+    import policy_gate  # noqa: PLC0415 - it imports the guard, and only this path needs it
+    policy: dict[str, Any] = policy_gate.load_policy()
+    rule: dict[str, Any] = next(r for r in policy["require_approval"] if r["id"] == "pr-merge")
+    refusal: str | None = policy_gate.standing_merge_refusal(policy, rule, ["gh", *args], repo)
+    return [] if refusal is None else [refusal]
 
 
 def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None = None, production: bool | None = None,
@@ -228,9 +242,13 @@ def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None 
         return {"ok": False, "merged": False, "blockers": [f"cannot read PR {pr}; failing closed"]}
     prod: bool = deploys_production(repo) if production is None else production
     blockers: list[str] = merge_blockers(facts, default_branch, prod, pr, repo)
+    if len(facts["checks"]) >= MAX_LISTED_CHECKS:
+        blockers.append("100 or more checks are listed, so the list may be cut short")
+    args: list[str] = ["pr", "merge", pr, "--merge", "--match-head-commit", str(facts["head"])]
+    if not blockers and full_auto(repo) and not is_human_approved("merge", pr, repo):
+        blockers += full_auto_refusal(repo, args)
     if blockers:
         return {"ok": False, "merged": False, "blockers": blockers}
-    args: list[str] = ["pr", "merge", pr, "--merge", *(["--match-head-commit", str(facts["head"])] if facts["head"] else [])]
     code, out = gh(repo, *args, runner=runner)
     return {"ok": code == 0, "merged": code == 0, "blockers": [] if code == 0 else [out.strip()[:200]],
             "walkthrough_read_only": prod, "walkthrough_env": walkthrough_env(prod)}

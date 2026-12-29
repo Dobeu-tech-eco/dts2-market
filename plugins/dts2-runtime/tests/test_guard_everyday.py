@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import unittest
@@ -462,13 +463,15 @@ class EverydayTests(GateCase):
 
     def test_a_son_reads_a_gh_api_method_in_every_spelling(self) -> None:
         with mock.patch.dict(os.environ, {"DTS2_SON_BRANCH_PREFIX": "feature/login"}):
+            words = lambda options: shlex.split(f"{options} {API}/issues")  # noqa: E731
             for options in ("-iX DELETE", "-fref=x", "--field=base=main", "--input=body.json", "-iq . -X POST", "-X=PATCH",
                             "-H 'X-HTTP-Method-Override: DELETE'", "-X GET -f a=b"):
-                payload = {"tool_name": "Bash", "tool_input": {"command": f"gh api {options} {API}/issues"}}
                 with self.subTest(options=options):
-                    self.assertIn("denied for a son", guard.decide(payload, "son", self.repo) or "")
-            payload = {"tool_name": "Bash", "tool_input": {"command": f"gh api -i --paginate {API}/issues --jq '.[].title'"}}
-            self.assertIsNone(guard.decide(payload, "son", self.repo))
+                    self.assertIn("denied for a son", guard.gh_api_denial(words(options)) or "")
+            self.assertIsNone(guard.gh_api_denial(words("-i --paginate --jq '.[].title'")))
+            for command in (f"gh api {API}/issues", "env gh pr create --fill", "/usr/bin/gh pr view 3", "gh release create v1"):
+                payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+                self.assertIn("a son never runs gh", guard.decide(payload, "son", self.repo) or "", command)
 
     def test_the_hook_hands_every_guarded_line_to_the_guard(self) -> None:
         for command in HOOK_REFUSED:

@@ -230,10 +230,10 @@ class SonGuardGapTests(unittest.TestCase):
             self.assertIsNotNone(self.deny(command), command)
         self.assertIsNone(self.deny("echo x>out.txt"))
 
-    def test_lane_branch_check_is_exact_or_builder_suffix(self) -> None:
-        self.assertIsNotNone(self.deny("git push origin dts2/20261104-5/lane-ab"))
-        self.assertIsNone(self.deny("git push origin " + PREFIX))
-        self.assertIsNone(self.deny("git push origin " + PREFIX + "-b2"))
+    def test_a_son_commits_and_never_pushes_not_even_its_own_lane(self) -> None:
+        for command in ("git push origin dts2/20261104-5/lane-ab", "git push origin " + PREFIX, "git -C . push origin " + PREFIX,
+                        "git --no-pager push origin " + PREFIX + "-b2", "env git push", "/usr/bin/git push origin " + PREFIX):
+            self.assertIn("never pushes", self.deny(command) or "", command)
 
     def test_wrappers_subshells_and_gh_flags_are_seen(self) -> None:
         for command in ("(gh pr merge 3)", "timeout 5 git push origin main", 'bash -c "git push origin main"',
@@ -243,8 +243,7 @@ class SonGuardGapTests(unittest.TestCase):
             self.assertIsNotNone(self.deny(command), command)
 
     def test_ordinary_work_still_passes(self) -> None:
-        for command in ("timeout 60 python3 -m unittest", "(cd sub && ls)", "bash -c 'echo hi'", "git push -u origin " + PREFIX,
-                        "gh -R o/r pr view 3", "echo $(date)"):
+        for command in ("timeout 60 python3 -m unittest", "(cd sub && ls)", "bash -c 'echo hi'", "git commit -am x", "echo $(date)"):
             self.assertIsNone(self.deny(command), command)
 
 

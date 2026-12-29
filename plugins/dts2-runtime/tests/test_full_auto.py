@@ -62,13 +62,15 @@ class TypedApprovalTests(FullAutoCase):
         self.assertTrue(approvals.full_auto(self.repo))
 
     def test_status_and_talk_about_it_turn_nothing_on(self) -> None:
-        for prompt in ("/dts2:fullauto status", "should I run /dts2:fullauto?", "run /dts2:fullauto", "/dts2:fullautos", "/dts2:autopilot 3"):
+        for prompt in ("/dts2:fullauto?", "/dts2:fullauto? what does this do?", "/dts2:fullauto --help", "/dts2:fullauto -h", "/dts2:fullauto status?",
+                       "/dts2:fullauto off.", "/dts2:fullauto off!", "/dts2:fullauto disable", "/dts2:fullauto what does this do?",
+                       "/dts2:fullauto status", "should I run /dts2:fullauto?", "run /dts2:fullauto", "/dts2:fullautos", "/dts2:autopilot 3"):
             self.typed(prompt)
             self.assertFalse(approvals.full_auto(self.repo), prompt)
 
     def test_off_takes_it_back_and_keeps_the_other_grants(self) -> None:
         self.write({"dts2_approvals": {"merge_policy": ["auto-when-green", "full-auto"], "merge": ["7"]}})
-        self.assertIn("is off", self.typed("/dts2:fullauto off"))
+        self.assertIn("is off", self.typed("/dts2:fullauto OFF!"))
         self.assertFalse(approvals.full_auto(self.repo))
         self.assertTrue(approvals.standing_auto_merge(self.repo))
         self.assertTrue(approvals.is_human_approved("merge", "7", self.repo))
@@ -91,9 +93,27 @@ class TypedApprovalTests(FullAutoCase):
         def table(*names: str) -> str:
             rows = [f"{os.getppid()} 900 bash"] + [f"{900 + i} {901 + i} {name}" for i, name in enumerate(names)]
             return "\n".join(rows) + "\n"
-        for names, nested in ((("claude", "zsh", "Terminal"), False), (("claude", "bash", "/usr/local/bin/claude", "zsh"), True), (("sh", "login"), False)):
-            with patch.object(approvals.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, table(*names), "")):
-                self.assertEqual(approvals.started_by_agent(), nested, names)
+        lines = {"claude": "claude", "2.1.358": "/home/u/.local/share/claude/versions/2.1.358", "node": "node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js"}
+
+        def judge(names: tuple[str, ...], first: str = "", marked: bool = False) -> bool:
+            rows = table(*names)
+
+            def line_of(pid: int) -> str:
+                name = os.path.basename(next(row.split(None, 2)[2] for row in rows.splitlines() if int(row.split()[0]) == pid))
+                return first if first and name == os.path.basename(names[0]) else lines.get(name, name)
+            with patch.object(approvals, "process_table", return_value=rows.splitlines()), patch.object(approvals, "command_line", side_effect=line_of), \
+                    patch.object(approvals, "started_in_agent_shell", return_value=marked):
+                return approvals.started_by_agent()
+        for names, nested in ((("claude", "zsh", "Terminal"), False), (("claude", "bash", "/usr/local/bin/claude", "zsh"), True), (("sh", "login"), False),
+                              (("claude", "bash", "2.1.358", "zsh"), True), (("2.1.358", "bash", "claude"), True), (("node", "zsh"), False),
+                              (("claude", "bash", "codex", "zsh"), True), (("claude", "bash", "agy"), True), (("claude", "zsh", "antigravity"), False)):
+            self.assertEqual(judge(names), nested, names)
+        self.assertTrue(judge(("claude", "zsh"), "claude -p /dts2:fullauto"))
+        self.assertTrue(judge(("claude", "zsh"), "claude --print /dts2:fullauto"))
+        self.assertFalse(judge(("claude", "t3-server", "zsh"), "claude -p --input-format stream-json --output-format stream-json"))
+        self.assertTrue(judge(("claude",), marked=True), "a session left behind by an agent's shell")
+        with patch.object(approvals, "process_table", return_value=[]):
+            self.assertEqual(approvals.started_by_agent(), os.name != "nt")
 
 
 class HookTests(FullAutoCase):
@@ -152,12 +172,67 @@ class MergeTests(FullAutoCase):
         remote("dev")
         self.assertEqual(merge.merge_target_state(runs, "20260101-000000", self.repo)["target"], "dev")
 
+    def test_off_puts_the_permission_prompts_back(self) -> None:
+        settings = self.repo / ".claude" / "settings.local.json"
+        settings.parent.mkdir(exist_ok=True)
+        settings.write_text(json.dumps({"permissions": {"allow": ["Bash(make *)"], "deny": ["Read(secret)"]}, "model": "x"}), encoding="utf-8")
+        self.assertTrue(approvals.grant(self.repo, "merge_policy", approvals.FULL_AUTO))
+        unattended.apply("local", self.repo, self.repo, dry_run=False, sandbox_fallback="bwrap exit 1")
+        on = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual((on["permissions"]["defaultMode"], on["sandbox"]["enabled"]), ("dontAsk", False))
+        with patch.object(unattended.Path, "home", return_value=self.repo):
+            self.assertIn("asks for permission here again", approvals.full_auto_command(self.repo, "off")[1])
+        off = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual((off["permissions"]["allow"], off["model"]), (["Bash(make *)"], "x"))
+        self.assertIn("Read(secret)", off["permissions"]["deny"])
+        self.assertIn("Bash(gh secret*)", off["permissions"]["deny"])
+        self.assertNotIn("defaultMode", off["permissions"])
+        self.assertNotIn("sandbox", off)
+        self.assertFalse(unattended.remove_profile(self.repo))
+
+    def test_a_lane_worktree_reads_the_status_of_its_main_checkout_and_gets_no_approval(self) -> None:
+        git = ["git", "-C", str(self.repo), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        lane = self.repo.parent / f"{self.repo.name}-lane"
+        self.addCleanup(shutil.rmtree, lane, True)
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", str(lane)], check=True)
+        self.assertIn("is off", approvals.full_auto_command(lane, "status")[1])
+        self.assertTrue(approvals.grant(self.repo, "merge_policy", approvals.FULL_AUTO))
+        self.assertIn("is on", approvals.full_auto_command(lane, "status")[1])
+        self.assertFalse(approvals.full_auto(lane))
+        self.assertFalse(approvals.standing_auto_merge(lane))
+
     def test_a_sandbox_that_cannot_start_does_not_stop_a_full_auto_run(self) -> None:
         self.assertFalse(unattended.sandbox_off_allowed(self.repo))
         self.assertTrue(approvals.grant(self.repo, "merge_policy", approvals.FULL_AUTO))
         self.assertTrue(unattended.sandbox_off_allowed(self.repo))
         approvals.revoke(self.repo, "merge_policy", approvals.FULL_AUTO)
         self.assertFalse(unattended.sandbox_off_allowed(self.repo))
+
+    def test_the_head_asks_the_merge_gate_and_never_merges_what_it_cannot_read(self) -> None:
+        """No hook sees the `gh` that head_publish.py starts, so it has to refuse by itself."""
+        self.write(FULL)
+        sha = "a" * 40
+        calls: list[list[str]] = []
+        view: dict[str, Any] = {"baseRefName": "main", "headRefOid": sha, "statusCheckRollup": [{"name": "t", "conclusion": "SUCCESS"}]}
+
+        def runner(argv: list[str], _cwd: Path, *_: Any) -> tuple[int, str]:
+            calls.append(argv)
+            return (0, json.dumps(view)) if argv[1:3] == ["pr", "view"] else (0, "") if argv[1:3] == ["pr", "merge"] else (1, "")
+
+        def merged() -> dict[str, Any]:
+            calls.clear()
+            return head_publish.merge_pr(self.repo, "5", True, "main", False, runner)
+        self.assertIn("no merge-go grant records head", merged()["blockers"][0])
+        with patch("policy_gate.standing_merge_refusal", return_value=None) as gate:
+            self.assertTrue(merged()["merged"])
+            self.assertEqual(gate.call_args.args[2], ["gh", "pr", "merge", "5", "--merge", "--match-head-commit", sha])
+            self.assertEqual(calls[-1][1:], gate.call_args.args[2][1:])
+            view["statusCheckRollup"] = [{"name": f"t{n}", "conclusion": "SUCCESS"} for n in range(100)]
+            self.assertIn("cut short", merged()["blockers"][0])
+            view.clear()
+            self.assertIn("cannot read", merged()["blockers"][0])
+        self.assertFalse([c for c in calls if c[1:3] == ["pr", "merge"]])
 
     def test_the_head_merges_green_work_into_a_deploying_default_branch(self) -> None:
         green = {"base": "main", "checks": [{"name": "test", "conclusion": "SUCCESS"}], "has_ci": True}

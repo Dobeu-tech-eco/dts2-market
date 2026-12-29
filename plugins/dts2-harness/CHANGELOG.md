@@ -14,12 +14,15 @@ _Released 2026-12-29_
 `/dts2:fullauto` now works from setup to merge without stopping. Typing it once in a repo is the approval.
 
 ### Added
-- Full auto. The owner types `/dts2:fullauto`, and runs in that repo plan, build, review and merge green pull requests on their own, into the default branch too. `/dts2:fullauto status` shows it and `/dts2:fullauto off` ends it. Outside Claude Code the owner runs `approvals.py full-auto on` in a terminal. An agent, a worker or a file that came with the repo cannot turn it on.
+- Full auto. The owner types `/dts2:fullauto`, and runs in that repo plan, build, review and merge green pull requests on their own, into the default branch too. `/dts2:fullauto status` shows it. `/dts2:fullauto off` ends it and puts the permission prompts back. Outside Claude Code the owner runs `approvals.py full-auto on` in a terminal. A worker, a one-shot `claude -p`, a session another agent started, or a file that came with the repo does not turn it on.
 - `skills/autopilot/full-auto.md`: what a run does wherever another instruction says ask, confirm or wait.
 - PRIVACY.md lists everything the plugin stores and sends. LEGAL.md says the MIT License governs the software.
 
 ### Changed
 - An unattended run may use every built-in tool, so an ordinary command such as `npm install` is no longer refused. Workers get the same. Force-push, `--admin`, deploy commands, `gh secret` and environment dumps stay refused, and a worker still cannot push or use `gh`.
+- A worker commits only: it is refused every push and every `gh` command, in any spelling.
+- The policy gate also refuses `vercel` with no sub-command, `vc`, `wrangler pages deploy`, `wrangler versions deploy`, `supabase functions deploy`, and a deploy tool started through `pnpm`, `yarn` or `a package launcher -p`. An unattended run leaves package publishing, GitHub releases, `terraform apply` and `kubectl apply` to the owner.
+- A merge gate reads the old name of a renamed file, waits for workflow runs that have not reported yet, and refuses when a list of checks or files is cut off or cannot be read.
 - Under full auto a merge into a branch with no required checks needs every reported check to be green. A repo with no CI merges on the run's own checks and vote. Migrations are covered. Changes to CI workflows, settings, the policy file and `.env` files still wait for the owner.
 - Under full auto a machine whose OS sandbox cannot start runs without it and says so, instead of stopping.
 - The unattended profile no longer locks `claude --permission-mode bypassPermissions`. A lock you set yourself stays.
@@ -33,6 +36,7 @@ _Released 2026-12-29_
 - `/dts2:machine-prep` counts only the synced plugins your account still lists, each once.
 - The companion skill installer reads the lock file that current versions write.
 - `/dts2:incidents` finds its script, `/dts2:gtm` reads the handoff file, and `/dts2:steer` changes no code when no run is in progress.
+- A vote is no longer checked as a role report, so a clean run files no incidents about its voters.
 - The autopilot and pr-sweep merge commands pin the commit, which a standing approval needs.
 - The sandbox check tests the sandbox Claude Code uses. A separately installed `srt` no longer answers for it, so a run does not leave a repo with a sandbox that fails every command.
 

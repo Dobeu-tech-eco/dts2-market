@@ -48,7 +48,7 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
-from hook_util import came_with_repo, git_tracks, in_git  # noqa: E402
+from hook_util import machine_prompt, came_with_repo, git_tracks, in_git  # noqa: E402
 
 MARKER_REL: Final[str] = ".claude/settings.local.json"
 APPROVALS_KEY: Final[str] = "dts2_approvals"
@@ -249,11 +249,15 @@ def write_table(path: Path, data: dict[str, Any], existed: bool) -> bool:
     return True
 
 
-FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"^\s*/dts2:fullauto(?![\w-])(?:\s+(\S+))?", re.IGNORECASE)
-FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke"})
-FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help"})
+FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"\s*/dts2:fullauto(?:\s+(.*))?\Z", re.IGNORECASE | re.DOTALL)
+FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke", "disable", "disabled", "cancel", "end", "false", "no", "0"})
+FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help", "h", "version"})
 PS_TIMEOUT_S: Final[int] = 3
 CLAUDE_PROCESS: Final[str] = "claude"
+# The program name of a Claude Code started by its full path (`.../claude/versions/2.1.358`) or through Node says nothing; its arguments do.
+CLAUDE_ARGS: Final[re.Pattern[str]] = re.compile(r"/claude/versions/[\w.]+(?:\s|$)|^\S*(?:node|bun)\s+\S*(?:/claude|claude-code/\S+)(?:\s|$)")
+HEADLESS: Final[re.Pattern[str]] = re.compile(r"\s(?:-p|--print)(?:\s|=|$)")
+STREAMED_INPUT: Final[re.Pattern[str]] = re.compile(r"--input-format[= ]stream-json")  # an app or editor passes the owner's typing on this way
 FULL_AUTO_ON: Final[str] = (
     "dts2: full auto is on for this repo, because the owner typed /dts2:fullauto. Do not ask for a plan, merge or default-branch approval: "
     "merge each pull request yourself once every check on it is green. The hard stops still apply. The owner ends it with /dts2:fullauto off")
@@ -262,26 +266,87 @@ FULL_AUTO_NESTED: Final[str] = (
     "`approvals.py full-auto on` in their own terminal")
 
 
-def started_by_agent() -> bool:
-    """True when this session's Claude Code runs under another one: two `claude` processes above this hook. A prompt an agent passes
-    to `claude -p` is not the owner's typing. False where `ps` is missing."""
+def turn_off_full_auto(repo: Path) -> str:
+    """Take the approval back and put the permission prompts back; the line to show."""
+    if not revoke(repo, MERGE_POLICY_KIND, FULL_AUTO):
+        return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" from {MARKER_REL} by hand"
+    import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
     try:
-        done = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,comm="], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
+        prompts: bool = unattended.remove_profile(repo)
+    except (OSError, ValueError, unattended.ProfileError):
+        return f"dts2: full auto is off for this repo; its settings could not be read, so check `permissions` and `sandbox` in {MARKER_REL} by hand"
+    return "dts2: full auto is off for this repo" + (", and Claude Code asks for permission here again" if prompts else "")
+
+
+def main_checkout(repo: Path) -> Path:
+    """The checkout a linked worktree belongs to, or `repo`. For reading the status only: an approval counts where it was given."""
+    try:
+        done = subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+                              capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
     except (OSError, subprocess.SubprocessError):
+        return repo
+    lines: list[str] = done.stdout.splitlines()
+    if done.returncode != 0 or len(lines) != 2 or Path(lines[1]).name != ".git" or Path(lines[1]).parent == Path(lines[0]):
+        return repo
+    return Path(lines[1]).parent
+
+
+def status_line(repo: Path) -> str:
+    return f"dts2: full auto is {'on' if full_auto(repo) or full_auto(main_checkout(repo)) else 'off'} for this repo"
+
+
+def started_by_agent() -> bool:
+    """True when the prompt was not typed by the owner: this session's Claude Code runs under another Claude Code or another agent CLI,
+    was started from an agent's shell, or is a one-shot `claude -p`. True as well when `ps` gives no answer (not on Windows, which has
+    no `ps`): the owner can still use `approvals.py full-auto on`."""
+    if os.name == "nt":
         return False
+    rows: list[str] = process_table("-A", "-o", "pid=,ppid=,comm=")
     parents: dict[int, tuple[int, str]] = {}
-    for row in done.stdout.splitlines():
+    for row in rows:
         fields: list[str] = row.split(None, 2)
         if len(fields) == 3 and fields[0].isdigit() and fields[1].isdigit():
             parents[int(fields[0])] = (int(fields[1]), os.path.basename(fields[2].strip()))
+    if not parents:
+        return True
+    sessions: list[int] = []
     pid: int = os.getppid()
-    seen: int = 0
     for _ in range(MAX_ANCESTORS):
         if pid not in parents:
             break
-        pid, name = parents[pid]
-        seen += name == CLAUDE_PROCESS
-    return seen > 1
+        above, name = parents[pid]
+        if name == CLAUDE_PROCESS or CLAUDE_ARGS.search(command_line(pid)):
+            sessions.append(pid)
+        elif name.lower() in OTHER_AGENTS:
+            return True
+        pid = above
+    if not sessions:
+        return False
+    line: str = command_line(sessions[0])
+    headless: bool = HEADLESS.search(line) is not None and STREAMED_INPUT.search(line) is None
+    return len(sessions) > 1 or headless or started_in_agent_shell(sessions[0])
+
+
+def process_table(*args: str) -> list[str]:
+    """The lines `ps <args>` prints; empty when it cannot run."""
+    try:
+        return subprocess.run(["ps", *args], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def command_line(pid: int) -> str:
+    return " ".join(process_table("-o", "args=", "-p", str(pid)))
+
+
+def started_in_agent_shell(pid: int) -> bool:
+    """True when process `pid` was started with an agent's marker in its environment (an agent's shell sets one, and a process keeps it
+    after its parent is gone)."""
+    try:
+        words: list[str] = Path(f"/proc/{pid}/environ").read_bytes().decode("utf-8", "replace").split("\0")
+    except OSError:
+        words = " ".join(process_table("eww", "-o", "command=", "-p", str(pid))).split()
+    return any(word.partition("=")[0] in AGENT_ENV and word.partition("=")[2] for word in words)
 
 
 def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
@@ -289,13 +354,12 @@ def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
     typed = FULL_AUTO_COMMAND.match(prompt)
     if typed is None:
         return None
-    word: str = (typed.group(1) or "").lower()
-    if word in FULL_AUTO_READS:
-        return f"dts2: full auto is {'on' if full_auto(repo) else 'off'} for this repo"
+    rest: str = (typed.group(1) or "").strip()
+    word: str = re.sub(r"\W+", "", rest.split()[0]).lower() if rest else ""
+    if word in FULL_AUTO_READS or "?" in rest or (rest and not word):
+        return status_line(repo)
     if word in FULL_AUTO_OFF:
-        done: bool = revoke(repo, MERGE_POLICY_KIND, FULL_AUTO)
-        return ("dts2: full auto is off for this repo; start nothing" if done
-                else f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" from {MARKER_REL} by hand")
+        return f"{turn_off_full_auto(repo)}; start nothing"
     if full_auto(repo):
         return FULL_AUTO_ON
     if started_by_agent():
@@ -306,10 +370,10 @@ def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
 def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[int, str]:
     """(exit code, message) for `approvals.py full-auto on|off|status`. `on` needs the owner's typed yes at their own terminal."""
     if action == "status":
-        return 0, f"dts2: full auto is {'on' if full_auto(repo) else 'off'} for this repo"
+        return 0, status_line(repo)
     if action == "off":
-        done: bool = revoke(repo, MERGE_POLICY_KIND, FULL_AUTO)
-        return (0, "dts2: full auto is off for this repo") if done else (1, f"dts2: {MARKER_REL} could not be changed; edit it by hand")
+        line_off: str = turn_off_full_auto(repo)
+        return int(full_auto(repo)), line_off
     if terminal is None and (os.environ.get("DTS2_SON") or agent_ancestor()):
         return 2, "dts2: only the owner turns full auto on, in their own terminal or by typing /dts2:fullauto in Claude Code"
     tty: Any = terminal if terminal is not None else open_terminal()
@@ -361,7 +425,7 @@ def grant_from_prompt(raw: str, repo: Path) -> str:
     prompt: Any = payload.get("prompt") if isinstance(payload, dict) else None
     if not isinstance(prompt, str):
         return ""
-    full: str | None = full_auto_from_prompt(prompt, repo)
+    full: str | None = None if machine_prompt(payload, anywhere=True) else full_auto_from_prompt(prompt, repo)
     if full is not None:
         return full
     is_lock, typed = lock_intent(prompt)
@@ -455,6 +519,8 @@ def read_line_with_timeout(tty: Any, seconds: float) -> str | None:
 
 
 AGENT_PROCESSES: frozenset[str] = frozenset({"claude", "codex", "gemini", "cursor-agent", "aider", "opencode", "goose", "amp", "antigravity", "grok", "muse"})
+# An editor whose terminal the owner types in is not an agent, so its name is left out here.
+OTHER_AGENTS: frozenset[str] = (AGENT_PROCESSES | {"agy"}) - {"claude", "antigravity"}
 AGENT_ENV: tuple[str, ...] = ("CLAUDECODE", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_CLI")
 MAX_ANCESTORS: int = 64
 

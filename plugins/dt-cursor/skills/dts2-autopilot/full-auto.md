@@ -24,6 +24,7 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 | `deploy.status: planned` in the end state | Build the production target as one of the steps, up to the pull request. The deploy itself parks. Do not ask before the next step. |
 | `stop-check` lists `deferred` items (added after the first plan) | Finish the frozen set, then start one new run (new stamp) for the items the owner or the end state added. Items this run added itself go in the report, not into another run. |
 | Context guard message, or the context is getting full | Write the handoff, then go on with `autopilot resume`. Do not re-run setup unless `scope-check.py` says the folder is wrong. |
+| No pull request can be opened (`gh` missing or signed out, or `origin` is not on GitHub) | Say it before the first build and file one action item. Build, vote and commit every item anyway, and end with the branches ready to merge. Never merge without a pull request. |
 | A value only the owner has | Section 4: wire it by name, mock it in tests, file the item, go on. |
 | A step would run a deploy command, delete data, spend money, force-push or touch `do_not_touch` | Park that step with an action item and go on with the rest. |
 | The OS sandbox cannot start | `ensure-run` turns it off for this repo and prints why. Go on, and put that line in the report. |

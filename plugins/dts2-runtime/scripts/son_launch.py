@@ -18,7 +18,7 @@ from briefs import PREFIX_FLAG, cached_prefix
 from model_call import read_autonomy, read_block
 from proc import binary
 from state_io import CACHE_REL, RUNS_REL
-from unattended import AUTONOMY_UNATTENDED, ENV_VAR, POLICY_MIRRORS, is_unattended
+from unattended import AUTONOMY_UNATTENDED, ENV_VAR, POLICY_MIRRORS, RELEASE_DENY, is_unattended
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 GUARD: Final[Path] = PLUGIN_ROOT / "scripts" / "guard.py"
@@ -56,7 +56,7 @@ DEFAULT_MODE: Final[str] = "dontAsk"
 ALLOWED: Final[tuple[str, ...]] = tuple(TOOLS.split(","))
 HANDOVER_DENY: Final[tuple[str, ...]] = ("Bash(git push*)", "Bash(gh)", "Bash(gh *)")  # G-64: a son hands over a branch; the head talks to GitHub
 DISALLOWED: Final[tuple[str, ...]] = (
-    *HANDOVER_DENY, *(rule for rules in POLICY_MIRRORS.values() for rule in rules),
+    *HANDOVER_DENY, *(rule for rules in POLICY_MIRRORS.values() for rule in rules), *RELEASE_DENY,
     "Bash(*head_publish.py*)", "Bash(*lanes.py merge-go*)", "Bash(*lanes.py merge-target*)", "Bash(*lanes.py publish*)",
     "Bash(*lanes.py*merge-go*)", "Bash(*lanes.py*merge-target*)", "Bash(*lanes.py*publish*)", "Bash(*lanes.py*gc-restore*)",
     "Bash(*ask_expert.py archive*)", "Bash(*ask_expert.py backup*)", "Bash(*ask_expert.py delete*)",
