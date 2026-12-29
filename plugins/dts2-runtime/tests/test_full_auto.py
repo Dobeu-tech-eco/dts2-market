@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from typing import Any, Final
 from unittest.mock import patch
@@ -215,6 +216,37 @@ class MergeTests(FullAutoCase):
             self.assertFalse(approvals.standing_auto_merge(lane))
         self.assertIn("is off", approvals.full_auto_command(lane, "off")[1])
         self.assertFalse(approvals.full_auto(self.repo), "`off` typed in a worktree is off for the repo")
+
+    def test_on_and_off_count_for_every_checkout_of_the_repo(self) -> None:
+        git = ["git", "-C", str(self.repo), "-c", "user.email=a@b", "-c", "user.name=t"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        one, two = self.repo.parent / "one", self.repo.parent / "two"
+        for place in (one, two):
+            subprocess.run([*git, "worktree", "add", "-q", "--detach", str(place)], check=True)
+        with mock.patch.object(approvals, "started_by_agent", return_value=False):
+            approvals.full_auto_from_prompt("/dts2:fullauto", one)
+        self.assertEqual([approvals.full_auto(place) for place in (self.repo, one, two)], [True] * 3, "typed in one worktree, on for the repo")
+        self.assertTrue(approvals.grant(two, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
+        unattended.apply("local", two, self.repo.parent, False)
+        line = approvals.full_auto_from_prompt("/dts2:fullauto off", self.repo) or ""
+        self.assertIn("full auto is off", line)
+        self.assertEqual([approvals.full_auto(place) for place in (self.repo, one, two)], [False] * 3, "typed in the main checkout, off for the repo")
+        left = json.loads((two / ".claude" / "settings.local.json").read_text())
+        self.assertNotIn("defaultMode", left["permissions"])
+
+    def test_off_removes_the_allow_rules_when_the_person_has_a_mode_of_their_own(self) -> None:
+        path = self.repo / ".claude" / "settings.local.json"
+        path.parent.mkdir(exist_ok=True)
+        for mode in ("default", "acceptEdits"):
+            path.write_text(json.dumps({"permissions": {"defaultMode": mode, "allow": ["Bash(make *)"], "deny": ["Read(./private)"]}}), encoding="utf-8")
+            unattended.apply("local", self.repo, self.repo.parent, False)
+            self.assertIn("Bash", json.loads(path.read_text())["permissions"]["allow"])
+            self.assertTrue(unattended.remove_profile(self.repo))
+            left = json.loads(path.read_text())["permissions"]
+            self.assertEqual((left["defaultMode"], left["allow"]), (mode, ["Bash(make *)"]))
+            self.assertIn("Read(./private)", left["deny"])
+            self.assertFalse(set(unattended.RELEASE_DENY) & set(left["deny"]))
+            self.assertFalse(unattended.remove_profile(self.repo), "a second `off` changes nothing")
 
     def test_a_sandbox_that_cannot_start_does_not_stop_a_full_auto_run(self) -> None:
         self.assertFalse(unattended.sandbox_off_allowed(self.repo))

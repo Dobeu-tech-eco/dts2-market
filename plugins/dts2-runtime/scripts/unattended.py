@@ -345,7 +345,7 @@ def without_our_sandbox(settings: dict[str, Any], cwd: Path, target: Path) -> di
 
 def remove_profile(cwd: Path) -> bool:
     """Put Claude Code's permission prompts back in this repo: take `dontAsk`, the profile's allow rules and a sandbox block this
-    harness wrote out of the local settings, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks
+    harness wrote (a permission mode of the person's own stays) out of the local settings, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks
     about those. The other deny rules and any other setting stay. True when it changed."""
     target: Path = settings_path("local", cwd, Path.home())
     settings: dict[str, Any] = load_json_object(target, missing_ok=True)
@@ -357,12 +357,12 @@ def remove_profile(cwd: Path) -> bool:
     if not prompts_off and not set(RELEASE_DENY) <= set(permissions.get("deny") or []):
         return False  # the profile was never applied here
     changed: dict[str, Any] = without_our_sandbox(settings, cwd, target)
-    if prompts_off:
-        kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
-        after: dict[str, Any] = {key: value for key, value in permissions.items() if key not in ("defaultMode", "allow")}
-        if isinstance(after.get("deny"), list):
-            after["deny"] = [rule for rule in after["deny"] if rule not in RELEASE_DENY]
-        changed = {**changed, "permissions": {**after, **({"allow": kept} if kept else {})}}
+    kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
+    ours: tuple[str, ...] = ("defaultMode", "allow") if prompts_off else ("allow",)
+    after: dict[str, Any] = {key: value for key, value in permissions.items() if key not in ours}
+    if isinstance(after.get("deny"), list):
+        after["deny"] = [rule for rule in after["deny"] if rule not in RELEASE_DENY]
+    changed = {**changed, "permissions": {**after, **({"allow": kept} if kept else {})}}
     if changed == settings:
         return False
     record: Path | None = restorable_record(cwd, target)

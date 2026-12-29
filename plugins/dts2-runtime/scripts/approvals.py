@@ -272,7 +272,7 @@ FULL_AUTO_NESTED: Final[str] = (
 
 def turn_off_full_auto(repo: Path) -> str:
     """Take the approval back and put the permission prompts back; the line to show."""
-    places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo))) if human_marker_path(place).exists()]
+    places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo), *linked_checkouts(repo))) if human_marker_path(place).exists()]
     if not all([revoke(place, MERGE_POLICY_KIND, FULL_AUTO) for place in places]) or full_auto(repo):
         return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" from {MARKER_REL} by hand"
     import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
@@ -296,6 +296,15 @@ def main_checkout(repo: Path) -> Path:
     if done.returncode != 0 or len(lines) != 2 or Path(lines[1]).name != ".git" or Path(lines[1]).parent == Path(lines[0]):
         return repo
     return Path(lines[1]).parent
+
+
+def linked_checkouts(repo: Path) -> list[Path]:
+    """Every checkout git knows for this repo, the main one included; empty when git gives no answer."""
+    try:
+        done = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [Path(line.partition(" ")[2]) for line in done.stdout.splitlines() if line.startswith("worktree ")]
 
 
 def status_line(repo: Path) -> str:
@@ -397,7 +406,7 @@ def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
         return FULL_AUTO_ON
     if started_by_agent():
         return FULL_AUTO_NESTED
-    return FULL_AUTO_ON if grant(repo, MERGE_POLICY_KIND, FULL_AUTO) else f"dts2: full auto was not turned on ({NOT_WRITTEN})"
+    return FULL_AUTO_ON if grant(main_checkout(repo), MERGE_POLICY_KIND, FULL_AUTO) else f"dts2: full auto was not turned on ({NOT_WRITTEN})"
 
 
 def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[int, str]:
@@ -422,7 +431,7 @@ def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[in
             tty.close()
     if (line or "").strip().lower() not in ("y", "yes"):
         return 1, "dts2: full auto stays off"
-    if not grant(repo, MERGE_POLICY_KIND, FULL_AUTO):
+    if not grant(main_checkout(repo), MERGE_POLICY_KIND, FULL_AUTO):
         return 1, f"dts2: full auto was not turned on ({NOT_WRITTEN})"
     return 0, "dts2: full auto is on for this repo"
 
