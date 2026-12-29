@@ -46,8 +46,10 @@ PROBE_PREFIX: Final[str] = "sandbox probe failed: "
 MACOS_NESTED_MARK: Final[str] = "sandbox_apply: Operation not permitted"
 MACOS_LIBSYSTEM: Final[str] = "/usr/lib/libSystem.B.dylib"
 WINDOWS_PLATFORM: Final[str] = "win32"
-WINDOWS_WARN: Final[str] = ("native Windows: no OS sandbox; DPP preflight records a sandbox fallback; "
-                            "WSL2 gives full sandboxing (docs/RUNTIMES.md)")
+WINDOWS_WARN: Final[str] = ("native Windows: the sandbox is turned on but there is no OS sandbox here; DPP preflight records a sandbox "
+                            "fallback. WSL2 has one (docs/RUNTIMES.md)")
+SANDBOX_OFF_NOTE: Final[str] = "not needed: the OS sandbox is off (opt-in: `enabled: true` under `sandbox:` in .harness/config.yaml)"
+OPT_IN_WORDS: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
 HOST_OVERRIDE: Final[str] = "DTS2_HOST"
 T3_ENV_PREFIXES: Final[tuple[str, ...]] = ("T3_CODE", "T3CODE")
 # Exit codes a son or a check can end with, by runtime. Mirrored in docs/RUNTIMES.md; a test keeps the two in step.
@@ -136,6 +138,20 @@ def check_gh() -> dict[str, str]:
     return check("gh", PASS, f"version {'.'.join(map(str, version))}; sign-in not checked, run `gh auth status`")
 
 
+def sandbox_opted_in(cwd: Path) -> bool:
+    """True only when `sandbox:` / `enabled: true` is in this repo's .harness/config.yaml. The OS sandbox is off otherwise."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import model_call  # noqa: PLC0415 - only this needs it
+    return model_call.read_block(cwd, "sandbox").get("enabled", "").strip().lower() in OPT_IN_WORDS
+
+
+def sandbox_checks() -> list[dict[str, str]]:
+    """The sandbox rows. Without the opt-in a missing or broken sandbox is not a problem, so nothing is looked up."""
+    if sandbox_opted_in(Path.cwd()):
+        return [check_sandbox(), *check_helper_tools()]
+    return [check(name, PASS, SANDBOX_OFF_NOTE) for name in ("sandbox", "bwrap", SOCAT_TOOL)]
+
+
 def check_sandbox() -> dict[str, str]:
     override: str | None = os.environ.get(SANDBOX_OVERRIDE)
     tool: str | None = override or SANDBOX_TOOLS.get(sys.platform)
@@ -154,7 +170,7 @@ def check_helper_tools() -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for tool in ("bwrap", SOCAT_TOOL):
         found: str | None = shutil.which(tool)
-        missing: str = f"{tool} not found; the sandbox needs it on Linux, and /dts2:run stops without it. {SANDBOX_FIX}"
+        missing: str = f"{tool} not found; the sandbox you turned on needs it on Linux. {SANDBOX_FIX}, or set `enabled: false` under `sandbox:`"
         rows.append(check(tool, PASS, found) if found else check(tool, WARN, missing))
     return rows
 
@@ -258,7 +274,7 @@ def check_auth() -> dict[str, str]:
 
 
 def check_platform() -> dict[str, str]:
-    if sys.platform == WINDOWS_PLATFORM:
+    if sys.platform == WINDOWS_PLATFORM and sandbox_opted_in(Path.cwd()):
         return check("platform", WARN, WINDOWS_WARN)
     return check("platform", PASS, sys.platform)
 
@@ -315,7 +331,7 @@ def check_api_keys() -> list[dict[str, str]]:
 
 
 def run_checks() -> list[dict[str, str]]:
-    return [check_python(), check_git(), check_claude(), check_gh(), check_sandbox(), *check_helper_tools(), check_auth(), check_platform(), check_host(), check_fake_env(),
+    return [check_python(), check_git(), check_claude(), check_gh(), *sandbox_checks(), check_auth(), check_platform(), check_host(), check_fake_env(),
             check_agent_rules(), *check_api_keys()]
 
 
@@ -329,9 +345,9 @@ def render_table(checks: list[dict[str, str]]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="harness preflight doctor")
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
-    parser.add_argument("--prepare-sandbox", action="store_true", help="install missing OS sandbox dependencies")
+    parser.add_argument("--prepare-sandbox", action="store_true", help="install missing OS sandbox dependencies (only when the sandbox is turned on)")
     args = parser.parse_args()
-    fallback = prepare_sandbox() if args.prepare_sandbox else None
+    fallback = prepare_sandbox() if args.prepare_sandbox and sandbox_opted_in(Path.cwd()) else None
     checks: list[dict[str, str]] = run_checks()
     if fallback:
         checks.append(check("sandbox fallback", WARN, f"OS sandbox omitted: {fallback}"))

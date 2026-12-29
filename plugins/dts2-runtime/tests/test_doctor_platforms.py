@@ -21,7 +21,7 @@ def _env_without_override() -> dict[str, str]:
 
 class PlatformChecks(unittest.TestCase):
     def test_windows_warns_with_guidance_never_parks(self) -> None:
-        with mock.patch.object(sys, "platform", "win32"):
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(doctor, "sandbox_opted_in", return_value=True):
             row = doctor.check_platform()
         self.assertEqual(row["status"], doctor.WARN)
         self.assertIn("sandbox fallback", row["detail"])
@@ -151,6 +151,7 @@ class PrepareSandboxProbes(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(sys, "argv", ["doctor.py", "--prepare-sandbox", "--json"]), contextlib.redirect_stdout(out), \
                 mock.patch.object(doctor, "prepare_sandbox", return_value="sandbox probe failed: boom"), \
+                mock.patch.object(doctor, "sandbox_opted_in", return_value=True), \
                 mock.patch.object(doctor, "run_checks", return_value=[]):
             doctor.main()
         rows = json.loads(out.getvalue())["checks"]

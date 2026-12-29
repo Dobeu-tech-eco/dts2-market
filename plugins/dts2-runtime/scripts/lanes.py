@@ -68,7 +68,7 @@ def add_supervisor_parsers(sub: Any) -> None:
     spawn_p.add_argument("--worktree", required=True)
     spawn_p.add_argument("--resume", action="store_true", help="continue the lane's saved session with --resume")
     spawn_p.add_argument("--unsafe-no-sandbox", action="store_true",
-                         help="allow a second unattended son with the sandbox off; logs a warning")
+                         help="native Windows with the sandbox turned on: start the son without one; logs a warning")
     call_p = sub.add_parser("call")
     call_p.add_argument("stamp")
     call_p.add_argument("--label", required=True)

@@ -104,7 +104,7 @@ def son_prompt(manifest: dict[str, Any], lane_id: str, run_root: Path, cwd: Path
             f"Run dir: {lane_dir.as_posix()}\n"
             f"Plugin root: {PLUGIN_ROOT.as_posix()}\n"
             f"Builders dir: {builders_dir(cwd, lane_id).as_posix()}\n"
-            "Use these absolute paths. Never expand a shell variable in a command: the sandbox refuses any command that does.")
+            "Use these absolute paths. Never expand a shell variable in a command: a command that does can be refused.")
 
 
 def son_command(manifest: dict[str, Any], lane_id: str, worktree: Path, cwd: Path,
