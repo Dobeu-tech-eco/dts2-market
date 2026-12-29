@@ -45,6 +45,14 @@ class SameFolderTests(unittest.TestCase):
         self.assertEqual([one["id"] for one in result["manifest"]["lanes"]], ["a", "c"])
         self.assertTrue(result["ok"], result)
 
+    def test_the_order_of_the_draft_does_not_decide_what_runs_together(self) -> None:
+        provider = {**lane("api", ["src/api/users.py"]), "provides": ["Users"]}
+        consumer = {**lane("page", ["src/pages/users.tsx"]), "consumes": ["Users"], "stubbed_on": ["api"]}
+        for draft in ([provider, consumer], [consumer, provider]):
+            result = self.plan([dict(one) for one in draft], "--full")
+            self.assertEqual(self.admitted(result), [one["id"] for one in draft], result)
+            self.assertEqual(result["reported"], [])
+
     def plan(self, lanes: list[dict[str, Any]], *flags: str) -> dict[str, Any]:
         for one in lanes:
             one["item"] = one["id"]
