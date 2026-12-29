@@ -105,6 +105,7 @@ class LanesTests(unittest.TestCase):
         result = self.run_cmd("check", self.write_manifest(manifest(lanes)))
         self.assertEqual(self.kinds(result), ["area"])
         self.assertIn("src/api", result["conflicts"][0]["detail"])
+        self.assertTrue(result["ok"], result)  # a shared folder is for the merge order, not a reason to wait
 
     def test_check_flags_file_outside_scope_root(self) -> None:
         lanes = [lane("a", ["src/a/x.py", "../other/x.py"])]

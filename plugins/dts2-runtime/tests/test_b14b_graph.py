@@ -210,11 +210,11 @@ class CliTests(unittest.TestCase):
         self.assertEqual([c["kind"] for c in out["feasibility"]["cleared"]], ["area"])
         self.assertEqual(out["feasibility"]["conflicts"], [])
 
-    def test_plan_without_package_roots_keeps_the_area_conflict(self) -> None:
+    def test_plan_without_package_roots_reports_the_area_without_blocking(self) -> None:
         a = lane("a", ["src/api/u.py", "src/ui/u.py"])
         b = lane("b", ["src/api/o.py", "src/ui/o.py"])
         code, out = self.plan([a, b])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0, out)
         self.assertIn("area", [c["kind"] for c in out["feasibility"]["conflicts"]])
 
     def test_plan_fails_on_a_cycle_and_check_agrees(self) -> None:

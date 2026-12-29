@@ -26,6 +26,7 @@ KIND_SCHEMA: Final[str] = "schema"
 KIND_IDS: Final[str] = "ids"
 KIND_DEPENDS: Final[str] = "depends_on"
 KIND_AREA: Final[str] = "area"
+ROUTED_MERGE_ORDER: Final[str] = "merge-order"  # an area conflict: the serial merge settles it
 KIND_SCOPE: Final[str] = "scope"
 BRANCH_PREFIX: Final[str] = "dts2"
 HEAD_NAME: Final[str] = "main"
