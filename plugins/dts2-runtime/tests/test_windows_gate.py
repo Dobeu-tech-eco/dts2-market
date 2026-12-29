@@ -1,4 +1,5 @@
-"""Native Windows gate: no sandbox block, every son needs --unsafe-no-sandbox or the unsafe_no_sandbox approval."""
+"""Native Windows gate, with the sandbox turned on: no sandbox there, so every son needs --unsafe-no-sandbox or the
+unsafe_no_sandbox approval. With the sandbox off (the default) nothing is refused on any platform."""
 from __future__ import annotations
 
 import contextlib
@@ -11,7 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, opt_in_sandbox
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 import son_launch  # noqa: E402
@@ -28,6 +29,10 @@ class WindowsGate(unittest.TestCase):
         self.repo = Path(tempfile.mkdtemp(prefix="dts2-wingate-"))
         self.runs = self.repo / ".harness" / "runs"
         (self.runs / STAMP).mkdir(parents=True)
+        opt_in_sandbox(self.repo)
+
+    def turn_off(self) -> None:
+        (self.repo / ".harness" / "config.yaml").unlink()
 
     def approve(self, key: str) -> None:
         marker = self.repo / ".claude" / "settings.local.json"
@@ -49,7 +54,7 @@ class WindowsGate(unittest.TestCase):
 
     def test_no_sandbox_block_on_windows(self) -> None:
         settings = self.settings(True)
-        self.assertNotIn("sandbox", settings)
+        self.assertEqual(settings["sandbox"], {"enabled": False})
         self.assertIn("hooks", settings)
         self.assertTrue(settings["permissions"]["deny"])
 
@@ -97,16 +102,13 @@ class WindowsGate(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertEqual(self.ledger(), [])
 
-    def test_linux_second_son_without_sandbox_still_refused(self) -> None:
-        with mock.patch.object(supervisor, "sandbox_config", return_value={"enabled": False, "domains": []}), \
-                mock.patch.object(supervisor, "read_status_files", return_value=[(Path("x"), {"lane": "other"})]), \
-                mock.patch.object(supervisor, "lane_alive", return_value=True):
-            result, _err = self.refusal(False)
-            self.assertIsNotNone(result)
-            assert result is not None
-            self.assertEqual(result[0], REASON_SANDBOX)
-            self.assertIn("second unattended son", result[1])
-            self.assertIsNone(self.refusal(False, unsafe=True)[0])
+    def test_with_the_sandbox_off_no_son_is_ever_refused(self) -> None:
+        self.turn_off()
+        for windows in (False, True):
+            with mock.patch.object(supervisor.portable, "IS_WINDOWS", windows):
+                for lane in (LANE, "lane-b"):
+                    self.assertIsNone(supervisor.sandbox_refusal(self.runs, STAMP, self.repo, lane, False))
+        self.assertEqual(self.ledger(), [])
 
     def test_preflight_text_per_platform(self) -> None:
         for windows, platform, wanted, absent in ((True, "win32", "no OS sandbox", "bwrap)"),

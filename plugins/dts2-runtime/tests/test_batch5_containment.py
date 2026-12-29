@@ -23,6 +23,7 @@ import protected  # noqa: E402
 import provider_report  # noqa: E402
 import roster  # noqa: E402
 import son_launch  # noqa: E402
+from helpers import opt_in_sandbox  # noqa: E402
 
 MANIFEST: Final[dict[str, Any]] = {"stamp": "20261105-1", "lanes": [{"id": "a"}]}
 GOOD_REPORT: Final[str] = '{"status":"done","summary":"s","files_changed":["a.py"],"checks_run":["pytest: pass"]}'
@@ -54,6 +55,7 @@ class SonLaunchChecks(unittest.TestCase):
 
     def setUp(self) -> None:
         self.repo = make_repo()
+        opt_in_sandbox(self.repo)
         self.argv = flags(self.repo)
         self.settings = json.loads(flag_value(self.argv, "--settings"))
 

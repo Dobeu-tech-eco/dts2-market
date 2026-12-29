@@ -123,7 +123,7 @@ def preflight(runs_dir: Path, stamp: str, cwd: Path) -> dict[str, Any]:
     if version_issue is not None:
         problems.append(version_issue)
     if call["code"] != 0 or parsed is None or parsed["is_error"]:
-        sandbox_note: str = f", the sandbox ({sandbox_tool_text()})" if opted and not fallback else ""
+        sandbox_note: str = f", the sandbox ({sandbox_tool_text()})" if opted and (portable.IS_WINDOWS or not fallback) else ""
         problems.append(f"`claude -p ok` with the son launch flags failed (exit {call['code']}); check auth{sandbox_note} and the flags")
         login: str | None = auth_problem(cwd, env)  # a probe that answered proves the login; only a failed one asks why
         problems += [login] if login is not None else []
@@ -243,7 +243,7 @@ def spawn(manifest: dict[str, Any], lane_id: str, worktree: Path, runs_dir: Path
 
 
 WINDOWS_REFUSAL: Final[str] = ("native Windows has no OS sandbox: set `enabled: false` under `sandbox:` in .harness/config.yaml "
-                               "to run without it")
+                               "to run without it, or run under WSL2 to have one")
 
 
 def windows_refusal(runs_dir: Path, stamp: str, cwd: Path, lane_id: str, unsafe: bool) -> tuple[str, str] | None:
