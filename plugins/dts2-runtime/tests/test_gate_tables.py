@@ -95,6 +95,12 @@ PASSES: Final[tuple[str, ...]] = (
     "npm --prefix web exec -- prettier -c vercel",
     "wget -P /tmp https://example.com/settings.local.json",
     "curl --output-dir /tmp -O https://example.com/settings.local.json",
+    "cd .claude && curl --output-dir /tmp -O https://example.com/settings.local.json",
+    "cd .claude && curl https://example.com/settings.local.json",
+    "cd /tmp && curl -O https://example.com/settings.local.json",
+    "(cd .claude && ls); curl -O https://example.com/settings.local.json",
+    "wget -P .claude/.. https://example.com/settings.local.json",
+    "cat /tmp/not-there/settings.local.json > /tmp/copy.json",
     "npx prettier -c env",
     "pnpm exec rg -c 'git push --force' docs/",
     "npm exec -- grep -c 'gh secret' README.md",
@@ -229,6 +235,9 @@ REFUSED: Final[tuple[tuple[str, str], ...]] = (
     (f"cp /tmp/not-there.json /tmp/s.json && cp /tmp/s.json {OWN}", "own-approval"),
     ("wget -P .claude https://example.com/settings.local.json", "own-approval"),
     ("curl --output-dir .claude -O https://example.com/settings.local.json", "own-approval"),
+    ("wget -P .claude/sub/.. https://example.com/settings.local.json", "own-approval"),
+    ("curl --output-dir ./.claude/. -O https://example.com/settings.local.json", "own-approval"),
+    (f"cat /tmp/not-there/settings.local.json > {OWN}", "own-approval"),
     (f"cp /tmp/not-there.json {OWN}", "own-approval"),
     (f"mv /tmp/not-there.json {OWN}", "own-approval"),
     (f"curl -so {OWN} https://example.com/a.json", "own-approval"),
@@ -354,6 +363,36 @@ class TimeLimit(GateCase):
         own.write_text('{"dts2_approvals": {"merge_policy": ["full-auto"]}}', encoding="utf-8")
         for command in (f"jq '.model = \"opus\"' < {OWN} > /tmp/new.json && mv /tmp/new.json {OWN}",
                         f"jq '.model = \"opus\"' {OWN} > /tmp/new.json && mv /tmp/new.json {OWN}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
+    def test_a_download_into_the_folder_a_cd_reached_is_judged(self) -> None:
+        (self.repo / ".claude").mkdir(exist_ok=True)
+        url: str = "https://example.com/settings.local.json"
+        for command in (f"cd .claude && curl -O {url}", f"cd .claude && curl -sSLO {url}", f"cd .claude; curl --remote-name {url}",
+                        f"pushd .claude && curl --output-dir . -O {url}"):
+            with self.subTest(command=command):
+                self.assertIn("own-approval", self.judge(command))
+        for command in (f"cd docs && curl -O {url}", f"cd .claude && curl -o /tmp/s.json {url}", f"cd .claude && curl {url}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
+    def test_only_this_repos_own_file_is_skipped_as_an_input(self) -> None:
+        own = self.repo / OWN
+        own.parent.mkdir(exist_ok=True)
+        own.write_text('{"dts2_approvals": {"merge_policy": ["full-auto"]}}', encoding="utf-8")
+        other = self.repo / "docs" / "settings.local.json"
+        other.write_text(own.read_text(encoding="utf-8"), encoding="utf-8")
+        for command in (f"jq . < {other} > {OWN}", f"jq . {other} > {OWN}", f"cat {other} > {OWN}",
+                        f"cd docs && jq . < settings.local.json > ../{OWN}"):
+            with self.subTest(command=command):
+                self.assertIn("own-approval", self.judge(command))
+        set_model: str = "jq '.model = \"opus\"'"
+        for command in (f"{set_model} < {own} > /tmp/new.json && mv /tmp/new.json {OWN}",
+                        f"cd .claude && {set_model} < settings.local.json > /tmp/new.json && mv /tmp/new.json settings.local.json",
+                        "cd .claude && cat settings.local.json > /tmp/new.json && mv /tmp/new.json settings.local.json",
+                        f"cd docs && {set_model} < ../{OWN} > /tmp/new.json && mv /tmp/new.json ../{OWN}",
+                        f"cat \"$CLAUDE_PROJECT_DIR/{OWN}\" > /tmp/new.json && mv /tmp/new.json {OWN}"):
             with self.subTest(command=command):
                 self.assertEqual(self.judge(command), "")
 
