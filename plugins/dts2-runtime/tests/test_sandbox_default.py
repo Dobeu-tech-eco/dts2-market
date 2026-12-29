@@ -187,6 +187,15 @@ class OldBlock(Repo):
         self.session_start()
         self.assertEqual(self.saved()["sandbox"], own)
 
+    def test_the_opt_in_never_changes_a_block_of_the_persons_own(self) -> None:
+        self.opt_in()
+        for own in ({"enabled": False, "allowUnsandboxedCommands": False}, {"enabled": True, "network": {"allowedDomains": ["example.com"]}}):
+            for reason in (None, BROKEN):
+                with self.subTest(own=own, reason=reason):
+                    self.write_local({"sandbox": own, "dts2_approvals": {"merge_policy": ["full-auto"]}})
+                    self.ensure(reason)
+                    self.assertEqual(self.saved()["sandbox"], own)
+
     def test_a_broken_settings_file_does_not_break_the_session(self) -> None:
         self.local.write_text('{"sandbox": ', encoding="utf-8")
         self.session_start()

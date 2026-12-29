@@ -91,7 +91,8 @@ def prints_env(parts: list[guard.Part], at: int) -> bool:
     """True when a command is `env` / `printenv` with no operand, which prints the whole environment. Counting its lines is fine: a pipe
     into `grep -c`, `grep -q` or `wc`, with only grep, sort or uniq in between, never prints a value."""
     words: list[str] = parts[at].words
-    if words != ["env"] and not (words and Path(words[0]).name == "printenv" and all(word.startswith("-") for word in words[1:])):
+    if words != ["env"] and not (words and Path(words[0]).name == "printenv" and all(word.startswith("-") for word in words[1:])
+                                    and not guard.QUIET_ENV & set(words)):
         return False
     part: guard.Part = parts[at]
     for after in (p for p in parts[at + 1:] if p.scope == part.scope):
@@ -576,18 +577,60 @@ def file_text(source: str, cwd: Path) -> str:
 
 
 def source_text(source: str, parts: list[guard.Part], cwd: Path) -> str:
-    """What a file that goes into an own file holds: its text now, or what this line writes to it; `UNSEEN` when neither shows."""
-    if Path(source).parts[-2:] == ("templates", SWITCH_FILE):  # setup copies the plugin's own template
+    """What a file that goes into an own file holds: what this line writes to it, else its text now; `UNSEEN` when neither shows."""
+    if (cwd / source).parent == cwd / ".claude" and own_file(source) or Path(source).parts[-2:] == ("templates", SWITCH_FILE):  # setup copies the plugin's own template
         return ""
-    written: list[str] = [" ".join([*p.raw, *(text for op, text in p.redirects if op == "<<")]) for p in parts
-                          if any(">" in op and target == source for op, target in p.redirects)]
-    return "\n".join(written) or file_text(source, cwd) or UNSEEN
+    written: list[str] = []
+    for at, part in enumerate(parts):
+        head: str = Path(part.words[0]).name if part.words else ""
+        plain: list[str] = [word for word in part.words[1:] if not word.startswith("-")]
+        if any(">" in op and target == source for op, target in part.redirects) or (head == "tee" and source in plain):
+            written.append(produced(parts, at, cwd))
+        elif head in COPIERS and len(plain) > 1 and plain[-1] == source:
+            written += [source_text(word, parts[:at], cwd) for word in plain[:-1]]
+        elif head in FETCHERS and source in fetched(part.words):
+            written.append(UNSEEN)
+    return "\n".join(written) if written else file_text(source, cwd) or UNSEEN
+
+
+def said(part: guard.Part) -> str:
+    return " ".join([*part.raw, *(text for op, text in part.redirects if op == "<<")])
+
+
+def produced(parts: list[guard.Part], at: int, cwd: Path) -> str:
+    """What the pipeline that ends in `parts[at]` writes, as far as the line shows it, with `UNSEEN` for text it does not show."""
+    pipeline: list[guard.Part] = [parts[at]]
+    for before in reversed([p for p in parts[:at] if p.scope == parts[at].scope]):
+        if not before.piped:
+            break
+        pipeline.insert(0, before)
+    if not parts[at].words:  # `(a; b) > file` holds what both print
+        pipeline = parts[:at]
+    out: list[str] = []
+    for index, part in enumerate(pipeline):
+        head: str = Path(part.words[0]).name if part.words else ""
+        operands: list[str] = [word for word in part.words[1:] if not word.startswith("-") and not own_file(word)]
+        inputs: list[str] = [target for op, target in part.redirects if op == "<"]
+        out.append(said(part))
+        if head in ("cat", "tee"):
+            files: list[str] = [*inputs, *(operands if head == "cat" else [])]
+            fed: bool = (index > 0 and pipeline[index - 1].piped) or any(op == "<<" for op, _ in part.redirects) or bool(files)
+            reads_own: bool = head == "cat" and any(own_file(word) for word in part.words[1:])
+            out += [source_text(word, parts[:at], cwd) for word in files] if fed or reads_own else [UNSEEN]
+        elif head in FETCHERS or (head in ("echo", "printf") and any(EXPANSION.search(word) for word in part.words[1:])):
+            out.append(UNSEEN)
+        else:
+            out += [file_text(word, cwd) for word in (*operands, *inputs)]
+    return "\n".join(out)
 
 
 def fetched(words: list[str]) -> list[str]:
-    """The files `curl -o` and `wget -O` write."""
-    return [word for before, word in zip(words, words[1:]) if re.fullmatch(r"-\w*[oO]|--output(?:-document)?", before)] + [
-        word.partition("=")[2] for word in words if re.match(r"--output(?:-document)?=", word)]
+    """The files `curl -o`, `curl --output-dir D -O`, `wget -O` and `wget -P D` write."""
+    named: list[str] = [word for before, word in zip(words, words[1:]) if re.fullmatch(r"-\w*[oO]|--output(?:-document)?", before)]
+    named += [word.partition("=")[2] for word in words if re.match(r"--output(?:-document)?=", word)]
+    folders: list[str] = [word for before, word in zip(words, words[1:]) if before in ("-P", "--directory-prefix", "--output-dir")]
+    folders += [word.partition("=")[2] for word in words if re.match(r"--(?:directory-prefix|output-dir)=", word)]
+    return [*named, *(f"{folder}/{word.partition('?')[0].rpartition('/')[2]}" for folder in folders for word in words[1:] if "://" in word)]
 
 
 def code_writes(code: str, name: str) -> bool:
@@ -601,41 +644,22 @@ def code_writes(code: str, name: str) -> bool:
 
 def own_file_writes(parts: list[guard.Part], at: int, cwd: Path) -> list[tuple[str, str]]:
     """(own file, the text written as far as it can be seen) for every write of one command to one of `OWN_FILES`."""
-    def said(part: guard.Part) -> str:
-        return " ".join([*part.raw, *(text for op, text in part.redirects if op == "<<")])
-
     part: guard.Part = parts[at]
     words: list[str] = part.words
     head: str = Path(words[0]).name if words else ""
-    plain: list[str] = [word for word in words[1:] if not word.startswith("-")]
-    pipeline: list[guard.Part] = [part]
-    for before in reversed([p for p in parts[:at] if p.scope == part.scope]):
-        if not before.piped:
-            break
-        pipeline.insert(0, before)
-    if not words:  # `(a; b) > file` holds what both print
-        pipeline = parts[:at]
-    text: str = "\n".join([*map(said, pipeline), *(file_text(word, cwd) for p in pipeline for word in p.words[1:] if not own_file(word))])
     targets: list[str] = [target for op, target in part.redirects if ">" in op]
     if head == "tee" or (head in ("sed", "gsed", "perl") and guard.in_place(words)):
-        targets += plain
+        targets += [word for word in words[1:] if not word.startswith("-")]
     elif head == "dd":
         targets += [word[3:] for word in words if word.startswith("of=")]
-    for p in pipeline:
-        first: str = Path(p.words[0]).name if p.words else ""
-        if first in ("echo", "printf") and any(EXPANSION.search(word) for word in p.words[1:]):
-            text += UNSEEN
-        elif first == "cat":
-            text += "".join(source_text(word, parts[:at], cwd) for word in p.words[1:] if not word.startswith("-") and not own_file(word))
-        elif first in FETCHERS:
-            text += UNSEEN
-    found: list[tuple[str, str]] = [(name, text) for name in map(own_file, targets) if name]
+    names: list[str] = [name for name in map(own_file, targets) if name]
+    if head in guard.INTERPRETERS:
+        names += [name for name in OWN_FILES if code_writes(said(part), name)]
+    found: list[tuple[str, str]] = [(name, produced(parts, at, cwd)) for name in names]
     if head in COPIERS:
         found += [(name, source_text(source, parts[:at], cwd)) for name, source in copied(words)]
     elif head in FETCHERS:
         found += [(name, UNSEEN) for name in map(own_file, fetched(words)) if name]
-    elif head in guard.INTERPRETERS:
-        found += [(name, text) for name in OWN_FILES if code_writes(said(part), name)]
     return found
 
 

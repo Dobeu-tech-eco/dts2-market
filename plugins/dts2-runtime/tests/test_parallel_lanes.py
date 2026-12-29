@@ -39,6 +39,12 @@ class SameFolderTests(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return str(path)
 
+    def test_an_overlap_holds_one_lane_back_and_keeps_the_plan(self) -> None:
+        folder, page = lane("a", ["src/pages/"]), lane("b", ["src/pages/about.tsx"])
+        result = self.plan([folder, page, lane("c", ["src/api/users.py"])], "--full")
+        self.assertEqual([one["id"] for one in result["manifest"]["lanes"]], ["a", "c"])
+        self.assertTrue(result["ok"], result)
+
     def plan(self, lanes: list[dict[str, Any]], *flags: str) -> dict[str, Any]:
         for one in lanes:
             one["item"] = one["id"]

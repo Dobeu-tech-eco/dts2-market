@@ -233,7 +233,7 @@ def drop_old_bypass_lock(current: dict[str, Any], merged: dict[str, Any], change
 def plan(scope: str, cwd: Path, home: Path, *, fallback: str | None = None,
          probed: bool = False) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]:
     """(target, current, merged, changes). A sandbox block of ours follows the config and is reported under `repaired`; the
-    person's own block is left alone, except that the opt-in adds its missing keys."""
+    person's own block is left alone."""
     target: Path = settings_path(scope, cwd, home)
     current: dict[str, Any] = load_json_object(target, missing_ok=True)
     profile: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)
@@ -248,7 +248,7 @@ def plan(scope: str, cwd: Path, home: Path, *, fallback: str | None = None,
         base = {**current, "sandbox": new}
         repaired = {f"sandbox.{key}": {"was": block.get(key), "now": new.get(key)}
                     for key in sorted({*block, *new}) if block.get(key) != new.get(key)}
-    if fallback or new is not None or (block is not None and not opted):
+    if fallback or block is not None:
         del profile["sandbox"]
     merged, changes = merge(base, profile)
     if repaired:
@@ -318,7 +318,7 @@ def clear_fallback_target(record: Path, target: Path) -> None:
 
 def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback: str | None = None,
           sandbox_probed: bool = False) -> dict[str, Any]:
-    """Apply the profile. `sandbox_fallback` (a probe failure reason) writes the relaxed sandbox block over any block there;
+    """Apply the profile. `sandbox_fallback` (a probe failure reason) writes the relaxed sandbox block, but never over a person's own;
     `sandbox_probed` says a probe passed, which restores a block this harness relaxed earlier. Both count only when the config
     turns the sandbox on."""
     if not sandbox_opted_in(cwd):
@@ -332,7 +332,8 @@ def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback:
         raise ProfileError(sandbox_off_refusal(sandbox_fallback))
     target, current, merged, changes = plan(scope, cwd, home, fallback=sandbox_fallback, probed=sandbox_probed)
     relaxed: dict[str, Any] | None = None
-    if sandbox_fallback:
+    present: Any = current.get("sandbox")
+    if sandbox_fallback and (present is None or present in HARNESS_BLOCKS or recorded_relaxed(present, cwd, target)):
         existing: Any = merged.get("sandbox")
         block: dict[str, Any] = {**(existing if isinstance(existing, dict) else {}), **RELAXED_SANDBOX}
         merged["sandbox"] = block

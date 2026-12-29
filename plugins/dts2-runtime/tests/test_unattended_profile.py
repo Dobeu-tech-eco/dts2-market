@@ -323,7 +323,7 @@ class SandboxRelaxTests(unittest.TestCase):
         mine = {"enabled": False, "excludedCommands": ["docker"]}
         self.settings.write_text(json.dumps({"sandbox": mine}), encoding="utf-8")
         self.ensure(None)
-        self.assertIs(self.saved()["sandbox"]["enabled"], False, "the person's own value is kept; only missing keys are added")
+        self.assertEqual(self.saved()["sandbox"], mine, "a block of the person's own is never changed")
         self.assertFalse(self.record.exists())
 
     def test_old_5_10_10_relaxed_block_is_restored_on_pass_and_turned_off_on_failure(self) -> None:
@@ -412,10 +412,10 @@ class SandboxRelaxTests(unittest.TestCase):
     def test_relaxed_block_with_extra_keys_is_restored_and_keeps_them(self) -> None:
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         extra = {"network": {"allowedDomains": ["x.test"]}, "filesystem": {"denyRead": ["~/.ssh"]}}
-        self.settings.write_text(json.dumps({"sandbox": {"enabled": False, **extra}, "dts2_approvals": self.approvals()}), encoding="utf-8")
+        self.settings.write_text(json.dumps({"dts2_approvals": self.approvals()}), encoding="utf-8")
         self.apply_scope("local", fail=True)
-        relaxed = self.saved()["sandbox"]
-        self.assertEqual(relaxed, {**unattended.RELAXED_SANDBOX, **extra})
+        self.assertEqual(self.saved()["sandbox"], unattended.RELAXED_SANDBOX)
+        self.settings.write_text(json.dumps({**self.saved(), "sandbox": {**unattended.RELAXED_SANDBOX, **extra}}), encoding="utf-8")
         self.apply_scope("local", fail=False)
         self.assertEqual(self.saved()["sandbox"], {**unattended.OPT_IN_SANDBOX, **extra})
         self.assertFalse(self.record.exists())

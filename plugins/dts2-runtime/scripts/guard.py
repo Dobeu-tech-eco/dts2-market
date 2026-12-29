@@ -502,7 +502,9 @@ WRAPPERS: Final[dict[str, str]] = {"env": "uCS", "sudo": "ugphCTrtUDR", "command
 WRAPPER_VALUES: Final[frozenset[str]] = frozenset({"--signal", "--kill-after", "--adjustment", "--unset", "--chdir", "--split-string", "--user",
                                                    "--group", "--max-args", "--max-procs", "--max-lines", "--delimiter", "--arg-file", "--wait"})
 SENDS: Final[dict[str, str]] = {"ssh": "BbcDEeFIiJLlmOopQRSWw", "watch": "nq"}  # tools that hand their words to a shell, and their value flags
-RUNS_C: Final[frozenset[str]] = frozenset({*SHELLS, "npx", "npm", "pnpm", "su"})
+SHELL_VALUE: Final[re.Pattern[str]] = re.compile(r"^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file)$")  # a shell option whose value is the next word
+PACKAGE_RUNNERS: Final[dict[str, frozenset[str]]] = {"npx": frozenset(), "pnpx": frozenset(), "npm": frozenset({"exec", "x"}), "pnpm": frozenset({"exec", "dlx"})}
+QUIET_ENV: Final[frozenset[str]] = frozenset({"--version", "--help"})  # `env` with one of these prints no value
 
 
 def flag_width(flag: str, letters: str) -> int:
@@ -521,7 +523,7 @@ def strip_wrappers(words: list[str]) -> list[str]:
         if ASSIGNED.match(words[0]):
             words = words[1:]
             continue
-        if head not in WRAPPERS or (head == "command" and words[1:2] in (["-v"], ["-V"])):
+        if head not in WRAPPERS or (head == "command" and words[1:2] in (["-v"], ["-V"])) or (head == "env" and QUIET_ENV & set(words[1:2])):
             break
         words = words[1:]
         while words and words[0].startswith("-"):
@@ -579,6 +581,38 @@ def fed_text(part: Part, feeder: Part | None) -> str:
     return ""
 
 
+def shell_options(words: list[str], at: int) -> tuple[bool, bool, int]:
+    """(whether `-c` is set, whether `-s` is, where the first operand stands) for a shell whose options start at `at`."""
+    takes_code: bool = False
+    reads_input: bool = False
+    while at < len(words) and words[at][:1] in ("-", "+"):
+        if words[at] in ("-", "--"):
+            return takes_code, reads_input, at + 1
+        takes_code = takes_code or SHELL_C.match(words[at]) is not None
+        reads_input = reads_input or re.fullmatch(r"-[A-Za-z]*s[A-Za-z]*", words[at]) is not None
+        at += 2 if SHELL_VALUE.match(words[at]) else 1
+    return takes_code, reads_input, at
+
+
+def runner_code(words: list[str]) -> str:
+    """The shell text of `npx -c <text>` or `npm exec -c <text>`. A `-c` behind the tool's name is the tool's own."""
+    verbs: frozenset[str] = PACKAGE_RUNNERS[Path(words[0]).name]
+    at: int = 1
+    if verbs:
+        while at < len(words) and words[at].startswith("-"):
+            at += 1
+        if words[at:at + 1] == [] or words[at] not in verbs:
+            return ""
+        at += 1
+    while at < len(words) and words[at].startswith("-") and words[at] != "--":
+        if words[at] in ("-c", "--call"):
+            return "".join(words[at + 1:at + 2])
+        if words[at].startswith("--call="):
+            return words[at].partition("=")[2]
+        at += 2 if words[at] in ("-p", "--package") else 1
+    return ""
+
+
 def carried(part: Part, feeder: Part | None) -> str:
     """The shell text a command runs: of `eval`, `trap`, `sh -c` (also behind `docker exec c`), `npx -c`, a shell that reads its input,
     `ssh host cmd` and `find -exec`. The text of any other argument is data."""
@@ -589,14 +623,18 @@ def carried(part: Part, feeder: Part | None) -> str:
     if head == "eval":
         return " ".join(words[1:])
     if head == "trap":
-        return "".join(words[1:2])
-    shell: int = next((i for i, word in enumerate(words) if Path(word).name in RUNS_C), len(words))
-    at: int = next((i for i in range(shell + 1, len(words)) if SHELL_C.match(words[i]) or words[i] == "--call"), 0)
-    if at:
-        return "".join(words[at + 1:at + 2])
+        action: list[str] = words[2:3] if words[1:2] == ["--"] else words[1:2]
+        return "" if action in (["-p"], ["-l"], ["-P"]) else "".join(action)
+    if head in PACKAGE_RUNNERS and (code := runner_code(words)):
+        return code
+    if head == "su":
+        return next((words[i + 1] for i, word in enumerate(words[:-1]) if SHELL_C.match(word) or word == "--command"), "")
+    shell: int = next((i for i, word in enumerate(words) if Path(word).name in SHELLS), len(words))
+    takes_code, reads_input, operand = shell_options(words, shell + 1)
+    if takes_code:
+        return "".join(words[operand:operand + 1])
     if head in SHELLS:
-        runs_file: bool = "-s" not in words and any(not word.startswith("-") for word in words[1:])
-        return "" if runs_file else fed_text(part, feeder)
+        return fed_text(part, feeder) if reads_input or operand >= len(words) else ""
     if head in ("source", ".") and words[1:] == ["/dev/stdin"]:
         return fed_text(part, feeder)
     if head in SENDS:
@@ -622,8 +660,10 @@ def parts_of(command: str, depth: int = 0) -> list[Part]:
     for index, read in enumerate(reader.found):
         last: Part | None = before.get(read.scope)
         feeder: Part | None = last if last and last.piped else None
-        given: list[str] = fed_text(read, feeder).split() if "xargs" in read.words[:1] else []
-        part: Part = read._replace(words=plain_git([*strip_wrappers(read.words), *given]))
+        bare: list[str] = strip_wrappers(read.words)
+        wrappers: list[str] = read.words[:max(len(read.words) - len(bare), 0)]
+        given: list[str] = fed_text(read, feeder).split() if any(Path(word).name == "xargs" for word in wrappers) else []
+        part: Part = read._replace(words=plain_git([*bare, *given]))
         before[part.scope] = part
         found.append(part)
         text: str = carried(part, feeder)
