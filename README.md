@@ -200,8 +200,14 @@ dts2 builds on patterns from these projects. We learned from them and wrote our 
 
 ## License and support
 
-A Dobeu Tech Solutions LLC product. New York, NY. MIT License. Copyright Dobeu Tech Solutions LLC. See [LICENSE](LICENSE), [PRIVACY.md](PRIVACY.md), and [LEGAL.md](LEGAL.md). The live company policies are at [dobeu.net/privacy](https://dobeu.net/privacy) and [dobeu.net/terms](https://dobeu.net/terms).
+`dts2` is open source under the [MIT License](LICENSE). Use it, change it and share it, including in paid work. Keep the copyright line, which credits this original repository. It comes with no warranty.
 
-Fork it, add to it, take things out, and use it in whatever you are building, including paid work. Keep the copyright notice so the original stays credited to Dobeu Tech Solutions LLC.
+A credit line you can copy:
+
+```
+Based on dts2 by Dobeu Tech Solutions LLC, https://github.com/Dobeu-tech-eco/dts2-market (MIT License)
+```
+
+A Dobeu Tech Solutions LLC product, New York, NY. [PRIVACY.md](PRIVACY.md) says what the plugin stores and sends. [LEGAL.md](LEGAL.md) covers the company pages: [privacy](https://dobeu.net/privacy) and [terms](https://dobeu.net/terms).
 
 Bug reports and questions: [open an issue](https://github.com/Dobeu-tech-eco/dts2-market/issues).
