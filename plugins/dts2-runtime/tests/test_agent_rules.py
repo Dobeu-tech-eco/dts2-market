@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT, isolate_agent_status
+from helpers import DAY, PLUGIN_ROOT, PinnedDate, isolate_agent_status
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -28,16 +28,6 @@ from profiles import PROFILE_DIR, USER_AGENTS_ENV, Profiles  # noqa: E402
 ROSTER_CLI: Final[Path] = SCRIPTS / "roster.py"
 HOOK: Final[Path] = PLUGIN_ROOT / "hooks" / "policy-gate.sh"
 FAKE_KEY: Final[str] = "sk-test-FAKE" + "0123456789abcdefghij"
-DAY: Final[date] = date(2030, 1, 2)
-
-
-class PinnedDate(date):
-    """`agent_rules.date` with one "today" for a whole test, so midnight cannot fall between two calls."""
-    @classmethod
-    def today(cls) -> date:
-        return DAY
-
-
 def spend_for_a_cli(agent: str, usd: float, root: Path) -> None:
     """Record for today and tomorrow: the command under test reads its own clock, maybe after midnight."""
     today = date.today()

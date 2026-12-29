@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT, isolate_agent_status
+from helpers import PLUGIN_ROOT, PinnedDate, isolate_agent_status
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 import agent_rules  # noqa: E402
@@ -217,6 +217,7 @@ class ExecGuardTests(Base):
             code = roster.run_exec("scout", "reviewer", "standard", str(prompt), str(self.project), None)
         return code, err.getvalue()
 
+    @mock.patch.object(agent_rules, "date", PinnedDate)
     def test_exhausted_day_refuses(self) -> None:
         write(self.config, ALIAS_CONFIG + "    rules:\n      max_cost_usd_per_day: 1\n")
         agent_rules.record_spend("scout", 2.0, "", self.project)
