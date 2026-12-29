@@ -38,7 +38,9 @@ elif args[:1] == ["api"] and "/rules/branches/" in args[1]:
     out = cfg.get("rules")
 elif args[:1] == ["api"] and "/files" in args[1]:
     out = cfg.get("files", [{"filename": f["path"]} for f in (cfg.get("view") or {}).get("files") or []])
-elif args[:1] == ["api"] and "/actions/runs?event=" in args[1]:
+elif args[:1] == ["api"] and "/actions/runs?event=push" in args[1]:
+    out = cfg.get("push_runs", {"workflow_runs": [{"head_branch": "main"}, {"head_branch": "v1.2.0"}]})
+elif args[:1] == ["api"] and "/actions/runs?event=pull_request" in args[1]:
     out = cfg.get("pr_runs", {"total_count": 3})
 elif args[:1] == ["api"] and args[1].endswith("/pulls/42"):
     out = cfg.get("pull", {"updated_at": "2020-01-01T00:00:00Z"})
@@ -166,6 +168,8 @@ class AutoMergePolicyTests(unittest.TestCase):
         self.assertIsNone(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0}), "a release workflow never runs for a PR")
         self.assertIn("no check has reported", str(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0},
                                                                   pull={"updated_at": "2999-01-01T00:00:00Z"})))
+        for push_runs in ({"workflow_runs": [{"head_branch": "dts2/20260101/lane-a"}]}, {"message": "Server Error"}):
+            self.assertIn("no check has reported", str(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0}, push_runs=push_runs)))
         self.assertIsNone(self.full_auto(**none, workflows={"workflows": [{"path": ".github/workflows/ci.yml", "state": "disabled_manually"}]}))
         self.assertIsNone(self.full_auto(**none, workflows={"workflows": []}))
         self.assertIsNone(self.full_auto(**none, workflows={"workflows": [{"path": "dynamic/dependabot/dependabot-updates"}]}))

@@ -597,20 +597,25 @@ CI_START_S: Final[int] = 600  # a workflow that has not appeared this long after
 RUN_NEEDS_OWNER: Final[frozenset[str]] = frozenset({"action_required", "startup_failure"})  # a finished run that reports no check
 
 
-def ci_never_starts(slug: str, pr: str, cwd: Path) -> bool:
-    """True when the repo's workflows are not for pull requests (a release or nightly job): none ever ran for one, and the PR has been
-    quiet long enough for CI to have started."""
+VERSION_TAG: Final[re.Pattern[str]] = re.compile(r"^v?\d")
+
+
+def ci_never_starts(slug: str, pr: str, base: str, cwd: Path) -> bool:
+    """True when the repo's workflows are not for pull requests (a release or nightly job): none ever ran for one or for a push to
+    another branch than `base`, and the PR has been quiet long enough for CI to have started."""
     ran: Any = gh_json(["api", f"repos/{slug}/actions/runs?event=pull_request&per_page=1"], cwd)
+    pushed: Any = gh_json(["api", f"repos/{slug}/actions/runs?event=push&per_page=100"], cwd)
     pull: Any = gh_json(["api", f"repos/{slug}/pulls/{pr}"], cwd) if pr else None
     try:
         changed: datetime = datetime.fromisoformat(str(pull["updated_at"]).replace("Z", "+00:00"))
         quiet: float = (datetime.now(timezone.utc) - changed).total_seconds()
-        return ran["total_count"] == 0 and quiet > CI_START_S
+        branches: set[str] = {str(run["head_branch"]) for run in pushed["workflow_runs"]} - {base}
+        return ran["total_count"] == 0 and all(VERSION_TAG.match(b) for b in branches) and quiet > CI_START_S
     except (KeyError, TypeError, ValueError):
         return False
 
 
-def every_check_refusal(slug: str, head: str, cwd: Path, pr: str = "") -> str | None:
+def every_check_refusal(slug: str, head: str, base: str, pr: str, cwd: Path) -> str | None:
     """For full auto on a base that requires no checks: None when every check on `head` is finished and green, or when the repo has no
     workflow that could report one (the run's own tests and vote then stand alone). Fails closed on any lookup error."""
     found = head_checks(slug, head, cwd)
@@ -635,20 +640,21 @@ def every_check_refusal(slug: str, head: str, cwd: Path, pr: str = "") -> str | 
         return f"cannot tell whether {slug} has CI, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
     active: bool = any(isinstance(w, dict) and str(w.get("path", "")).startswith(WORKFLOW_DIR) and w.get("state", "active") == "active"
                        for w in listed)
-    if active and not ci_never_starts(slug, pr, cwd):
+    if active and not ci_never_starts(slug, pr, base, cwd):
         return f"no check has reported on {head[:10]} yet: wait for CI to start, then merge again; if this change starts no workflow, park the PR for the owner"
     return None
 
 
 def required_checks_refusal(base: str, repo: str, head: str, cwd: Path, pr: str = "") -> str | None:
     """None when the base requires status checks and every one is green on `head`; else why not. When the base requires none and the
-    owner turned full auto on, every check on the head must be green instead. Fails closed on any lookup error."""
+    owner turned full auto on, every check on the head must be green instead; only a caller that saw this head's merge-go names `pr` to
+    ask for that. Fails closed on any lookup error."""
     names: list[str] = required_check_names(base, repo, cwd)
     slug: str = repo or "{owner}/{repo}"
-    if not names and approvals.full_auto(cwd):
+    if not names and pr and approvals.full_auto(cwd):
         if not requires_no_checks(slug, base, cwd):
             return f"cannot tell which checks {base} requires, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
-        return every_check_refusal(slug, head, cwd, pr)
+        return every_check_refusal(slug, head, base, pr, cwd)
     if not names:
         return (f"{base} has no required status checks (or they cannot be read), so a direct merge would skip CI; add a GitHub "
                 "ruleset or branch protection on the base that requires the test and lint checks, or the owner turns full auto on by "

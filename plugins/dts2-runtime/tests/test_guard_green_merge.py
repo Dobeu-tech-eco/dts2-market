@@ -129,6 +129,8 @@ class GreenMergeTests(unittest.TestCase):
     def test_no_required_checks_is_denied(self) -> None:
         self.set_gh(rules=[])
         self.assertIn("no required status checks", str(self.decide(REST_MERGE + SHA)))
+        with mock.patch("approvals.full_auto", return_value=True):
+            self.assertIn("no required status checks", str(self.decide(REST_MERGE + SHA)), "full auto needs the run's merge-go for this head")
 
     def test_auto_admin_and_delete_branch_are_denied(self) -> None:
         pin = f"--match-head-commit {SHA}"
