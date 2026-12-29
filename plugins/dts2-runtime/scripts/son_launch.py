@@ -15,6 +15,7 @@ from typing import Any, Final
 import portable
 from approvals import deny_rules as approval_deny_rules
 from briefs import PREFIX_FLAG, cached_prefix
+from doctor import sandbox_opted_in
 from model_call import read_autonomy, read_block
 from proc import binary
 from state_io import CACHE_REL, RUNS_REL
@@ -52,7 +53,7 @@ TOOLS: Final[str] = "Bash,Read,Edit,Write,NotebookEdit,Glob,Grep,Skill,Agent,Web
 PERMISSION_MODES: Final[tuple[str, ...]] = ("dontAsk", "acceptEdits", "plan", "default")  # never bypassPermissions (G-61)
 DEFAULT_MODE: Final[str] = "dontAsk"
 # Full access inside the lane: every tool a son has runs without a prompt. Under dontAsk anything not listed here is refused, which
-# used to stop a lane at an ordinary `npm install`. The deny list, the guard hook and the sandbox still hold.
+# used to stop a lane at an ordinary `npm install`. The deny list and the guard hook still hold, and the sandbox when it is turned on.
 ALLOWED: Final[tuple[str, ...]] = tuple(TOOLS.split(","))
 HANDOVER_DENY: Final[tuple[str, ...]] = ("Bash(git push*)", "Bash(gh)", "Bash(gh *)")  # G-64: a son hands over a branch; the head talks to GitHub
 DISALLOWED: Final[tuple[str, ...]] = (
@@ -227,10 +228,10 @@ def son_env(manifest: dict[str, Any], lane_id: str, cwd: Path, source: dict[str,
 
 
 def sandbox_config(cwd: Path) -> dict[str, Any]:
-    """The `sandbox:` block of .harness/config.yaml: enabled (default true) and extra allowed domains."""
+    """The `sandbox:` block of .harness/config.yaml: enabled (default false, the sandbox is opt-in) and extra allowed domains."""
     raw: dict[str, str] = read_block(cwd, BLOCK_SANDBOX)
     extra: list[str] = [d.strip() for d in raw.get("extra_domains", "").split(",") if re.match(r"^[A-Za-z0-9.*-]+$", d.strip())]
-    return {"enabled": raw.get("enabled", "true").lower() != "false", "domains": [*ALLOWED_DOMAINS, *extra]}
+    return {"enabled": sandbox_opted_in(cwd), "domains": [*ALLOWED_DOMAINS, *extra]}
 
 
 def merge_config(cwd: Path) -> dict[str, str]:
@@ -330,7 +331,7 @@ def write_scope(manifest: dict[str, Any], lane_id: str, cwd: Path, worktree: Pat
 
 def son_settings(cwd: Path, manifest: dict[str, Any], lane_id: str, worktree: Path, *,
                  runs_dir: Path | None = None, sandbox_fallback: bool = False) -> dict[str, Any]:
-    """The settings a son runs with: the deny hook, and the sandbox with default-deny egress when it is on."""
+    """The settings a son runs with: the deny hook, and the sandbox: off unless the config turns it on, then with default-deny egress."""
     hook: dict[str, Any] = {"type": "command", "timeout": 10,
                             "command": f'python3 -I "{GUARD}" --mode son'}
     settings: dict[str, Any] = {"hooks": {"PreToolUse": [{"matcher": GUARDED_TOOLS, "hooks": [hook]}]},
@@ -343,6 +344,8 @@ def son_settings(cwd: Path, manifest: dict[str, Any], lane_id: str, worktree: Pa
             "network": {"allowedDomains": box["domains"], "strictAllowlist": True},
             "filesystem": {"allowWrite": allow, "denyWrite": deny},
         }
+    else:
+        settings["sandbox"] = {"enabled": False}  # explicit, so a settings file below --settings cannot turn it on
     return settings
 
 

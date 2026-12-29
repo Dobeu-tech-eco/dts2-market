@@ -414,7 +414,7 @@ def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[in
         return 2, "dts2: no terminal to ask at; run this in your own terminal, or type /dts2:fullauto in Claude Code"
     try:
         tty.write("Turn full auto on for this repo? Runs then merge green pull requests on their own, into the default branch too, "
-                  "which may deploy. Where the OS sandbox cannot start, commands run without it. Type yes: ")
+                  "which may deploy. Commands run without an OS sandbox unless .harness/config.yaml turns it on. Type yes: ")
         tty.flush()
         line: str | None = read_line_with_timeout(tty, lock_tty_timeout()) if terminal is None else tty.readline()
     finally:

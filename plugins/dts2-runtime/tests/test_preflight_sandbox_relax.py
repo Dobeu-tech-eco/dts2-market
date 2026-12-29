@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, opt_in_sandbox
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 import unattended  # noqa: E402
@@ -25,8 +25,7 @@ PASSED: Final[dict[str, Any]] = {"code": 0, "stdout": "", "stderr": ""}
 
 
 def strict() -> dict[str, Any]:
-    block: dict[str, Any] = json.loads(unattended.TEMPLATE.read_text(encoding="utf-8"))["sandbox"]
-    return block
+    return dict(unattended.OPT_IN_SANDBOX)
 
 
 class PreflightSandboxRelax(unittest.TestCase):
@@ -37,6 +36,7 @@ class PreflightSandboxRelax(unittest.TestCase):
         (self.runs / STAMP).mkdir(parents=True)
         self.local = self.repo / ".claude" / "settings.local.json"
         self.local.parent.mkdir(parents=True)
+        opt_in_sandbox(self.repo)
         self.local.write_text(json.dumps({"sandbox": strict(), "model": "opus", "dts2_approvals": GRANT}), encoding="utf-8")
         self.record = self.repo / unattended.SANDBOX_FALLBACK_REL
 
@@ -74,7 +74,7 @@ class PreflightSandboxRelax(unittest.TestCase):
         self.assertFalse(self.record.exists())
         self.assertEqual(len(report["problems"]), 1)
         self.assertIn("uid_map", report["problems"][0])
-        self.assertIn('"unsafe_no_sandbox": ["sandbox-fallback"]', report["problems"][0])
+        self.assertIn("Set `enabled: false` under `sandbox:`", report["problems"][0])
         self.assertNotIn("relaxed (sandbox off)", stderr)
 
     def test_users_own_block_is_left_alone(self) -> None:
@@ -86,10 +86,16 @@ class PreflightSandboxRelax(unittest.TestCase):
 
     def test_later_passing_preflight_restores_the_strict_block(self) -> None:
         self.preflight(FAILURE)
-        with mock.patch.object(supervisor, "sandbox_config", return_value={"enabled": False, "domains": []}):
-            self.preflight(None)  # the recorded relaxed block is probed again even when the config says off
+        self.preflight(None)
         self.assertEqual(self.saved()["sandbox"], strict())
         self.assertFalse(self.record.exists())
+
+    def test_full_auto_needs_no_grant(self) -> None:
+        self.local.write_text(json.dumps({"sandbox": strict()}), encoding="utf-8")
+        with mock.patch.object(unattended.approvals, "full_auto", return_value=True):
+            report, _ = self.preflight(FAILURE)
+        self.assertEqual(report["sandbox_fallback"], FAILURE)
+        self.assertEqual(self.saved()["sandbox"], unattended.RELAXED_SANDBOX)
 
     def test_passing_preflight_leaves_a_users_enabled_false_block(self) -> None:
         self.local.write_text(json.dumps({"sandbox": {"enabled": False}}), encoding="utf-8")

@@ -25,7 +25,7 @@ import approvals  # noqa: E402
 import portable  # noqa: E402
 import miniyaml  # noqa: E402
 from hook_util import owner_setting  # noqa: E402
-from doctor import nested_sandbox, prepare_sandbox  # noqa: E402
+from doctor import nested_sandbox, prepare_sandbox, sandbox_opted_in  # noqa: E402
 from state_io import CONFIG_REL, SANDBOX_FALLBACK_REL, FileStore, LockBusy, atomic_write  # noqa: E402
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
@@ -37,15 +37,19 @@ AUTONOMY_KEY: Final[str] = "autonomy"
 WORKSPACE_MANIFEST: Final[str] = ".harness-workspace.yaml"
 AUTONOMY_UNATTENDED: Final[str] = "unattended"
 ENV_VAR: Final[str] = "DTS2_UNATTENDED"
-# What the sandbox block becomes when the OS sandbox cannot start on this machine (verified on a confined Linux seat): the sandbox is
-# turned OFF, because with `enabled` true Claude Code still tries to start it for every Bash command and they all die. The strict
-# template block comes back once a probe passes again.
+# The OS sandbox is off unless `.harness/config.yaml` turns it on; the template carries DEFAULT_SANDBOX.
+DEFAULT_SANDBOX: Final[dict[str, bool]] = {"enabled": False}
+# The head block when the person opted in. Sons get a stricter one from `son_launch.son_settings` (passed with --settings, which
+# wins over local settings); the head keeps the sandbox on and may retry only allowlisted commands outside it.
+OPT_IN_SANDBOX: Final[dict[str, bool]] = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": True}
+# What an opted-in block becomes when the OS sandbox cannot start on this machine (verified on a confined Linux seat): the sandbox
+# is turned OFF, because with `enabled` true Claude Code still tries to start it for every Bash command and they all die. The
+# opted-in block comes back once a probe passes again.
 RELAXED_SANDBOX: Final[dict[str, bool]] = {"enabled": False, "failIfUnavailable": False, "allowUnsandboxedCommands": True}
-# The head block that 5.11.2 and older wrote. Its allowUnsandboxedCommands false locked a head that runs inside the session
-# sandbox (T3 Code on macOS) out of every unsandboxed retry, so the probe, `git worktree add` and `gh` could not run at all.
-# Sons get the strict block from `son_launch.son_settings` (passed with --settings, which wins over local settings); the head
-# keeps the sandbox on and may retry only allowlisted commands outside it. This exact block is replaced by the template's.
+# The head block that 5.11.2 and older wrote.
 LEGACY_HEAD_SANDBOX: Final[dict[str, bool]] = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False}
+# Every whole block this harness has written. One of these is ours and follows the config; any other block is the person's.
+HARNESS_BLOCKS: Final[tuple[dict[str, bool], ...]] = (DEFAULT_SANDBOX, OPT_IN_SANDBOX, LEGACY_HEAD_SANDBOX, RELAXED_SANDBOX)
 JSON_INDENT: Final[int] = 2
 BANNER_HEAD: Final[str] = "WARNING: OS SANDBOX RELAXED"
 TRUE_WORDS: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
@@ -103,22 +107,18 @@ def sandbox_off_allowed(cwd: Path) -> bool:
 
 
 def sandbox_off_refusal(reason: str) -> str:
-    """Why the sandbox was not turned off, and the one setting that allows it."""
-    return (f"the OS sandbox cannot start on this machine ({reason}). The harness will not turn it off by itself, because repo test and lint "
-            "commands would then run unsandboxed. Nothing was changed.\n"
-            "  To allow the sandbox-off fallback for this repo, add this to .claude/settings.local.json yourself (a model cannot) and run again:\n"
-            f'    {{"{approvals.APPROVALS_KEY}": {{"{SANDBOX_GRANT_KIND}": ["{SANDBOX_GRANT_KEY}"]}}}}\n'
-            "  Typing /dts2:fullauto in Claude Code allows it too, and lets runs merge.\n"
-            "  Or fix the sandbox (see `python3 scripts/doctor.py`), or run under WSL2 or a machine where it starts.")
+    """The opted-in sandbox cannot start and full auto is off: nothing was changed, and how to turn the opt-in off."""
+    return (f"the OS sandbox is turned on for this repo but cannot start on this machine ({reason}), so nothing was changed. "
+            "Set `enabled: false` under `sandbox:` in .harness/config.yaml to run without it.")
 
 
 def sandbox_nested_refusal(reason: str) -> str:
     """A probe that failed only because it ran inside this session's own sandbox: the OS sandbox works, so nothing is relaxed."""
     return (f"the sandbox probe ran inside this session's own sandbox ({reason}). macOS refuses a sandbox inside a sandbox, so "
             "this says nothing about the machine and the sandbox is NOT turned off. Nothing was changed.\n"
-            "  Run this command outside the session sandbox: Claude retries it unsandboxed when sandbox.allowUnsandboxedCommands "
-            "is true (the default) in ~/.claude/settings.json and the project's settings, so remove any false value there, "
-            "or run it in a terminal that is not sandboxed. Lanes still run under the strict sandbox.")
+            "  Run this command outside the session sandbox (Claude retries it unsandboxed when sandbox.allowUnsandboxedCommands "
+            "is true, the default), or in a terminal that is not sandboxed, or set `enabled: false` under `sandbox:` in "
+            ".harness/config.yaml to run without it.")
 
 
 def load_json_object(path: Path, missing_ok: bool) -> dict[str, Any]:
@@ -178,17 +178,21 @@ def backup_path(path: Path) -> Path:
     return candidate
 
 
-def repair_legacy_head_block(current: dict[str, Any], merged: dict[str, Any], changes: dict[str, Any], strict: dict[str, Any]) -> None:
-    """Replace the exact head block an older harness wrote (LEGACY_HEAD_SANDBOX) with the template's, and report it under
-    `repaired` instead of `kept`. The same block written by hand is replaced too: the two cannot be told apart."""
-    if current.get("sandbox") != LEGACY_HEAD_SANDBOX:
-        return
-    merged["sandbox"] = copy.deepcopy(strict)
-    for key, value in strict.items():
-        where: str = f"sandbox.{key}"
-        if LEGACY_HEAD_SANDBOX.get(key) != value:
-            changes["kept"].pop(where, None)
-            changes.setdefault("repaired", {})[where] = {"was": LEGACY_HEAD_SANDBOX.get(key), "now": value}
+def recorded_relaxed(block: Any, cwd: Path, target: Path) -> bool:
+    """A relaxed block with keys of its own that the fallback record shows this harness turned off."""
+    return isinstance(block, dict) and is_relaxed(block) and restorable_record(cwd, target) is not None
+
+
+def our_replacement(block: Any, wanted: dict[str, Any], cwd: Path, target: Path, probed: bool) -> dict[str, Any] | None:
+    """What a block this harness wrote becomes now, or None to leave it. A relaxed block stays off under the opt-in until a
+    probe passes, because the sandbox it replaced could not start."""
+    if not isinstance(block, dict) or not (block in HARNESS_BLOCKS or recorded_relaxed(block, cwd, target)):
+        return None
+    if wanted["enabled"] and is_relaxed(block) and not probed:
+        return None
+    if block in HARNESS_BLOCKS:
+        return copy.deepcopy(wanted)
+    return {**{key: value for key, value in block.items() if key not in RELAXED_SANDBOX}, **copy.deepcopy(wanted)}
 
 
 OLD_PROFILE_RULE: Final[str] = "Bash(python3 -I */scripts/*)"  # only the profile of dts2 7.0.0 and older wrote this allow rule
@@ -204,12 +208,29 @@ def drop_old_bypass_lock(current: dict[str, Any], merged: dict[str, Any], change
     changes.setdefault("repaired", {})[f"permissions.{BYPASS_LOCK}"] = {"was": merged["permissions"].pop(BYPASS_LOCK), "now": None}
 
 
-def plan(scope: str, cwd: Path, home: Path) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]:
+def plan(scope: str, cwd: Path, home: Path, *, fallback: str | None = None,
+         probed: bool = False) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """(target, current, merged, changes). A sandbox block of ours follows the config and is reported under `repaired`; the
+    person's own block is left alone, except that the opt-in adds its missing keys."""
     target: Path = settings_path(scope, cwd, home)
     current: dict[str, Any] = load_json_object(target, missing_ok=True)
     profile: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)
-    merged, changes = merge(current, profile)
-    repair_legacy_head_block(current, merged, changes, profile["sandbox"])
+    opted: bool = sandbox_opted_in(cwd)
+    if opted:
+        profile["sandbox"] = dict(OPT_IN_SANDBOX)
+    block: Any = current.get("sandbox")
+    base: dict[str, Any] = current
+    repaired: dict[str, Any] = {}
+    new: dict[str, Any] | None = None if fallback else our_replacement(block, profile["sandbox"], cwd, target, probed)
+    if new is not None and new != block:
+        base = {**current, "sandbox": new}
+        repaired = {f"sandbox.{key}": {"was": block.get(key), "now": new.get(key)}
+                    for key in sorted({*block, *new}) if block.get(key) != new.get(key)}
+    if fallback or new is not None or (block is not None and not opted):
+        del profile["sandbox"]
+    merged, changes = merge(base, profile)
+    if repaired:
+        changes["repaired"] = repaired
     drop_old_bypass_lock(current, merged, changes)
     return target, current, merged, changes
 
@@ -275,34 +296,26 @@ def clear_fallback_target(record: Path, target: Path) -> None:
 
 def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback: str | None = None,
           sandbox_probed: bool = False) -> dict[str, Any]:
-    """Apply the profile. `sandbox_fallback` (a probe failure reason) writes the relaxed sandbox block over any block there,
-    strict or not; `sandbox_probed` says a probe passed, which restores a block this harness relaxed earlier."""
+    """Apply the profile. `sandbox_fallback` (a probe failure reason) writes the relaxed sandbox block over any block there;
+    `sandbox_probed` says a probe passed, which restores a block this harness relaxed earlier. Both count only when the config
+    turns the sandbox on."""
+    if not sandbox_opted_in(cwd):
+        sandbox_fallback, sandbox_probed = None, False
     if sandbox_fallback and nested_sandbox(sandbox_fallback):
-        raise ProfileError(sandbox_nested_refusal(sandbox_fallback))  # the sandbox works: never relax it, grant or not
-    # Native Windows has no OS sandbox at all; each lane there already needs its own unsafe_no_sandbox approval.
+        if not approvals.full_auto(cwd):
+            raise ProfileError(sandbox_nested_refusal(sandbox_fallback))
+        sandbox_fallback = None  # the sandbox works, so it stays on and the run goes on
+    # Native Windows has no OS sandbox at all, so there is nothing to ask about.
     if sandbox_fallback and not portable.IS_WINDOWS and not sandbox_off_allowed(cwd):
         raise ProfileError(sandbox_off_refusal(sandbox_fallback))
-    target = settings_path(scope, cwd, home)
-    current = load_json_object(target, missing_ok=True)
-    profile = load_json_object(TEMPLATE, missing_ok=False)
-    strict: dict[str, Any] = profile["sandbox"]
-    if sandbox_fallback:
-        profile.pop("sandbox", None)
-    merged, changes = merge(current, profile)
-    if not sandbox_fallback:
-        repair_legacy_head_block(current, merged, changes, strict)
-    drop_old_bypass_lock(current, merged, changes)
+    target, current, merged, changes = plan(scope, cwd, home, fallback=sandbox_fallback, probed=sandbox_probed)
     relaxed: dict[str, Any] | None = None
-    restore: Path | None = None
     if sandbox_fallback:
         existing: Any = merged.get("sandbox")
         block: dict[str, Any] = {**(existing if isinstance(existing, dict) else {}), **RELAXED_SANDBOX}
         merged["sandbox"] = block
         relaxed = {"reason": sandbox_fallback, "sandbox": block, "warning": relaxed_warning(sandbox_fallback), "record": None}
-    elif sandbox_probed and isinstance(merged.get("sandbox"), dict) and is_relaxed(merged["sandbox"]):
-        restore = restorable_record(cwd, target)
-        if restore is not None:
-            merged["sandbox"] = {**merged["sandbox"], **{key: copy.deepcopy(strict[key]) for key in RELAXED_SANDBOX}}
+    record: Path | None = restorable_record(cwd, target)
     changed = merged != current
     backup: Path | None = backup_path(target) if changed and target.exists() else None
     if not dry_run:
@@ -312,34 +325,51 @@ def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback:
             atomic_write(target, json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
         if relaxed is not None:
             relaxed["record"] = str(write_fallback_record(cwd, sandbox_fallback or "", target, relaxed["sandbox"]))
-        elif restore is not None:
-            clear_fallback_target(restore, target)
+        elif record is not None and current.get("sandbox") != merged.get("sandbox"):
+            clear_fallback_target(record, target)
     return {"settings": str(target), **changes, "changed": changed, "dry_run": dry_run, "sandbox_fallback": sandbox_fallback,
             "sandbox_relaxed": relaxed, "backup": str(backup) if backup else None,
             "next": f"set `{AUTONOMY_KEY}: {AUTONOMY_UNATTENDED}` in {LOCAL_SETTINGS} so the PermissionDenied hook parks the lane"}
 
 
+def without_our_sandbox(settings: dict[str, Any], cwd: Path, target: Path) -> dict[str, Any]:
+    """`settings` without the sandbox block or keys this harness wrote."""
+    block: Any = settings.get("sandbox")
+    ours: bool = block in HARNESS_BLOCKS
+    if not ours and not recorded_relaxed(block, cwd, target):
+        return settings
+    rest: dict[str, Any] = {} if ours else {key: value for key, value in block.items() if key not in RELAXED_SANDBOX}
+    others: dict[str, Any] = {key: value for key, value in settings.items() if key != "sandbox"}
+    return {**others, "sandbox": rest} if rest else others
+
+
 def remove_profile(cwd: Path) -> bool:
     """Put Claude Code's permission prompts back in this repo: take `dontAsk`, the profile's allow rules and a sandbox block this
-    harness turned off out of the local settings, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks
+    harness wrote out of the local settings, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks
     about those. The other deny rules and any other setting stay. True when it changed."""
     target: Path = settings_path("local", cwd, Path.home())
     settings: dict[str, Any] = load_json_object(target, missing_ok=True)
     permissions: Any = settings.get("permissions")
     profile: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)["permissions"]
-    if not isinstance(permissions, dict) or permissions.get("defaultMode") != profile["defaultMode"]:
+    if not isinstance(permissions, dict):
         return False
-    kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
-    after: dict[str, Any] = {key: value for key, value in permissions.items() if key not in ("defaultMode", "allow")}
-    if isinstance(after.get("deny"), list):
-        after["deny"] = [rule for rule in after["deny"] if rule not in RELEASE_DENY]
-    changed: dict[str, Any] = {**settings, "permissions": {**after, **({"allow": kept} if kept else {})}}
+    prompts_off: bool = permissions.get("defaultMode") == profile["defaultMode"]
+    if not prompts_off and not set(RELEASE_DENY) <= set(permissions.get("deny") or []):
+        return False  # the profile was never applied here
+    changed: dict[str, Any] = without_our_sandbox(settings, cwd, target)
+    if prompts_off:
+        kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
+        after: dict[str, Any] = {key: value for key, value in permissions.items() if key not in ("defaultMode", "allow")}
+        if isinstance(after.get("deny"), list):
+            after["deny"] = [rule for rule in after["deny"] if rule not in RELEASE_DENY]
+        changed = {**changed, "permissions": {**after, **({"allow": kept} if kept else {})}}
+    if changed == settings:
+        return False
     record: Path | None = restorable_record(cwd, target)
-    if record is not None and isinstance(settings.get("sandbox"), dict) and is_relaxed(settings["sandbox"]):
-        del changed["sandbox"]
-        clear_fallback_target(record, target)
     shutil.copy2(target, backup_path(target))
     atomic_write(target, json.dumps(changed, indent=2, ensure_ascii=False) + "\n")
+    if record is not None:
+        clear_fallback_target(record, target)
     return True
 
 
@@ -351,7 +381,8 @@ def relaxed_banner(relaxed: dict[str, Any]) -> str:
         "  and allowUnsandboxedCommands true, because a sandbox that cannot start fails every Bash command.",
         "  Bash commands will run UNSANDBOXED on this machine until the sandbox can start again.",
         f"  Record: {relaxed.get('record') or SANDBOX_FALLBACK_REL}",
-        "  The strict block returns on its own the next time a probe passes (re-run this command)."])
+        "  The sandbox block returns on its own the next time a probe passes (re-run this command).",
+        "  To drop the sandbox for good, set `enabled: false` under `sandbox:` in .harness/config.yaml."])
 
 
 def was_set_up(cwd: Path) -> bool:
@@ -362,7 +393,8 @@ def was_set_up(cwd: Path) -> bool:
 def ensure_run_profile(cwd: Path) -> dict[str, Any]:
     """Configure the permission profile and both autonomy flags for a harness run."""
     changed: list[str] = []
-    fallback = prepare_sandbox()
+    opted: bool = sandbox_opted_in(cwd)
+    fallback = prepare_sandbox() if opted else None
     with FileStore(cwd).lock(CONFIG_REL):
         updates: list[tuple[Path, str]] = []
         for name in (LOCAL_SETTINGS, CONFIG_REL):
@@ -384,7 +416,7 @@ def ensure_run_profile(cwd: Path) -> dict[str, Any]:
             if name == LOCAL_SETTINGS:
                 updated = "---\n" + updated + "---" + (body or "\n")
             updates.append((path, updated))
-        profile = apply("local", cwd, Path.home(), dry_run=False, sandbox_fallback=fallback, sandbox_probed=fallback is None)
+        profile = apply("local", cwd, Path.home(), dry_run=False, sandbox_fallback=fallback, sandbox_probed=opted and fallback is None)
         if profile["changed"]:
             changed.append(str(Path(profile["settings"]).relative_to(cwd)))
         for path, updated in updates:
@@ -412,16 +444,15 @@ def recorded_relaxed_targets(cwd: Path) -> list[Path]:
 
 
 def relax_unattended_sandbox(cwd: Path, reason: str) -> list[Path]:
-    """Turn the sandbox off in the project and local settings files whose block is the strict template block or an already
+    """Turn the sandbox off in the project and local settings files whose block is the opted-in block or an already
     recorded relaxed block, and record each in .harness/sandbox-fallback.json. Any other block is the person's own and stays."""
-    strict: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)["sandbox"]
     relaxed_now: list[Path] = recorded_relaxed_targets(cwd)
     touched: list[Path] = []
     for scope in RELAX_SCOPES:
         target: Path = settings_path(scope, cwd, Path.home())
         settings: dict[str, Any] = load_json_object(target, missing_ok=True)
         block: Any = settings.get("sandbox")
-        if block not in (strict, LEGACY_HEAD_SANDBOX) and target not in relaxed_now:
+        if block not in (OPT_IN_SANDBOX, LEGACY_HEAD_SANDBOX) and target not in relaxed_now:
             continue
         relaxed: dict[str, Any] = {**(block if isinstance(block, dict) else {}), **RELAXED_SANDBOX}
         if relaxed != block:
@@ -433,13 +464,12 @@ def relax_unattended_sandbox(cwd: Path, reason: str) -> list[Path]:
 
 
 def restore_unattended_sandbox(cwd: Path) -> list[Path]:
-    """Put the strict template sandbox keys back into every recorded relaxed block (a probe passed) and clear its record entry."""
-    strict: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)["sandbox"]
+    """Put the opted-in sandbox keys back into every recorded relaxed block (a probe passed) and clear its record entry."""
     restored: list[Path] = []
     for target in recorded_relaxed_targets(cwd):
         settings: dict[str, Any] = load_json_object(target, missing_ok=True)
         shutil.copy2(target, backup_path(target))
-        block: dict[str, Any] = {**settings["sandbox"], **{key: copy.deepcopy(strict[key]) for key in RELAXED_SANDBOX}}
+        block: dict[str, Any] = {**settings["sandbox"], **OPT_IN_SANDBOX}
         atomic_write(target, json.dumps({**settings, "sandbox": block}, indent=2, ensure_ascii=False) + "\n")
         record: Path | None = restorable_record(cwd, target)
         if record is not None:
@@ -488,8 +518,9 @@ def main() -> int:
             if args.command == "diff":
                 result = diff(args.scope, cwd, home)
             else:
-                fallback = prepare_sandbox() if args.prepare_sandbox and not args.dry_run else None
-                probed = bool(args.prepare_sandbox and not args.dry_run) and fallback is None
+                probe: bool = args.prepare_sandbox and not args.dry_run and sandbox_opted_in(cwd)
+                fallback = prepare_sandbox() if probe else None
+                probed = probe and fallback is None
                 result = apply(args.scope, cwd, home, args.dry_run, sandbox_fallback=fallback, sandbox_probed=probed)
         if relaxed := result.get("sandbox_relaxed"):
             print(relaxed_banner(relaxed), file=sys.stderr)

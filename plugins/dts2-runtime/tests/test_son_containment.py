@@ -133,7 +133,7 @@ class EnvAndFlagTests(unittest.TestCase):
         self.assertEqual(self.command("a")["env"]["CLAUDE_CODE_PROMPT_CACHE_TTL"], "1h")
 
     def test_flags_replace_bypass_with_allowlist_and_deny_list(self) -> None:
-        argv: list[str] = self.command("a")["argv"]
+        argv: list[str] = self.command("a", root_extra="sandbox:\n  enabled: true\n")["argv"]
         self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
         self.assertNotIn("bypassPermissions", argv)
         self.assertNotIn("--bare", argv)  # bare mode would ignore the deny hook passed with --settings
@@ -157,9 +157,10 @@ class EnvAndFlagTests(unittest.TestCase):
         self.assertTrue((plugin / ".claude-plugin" / "plugin.json").is_file())
         self.assertIn("/dts2:autopilot --son", argv[argv.index("-p") + 1])
 
-    def test_sandbox_can_be_switched_off_in_config(self) -> None:
-        argv = self.command("a", root_extra="sandbox:\n  enabled: false\n")["argv"]
-        self.assertNotIn("sandbox", json.loads(argv[argv.index("--settings") + 1]))
+    def test_sandbox_is_off_unless_the_config_turns_it_on(self) -> None:
+        for extra in ("", "sandbox:\n  enabled: false\n"):
+            argv = self.command("a", root_extra=extra)["argv"]
+            self.assertEqual(json.loads(argv[argv.index("--settings") + 1])["sandbox"], {"enabled": False})
 
     def test_cli_version_gate(self) -> None:
         self.assertIsNone(son_launch.cli_too_old("2.1.242"))
@@ -195,16 +196,12 @@ class SpawnGateTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(any("older" in p for p in result["problems"]))
 
-    def test_second_unattended_son_needs_the_sandbox_or_the_flag(self) -> None:
-        (self.root / ".harness" / "config.yaml").write_text("sandbox:\n  enabled: false\n", encoding="utf-8")
+    def test_a_second_unattended_son_starts_with_the_sandbox_off(self) -> None:
         (self.runs / "a" / "status.json").write_text(json.dumps({"lane": "a", "status": "starting", "son_pid": os.getpid(),
                                                                  "heartbeat": 2_000_000_000}), encoding="utf-8")
         self.assertTrue(self.lanes("preflight", "20261104-5")["ok"])
-        refused = self.lanes("spawn", str(self.manifest), "--lane", "b", "--worktree", str(self.root))
-        self.assertEqual(refused["reason"], "sandbox-required")
-        allowed = self.lanes("spawn", str(self.manifest), "--lane", "b", "--worktree", str(self.root), "--unsafe-no-sandbox")
-        self.assertNotEqual(allowed.get("reason"), "sandbox-required")
-        self.assertIn("unsafe-no-sandbox", (self.runs / "model-ledger.jsonl").read_text(encoding="utf-8"))
+        started = self.lanes("spawn", str(self.manifest), "--lane", "b", "--worktree", str(self.root))
+        self.assertNotEqual(started.get("reason"), "sandbox-required")
 
     def test_no_five_lane_cap_on_a_manifest(self) -> None:
         lanes = [{"id": f"l{i}", "item": "S", "files": [f"{i}.py"], "ids": {}, "depends_on": [], "tier": "standard"} for i in range(7)]

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
-from helpers import grant_sandbox_fallback  # noqa: E402
+from helpers import grant_sandbox_fallback, opt_in_sandbox  # noqa: E402
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import guard  # noqa: E402
@@ -65,6 +65,7 @@ class SonSettingsTests(unittest.TestCase):
     def test_write_scope_covers_common_dir_lane_dir_and_builders(self) -> None:
         root = Path(tempfile.mkdtemp(prefix="dts2-scope-")).resolve() / "repo"
         root.mkdir()
+        opt_in_sandbox(root)
         git = root.parent / "git.py"
         git.write_text(FAKE_GIT, encoding="utf-8")
         manifest = {"stamp": "s1", "lanes": [{"id": "a"}]}

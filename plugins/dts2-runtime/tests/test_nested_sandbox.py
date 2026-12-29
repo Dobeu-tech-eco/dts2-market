@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, opt_in_sandbox
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 import doctor  # noqa: E402
@@ -30,9 +30,8 @@ GRANT: Final[dict[str, list[str]]] = {unattended.SANDBOX_GRANT_KIND: [unattended
 PASSED: Final[dict[str, Any]] = {"code": 0, "stdout": "", "stderr": ""}
 
 
-def template_sandbox() -> dict[str, Any]:
-    block: dict[str, Any] = json.loads(unattended.TEMPLATE.read_text(encoding="utf-8"))["sandbox"]
-    return block
+def opted_in_block() -> dict[str, Any]:
+    return dict(unattended.OPT_IN_SANDBOX)
 
 
 class Repo(unittest.TestCase):
@@ -41,6 +40,7 @@ class Repo(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         self.local = self.root / ".claude" / "settings.local.json"
         self.local.parent.mkdir(parents=True)
+        opt_in_sandbox(self.root)
         self.record = self.root / unattended.SANDBOX_FALLBACK_REL
 
     def write_local(self, settings: dict[str, Any]) -> None:
@@ -60,8 +60,8 @@ class Repo(unittest.TestCase):
 class HeadKeepsUnsandboxedRetries(Repo):
     """The strict son block (allowUnsandboxedCommands false) belongs in the per-son --settings, not in a file the head reads."""
 
-    def test_template_lets_the_head_retry_allowlisted_commands_outside_the_sandbox(self) -> None:
-        box = template_sandbox()
+    def test_the_opted_in_block_lets_the_head_retry_allowlisted_commands_outside_the_sandbox(self) -> None:
+        box = opted_in_block()
         self.assertIs(box["enabled"], True)
         self.assertIs(box["failIfUnavailable"], True)
         self.assertIs(box["allowUnsandboxedCommands"], True)
@@ -80,7 +80,7 @@ class HeadKeepsUnsandboxedRetries(Repo):
         result = unattended.apply("local", self.root, self.root / "h", False)
         self.assertEqual(result["repaired"]["sandbox.allowUnsandboxedCommands"], {"was": False, "now": True})
         saved = self.saved()
-        self.assertEqual(saved["sandbox"], template_sandbox())
+        self.assertEqual(saved["sandbox"], opted_in_block())
         self.assertEqual(saved["model"], "opus")
 
     def test_a_person_written_strict_block_with_extra_keys_is_kept(self) -> None:
@@ -146,7 +146,7 @@ class Preflight(Repo):
         self.assertFalse([p for p in report["problems"] if "ls-remote" in p or "son env" in p], report["problems"])
 
     def test_nested_probe_fails_preflight_with_its_own_text_and_changes_nothing(self) -> None:
-        self.write_local({"sandbox": template_sandbox(), "dts2_approvals": GRANT})
+        self.write_local({"sandbox": opted_in_block(), "dts2_approvals": GRANT})
         before = self.local.read_text(encoding="utf-8")
         report = self.preflight(NESTED, nested=True)
         self.assertFalse(report["ok"])
