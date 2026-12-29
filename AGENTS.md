@@ -4,9 +4,7 @@ Rules for AI coding assistants (Claude Code, Codex, Cursor or any other) that wo
 
 ## For people
 
-This page is written for AI coding assistants. It is the short list of things an assistant must know before it edits this repository: which folders are the source, which are generated, what to run before a commit, and how changes reach `main`.
-
-You do not need it to use the plugin. Start at the [README](README.md). If you maintain this repository, keep this page current when a rule below changes, because assistants read it first and act on it.
+This page is for AI coding assistants. To use the plugin, start at the [README](README.md). Maintainers: update this page when a rule below changes.
 
 ## For agents
 
@@ -23,7 +21,7 @@ A Claude Code plugin marketplace that carries one plugin: `dts2`, the harness. I
 | `.cursor/`, `.cursor-plugin/`, and under `plugins/dt-cursor/`: `.cursor-plugin/`, `skills/`, `commands/`, `rules/`, `templates/`, `assets/` | The Cursor surface. Written by `plugins/dts2-runtime/scripts/cursor_surface.py`. | No |
 | `plugins/dt-cursor/README.md`, `plugins/dt-cursor/SUBMISSION.md`, `plugins/dt-cursor/scripts/dt_gate.py` | The hand-written part of the Cursor package. | Yes |
 | `README.md`, `AGENTS.md`, `GLOSSARY.md`, `CHANGELOG.md`, `PRIVACY.md`, `LEGAL.md`, `skills-bundled/` | Marketplace-level pages. | Yes |
-| `.harness/` | `keep.yaml` (companion skills) and release records under `runs/`. There is no `ask-expert/` folder here: no review memos were copied into this repository. | `keep.yaml`, yes |
+| `.harness/` | `keep.yaml` (companion skills) and release records under `runs/`. | `keep.yaml`, yes |
 
 The marketplace lists only `dts2`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package takes the same version: `cursor_surface.py` reads it from the plugin manifest.
 
@@ -38,7 +36,7 @@ flowchart TD
     IE --> BR
     CS --> BR
     BR --> PR["Pull request<br/>template + change receipt"]
-    PR --> CK{"CI checks<br/>test (3.12), lint, metadata"}
+    PR --> CK{"CI checks<br/>test (3.12), lint, metadata, release-gate"}
     CK -->|fail| BR
     CK -->|pass| OK{"Owner approval<br/>written by the owner"}
     OK -->|no| BR
@@ -79,9 +77,16 @@ python3 plugins/dts2-runtime/scripts/directory_edition.py --check
 python3 plugins/dts2-runtime/scripts/cursor_surface.py --check
 ```
 
+| Change | Check that proves it |
+|---|---|
+| Anything under `plugins/dts2-runtime/` | the `pytest` and `ruff` lines, then both `--check` lines |
+| A hook or `install.sh` | the `shellcheck` line and `pytest` |
+| A skill or role description | `context-tax.py` |
+| A root page, `llms.txt` or `LICENSE` | `pytest` |
+
 While you work, run one file: `(cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py)`. `make test` runs the suite with `unittest` when pytest is not installed.
 
-CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on both plugin folders, a few tests on Windows and macOS, and, on a pull request into `main`, `scripts/release-gate.py`. The release gate fails when shipped files under `plugins/dts2-runtime/` (docs included) change without a higher version in `plugin.json` and a matching `## [X.Y.Z]` heading in its `CHANGELOG.md`, or when the description lacks the Loop gate block from the pull request template.
+CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on both plugin folders, and a few tests on Windows and macOS. On a pull request into `main`, `.github/workflows/release-gate.yml` runs `scripts/release-gate.py`; it is a separate workflow so that an edit of the description reruns it alone. The release gate fails when shipped files under `plugins/dts2-runtime/` (docs included) change without a higher version in `plugin.json` and a matching `## [X.Y.Z]` heading in its `CHANGELOG.md`, or when the description lacks the Loop gate block from the pull request template.
 
 ### Plans and checks
 
@@ -103,7 +108,7 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 - Files under `plugins/dts2-runtime/` may not name a person, a client or the publisher. The plugin README is the one exception, for the publisher line and the author's note (`tests/test_orchestration_rules.py`).
 - Scripts, hooks and skills may not hard-code the GitHub organization. They read it from `plugin.json` or the git remote.
 - The instruction edition may not contain package launchers, a download piped into a shell, a shebang, or the name of a token variable. `directory_edition.py` rewrites the known ones and fails on the rest.
-- A new `dts2` skill (under `plugins/dts2-runtime/skills/`) or `lanes.py` subcommand needs its row in `plugins/dts2-runtime/docs/INVENTORY.md` in the same change, or `tests/test_inventory_complete.py` fails. Add the matching row to `docs/COMMANDS.md` too.
+- A new `dts2` skill (under `plugins/dts2-runtime/skills/`) or `lanes.py` subcommand needs its row in `plugins/dts2-runtime/docs/INVENTORY.md` in the same change, or `tests/test_inventory_complete.py` fails. Add the matching row to `plugins/dts2-runtime/docs/COMMANDS.md` too.
 
 ### Branches and pull requests
 
@@ -117,6 +122,8 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 
 ### Privacy
 
+- When a hook or script changes what is stored or sent, update [PRIVACY.md](PRIVACY.md) in the same change.
+- Keep the MIT text in `LICENSE` word for word. Its copyright line names this repository.
 - Never write the name of a private repository, a client, a person's contact details or anything shaped like a credential into a file, a commit message, a branch name or pull request text. A file path counts.
 - Detailed findings about private repositories stay in `.harness/ask-expert/private/`, which `.gitignore` excludes. Anything public about them uses neutral labels.
 - Git history on a public repository cannot be recalled. If a commit already carries something private, do not merge it. Rebuild the change as a new commit and tell the owner.

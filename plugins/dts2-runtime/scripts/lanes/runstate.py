@@ -266,8 +266,11 @@ def ledgered_blocked_ids(lanes: list[dict[str, Any]], ledgered: set[int]) -> set
 def stop_check(runs_dir: Path, stamp: str, checkin: Path, outstanding_override: set[str] | None = None) -> dict[str, Any]:
     """fullauto may stop only when check-in has nothing outstanding and every lane is done or blocked in the ledger. An
     outstanding item tied to a ledgered blocked PR does not count (it is listed under `excluded`); `outstanding_override`
-    is the item set read from a fetched `origin/<base>` end state (see `base_outstanding`)."""
-    raw: set[str] = read_checkin(checkin) if outstanding_override is None else outstanding_override
+    is the item set read from a fetched `origin/<base>` end state (see `base_outstanding`). With a frozen scope (`scope.json`)
+    an item outside it is `deferred`: no lane of this run will take it, so the loop does not wait for it."""
+    asked: set[str] = read_checkin(checkin) if outstanding_override is None else outstanding_override
+    frozen: set[str] = {str(item) for item in read_json_object(runs_dir / stamp / "scope.json").get("items") or []}
+    raw: set[str] = {item for item in asked if not frozen or tied_to(item, frozen)}
     lanes: list[dict[str, Any]] = [d for _, d in read_status_files(runs_dir, stamp)]
     ledgered: set[int] = ledger_prs(runs_dir, stamp)
     waiting: set[str] = ledgered_blocked_ids(lanes, ledgered)
@@ -277,6 +280,7 @@ def stop_check(runs_dir: Path, stamp: str, checkin: Path, outstanding_override: 
     active: list[str] = sorted(str(d.get("lane")) for d in lanes if d.get("status") not in SETTLED_PHASES)
     stop: bool = not outstanding and not active and not blocked_without
     return {"ok": True, "stamp": stamp, "stop": stop, "outstanding": outstanding, "excluded": sorted(raw - set(outstanding)),
+            "deferred": sorted(asked - raw),
             "active": active, "blocked_without_ledger": blocked_without, "lanes": len(lanes)}
 
 

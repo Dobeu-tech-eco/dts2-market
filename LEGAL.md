@@ -1,10 +1,14 @@
 # Legal
 
-**dt** and this repository are a product of **Dobeu Tech Solutions LLC**, a New York limited liability company.
+**dts2** and this repository are a product of **Dobeu Tech Solutions LLC**, a New York limited liability company.
 
 https://dobeu.net
 
-The live company pages below are the controlling legal texts. This file only identifies the product and points at them.
+The [MIT License](LICENSE) governs the software in this repository. You may use, copy, change and share it, including in paid work, if you keep the copyright and permission notice. That notice names the original repository.
+
+The software comes with no warranty. See [LICENSE](LICENSE).
+
+The live pages below cover the dobeu.net website and company services:
 
 | Document | Live page |
 |---|---|
@@ -14,7 +18,7 @@ The live company pages below are the controlling legal texts. This file only ide
 | Marketing opt-out | https://dobeu.net/marketing-opt-out |
 | SMS opt-in | https://dobeu.net/optin/sms |
 
-The software in this repository is under the [MIT License](LICENSE). Copyright Dobeu Tech Solutions LLC. Forks may add, remove, and ship the work. Keep the copyright notice so the original stays credited. The Terms of Service govern dobeu.net and the Dobeu client portal.
+The Terms of Service govern dobeu.net and the Dobeu client portal.
 
 What the plugin does with data on your machine is described in [PRIVACY.md](PRIVACY.md).
 

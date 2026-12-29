@@ -46,7 +46,7 @@ This skill shows what dts2 can do. It changes nothing until you pick: updating y
 | `deliver` | `/dts2-deliver` opens a PR on your own initiative: pre-check, type/lint/test/build, secret and do-not-touch scan, verifier and reviewer, receipt, PR template, push and open; then sweeps PRs and branches so only main and dev remain. Never merges. |
 | `feature` | `/dts2-feature <idea>` adds a feature to the roadmap: clarity score, a scoped deep interview when it is unclear, the lead writes it into the end state and every plan doc, then a PR. |
 | `autopilot` | `/dts2-autopilot <steps>` runs steps unattended: three frontier providers must agree on the plan and the build (the latest frontier Claude Chairman breaks a split), one PR per step merged on green CI before the next. Progress shows in check-in. |
-| `dpp` | `/dts2-dpp [dry-run]` runs up to five autopilot lanes in parallel as headless sons under one head: lane plan and feasibility from the check-in list, approval, supervision, serialised merges, one report and the task ledger. |
+| `dpp` | `/dts2-dpp [dry-run]` runs autopilot lanes in parallel, one per independent item, as headless sons under one head: lane plan and feasibility from the check-in list, approval, supervision, serialised merges, one report and the task ledger. |
 | `dpp-full` | `/dts2-dpp-full` is dpp with `--full`: delegation scan for extra lanes. Outside autopilot it asks before each new lane while `dpp_full_ask_each_lane` is true (the default). |
 | `fullauto` | `/dts2-fullauto` is dpp-full with autopilot on, looping check-in between rounds until nothing is outstanding and every lane is done or blocked in the ledger. |
 | `model` | `/dts2-model` picks which agent provider leads (the lead, advisory and sign-off seats); default Claude. Builders are unaffected. |
@@ -125,12 +125,12 @@ When the user's answers show doubt about keeping a repo (it is old, unused, aban
 ## Tiers the run skill picks automatically
 | Tier | Typical size | Builders | Reviewers |
 |---|---|---|---|
-| S | under 20k LOC, single package | 1 | 1 (all axes) |
-| M | under 150k LOC or a small monorepo | up to 2 | correctness, security |
+| S | under 20k LOC, single package | up to 4 | 1 (all axes) |
+| M | under 150k LOC or a small monorepo | up to 4 | correctness, security |
 | L | under 600k LOC | up to 4 | + performance |
 | XL | larger | up to 4 | + style |
 
-Worktrees are used only in workspace mode or when `use_worktrees: always` is set; single mode shares the tree on separate file sets.
+Each builder works in its own worktree in a git repo, unless `use_worktrees: never` is set.
 
 Builders never exceed the number of builder sections the lead planned, and never exceed `max_builders` in `.claude/dts2-harness.local.md`.
 

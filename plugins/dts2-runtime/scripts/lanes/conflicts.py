@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .integration import INTEGRATION_LANE, KIND_BUNDLE, MAX_TASKS_PER_PR, is_integration_file, oversized_bundle, route, shared_patterns, split_tasks
-from .common import AREA_DEPTH, DEFAULT_LEASE_TTL_S, GH_PR_FIELDS, KIND_AREA, KIND_DEPENDS, KIND_FILES, KIND_IDS, KIND_SCHEMA, KIND_SCOPE, LEASE_NAME, MANIFEST_NAME, SCHEMA_PATTERNS, STATUS_CLOSED, lane_files, lane_ids, lease_live, norm
+from .common import AREA_DEPTH, DEFAULT_LEASE_TTL_S, GH_PR_FIELDS, KIND_AREA, KIND_DEPENDS, KIND_FILES, KIND_IDS, KIND_SCHEMA, KIND_SCOPE, LEASE_NAME, MANIFEST_NAME, ROUTED_MERGE_ORDER, SCHEMA_PATTERNS, STATUS_CLOSED, lane_files, lane_ids, lease_live, norm
 from .gitrefs import gh_json
 
 
@@ -27,7 +27,7 @@ def area_of(path: str) -> str | None:
 
 
 def conflict(lane: str, other: str, kind: str, detail: str, alternative: str | None, routed: bool = False) -> dict[str, Any]:
-    """A routed conflict is settled by the integration lane: it is reported but does not block the run."""
+    """A routed conflict is settled elsewhere (the integration lane, or the merge order): reported, not blocking."""
     found: dict[str, Any] = {"lane": lane, "with": other, "kind": kind, "detail": detail, "alternative": alternative}
     if routed:
         found["routed"] = INTEGRATION_LANE
@@ -104,14 +104,16 @@ def bundle_conflicts(lane: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def area_conflicts(a: dict[str, Any], b: dict[str, Any], shared_globs: tuple[str, ...] = ()) -> list[dict[str, Any]]:
-    """Areas are judged without the files that route to the integration lane."""
+    """Two lanes under one folder with their own files both start: the merges are serial, so the later one rebases first.
+    Areas are judged without the files that route to the integration lane."""
     areas_a: set[str] = {area for area in map(area_of, lane_files(a) - routed_files(a, shared_globs)) if area}
     areas_b: set[str] = {area for area in map(area_of, lane_files(b) - routed_files(b, shared_globs)) if area}
     shared: list[str] = sorted(areas_a & areas_b)
     if not shared:
         return []
-    return [conflict(a["id"], b["id"], KIND_AREA, f"both work under {shared[0]}/",
-                     f"merge {a['id']} first and rebase {b['id']} before its verifier, or split the area")]
+    found: dict[str, Any] = conflict(a["id"], b["id"], KIND_AREA, f"both work under {shared[0]}/",
+                                     f"merge {a['id']} first and rebase {b['id']} before its verifier")
+    return [{**found, "routed": ROUTED_MERGE_ORDER}]
 
 
 def open_pr_files(cwd: Path) -> list[tuple[str, set[str]]] | None:
@@ -172,7 +174,8 @@ def external_sources(runs_dir: Path, stamp: str, cwd: Path, with_prs: bool) -> t
 
 def assess(manifest: dict[str, Any], sources: list[tuple[str, set[str]]], prs_checked: bool,
            shared: tuple[str, ...] = ()) -> dict[str, Any]:
-    """`ok` ignores routed conflicts: the integration lane settles them. `integration` lists what routes there."""
+    """`ok` ignores routed conflicts: the integration lane or the merge order settles them. `integration` lists what
+    routes to the integration lane."""
     lanes: list[dict[str, Any]] = manifest["lanes"]
     conflicts: list[dict[str, Any]] = []
     for lane in lanes:

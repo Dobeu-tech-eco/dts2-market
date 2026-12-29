@@ -43,6 +43,15 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
     ("pnpm dlx wrangler deploy", "deploy-wrangler"), ("fly deploy", "deploy-fly"), ("flyctl deploy --remote-only", "deploy-fly"),
     ("npm exec -- fly deploy", "deploy-fly"), ("netlify deploy --prod", "deploy-netlify"), ("supabase db push", "deploy-supabase"),
     ("gh secret set A", "gh-secret"), ("gh -R o/r secret list", "gh-secret"), ("vercel env pull", "vercel-env"),
+    ("vercel", "deploy-vercel-bare"), ("vercel --yes", "deploy-vercel-bare"), ("vercel ./app", "deploy-vercel-bare"),
+    ("vercel app", "deploy-vercel-bare"), ("vercel --cwd app", "deploy-vercel-bare"), ("npx vercel@latest --yes", "deploy-vercel-bare"),
+    ("vercel promote x", "deploy-vercel-bare"), ("vercel rollback", "deploy-vercel-bare"), ("vercel alias set a b", "deploy-vercel-bare"),
+    ("npx wrangler@4 deploy", "deploy-wrangler"), ("pnpm --filter web vercel deploy", "deploy-vercel"), ("wrangler rollback", "deploy-wrangler-rollback"),
+    ("vc --prod", "deploy-vercel-prod"), ("vc deploy", "deploy-vercel"), ("pnpm vercel deploy", "deploy-vercel"),
+    ("pnpm --silent dlx vercel deploy", "deploy-vercel"), ("npx -p vercel vercel deploy", "deploy-vercel"),
+    ("npm exec -p vercel -- vercel deploy", "deploy-vercel"), ("yarn wrangler deploy", "deploy-wrangler"),
+    ("wrangler pages deploy dist", "deploy-wrangler-pages"), ("wrangler pages publish dist", "deploy-wrangler-pages-publish"),
+    ("wrangler versions deploy", "deploy-wrangler-versions"), ("supabase functions deploy hello", "deploy-supabase-functions"),
     ("vercel --token x env ls", "vercel-env"), ("gh repo delete o/r --yes", "gh-repo-delete"),
     ("env", "env-dump"), ("printenv", "env-dump"), ("env | sort", "env-dump"), ("sudo env", "env-dump"), ("env -0", "env-dump"),
     ('bash -c "echo hi; env"', "env-dump"), ("cd x && printenv", "env-dump"), ("env > /tmp/x", "env-dump"),
@@ -50,6 +59,7 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
 ALLOWED: Final[tuple[str, ...]] = (
     "git push -u origin feat", "git push origin feat", "git status", "git commit -m 'git push --force'", "echo git push -f",
     "grep -r 'git push -f' docs", "printenv HOME", "env FOO=1 python3 x.py", "env -i gh pr list", "gh pr create --title t --body '$B'",
+    "vercel --version", "vercel ls", "vercel dev", "vercel --cwd app build", "vercel alias ls", "npx vercel@latest logs", "yarn vercel ls", "npx wrangler@4 dev", "npx vercel inspect x", "pnpm install", "pnpm add vercel", "npm install -D wrangler", "yarn", "npx -y prettier .",
     "gh pr view 3", "vercel logs", "git push --follow-tags origin feat", "SHA=$(git rev-parse HEAD)", "python3 -m unittest",
     "git log --oneline | head", "wrangler dev", "supabase db diff", "git add src/a.py", "ls && pwd",
 )
@@ -103,11 +113,11 @@ class PolicyGateTests(unittest.TestCase):
         for command in ALLOWED:
             self.assertIsNone(self.decide(command), command)
 
-    def test_expansion_hiding_the_command_or_flags_is_refused(self) -> None:
-        self.assertIsNotNone(self.decide("$GIT push origin feat"))
-        self.assertIsNotNone(self.decide('git push origin "$BRANCH"'))
-        self.assertIsNotNone(self.decide("git push $FLAGS origin feat"))
-        self.assertIsNone(self.decide("$HOME/bin/tool run"))
+    def test_an_expansion_is_judged_by_the_value_the_line_shows(self) -> None:
+        for command in ("$GIT push origin feat", 'git push origin "$BRANCH"', "git push $FLAGS origin feat", "$HOME/bin/tool run"):
+            self.assertIsNone(self.decide(command), command)
+        for command in ("GIT=git; $GIT push -f origin feat", 'BRANCH=main; git push origin "$BRANCH"', "FLAGS=-f; git push $FLAGS origin feat"):
+            self.assertIsNotNone(self.decide(command), command)
 
     def test_non_bash_tools_and_junk_payloads_pass(self) -> None:
         self.assertIsNone(policy_gate.decide({"tool_name": "Read", "tool_input": {"file_path": "x"}}, self.repo, self.policy))

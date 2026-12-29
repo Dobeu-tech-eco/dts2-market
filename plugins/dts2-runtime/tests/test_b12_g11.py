@@ -9,7 +9,8 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from typing import Callable, Final
+from typing import Any, Callable, Final
+from unittest import mock
 
 from helpers import PLUGIN_ROOT
 
@@ -129,6 +130,40 @@ class FileLocks(LockContract, unittest.TestCase):
         lock = store.resolve(path + ".lock")  # type: ignore[attr-defined]
         then = time.time() - seconds
         os.utime(lock, (then, then))
+
+    def entered_while_held(self, store: Store, step: Callable[[], object]) -> list[bool]:
+        """Run `step`; each time it moves a file, a third caller tries to take the lock. Returns what the third caller got."""
+        real, got = os.rename, []
+
+        def rename(src: Any, dst: Any) -> None:
+            in_use = store.lock_owner(src) == "next"  # type: ignore[attr-defined]
+            real(src, dst)
+            got.append(in_use and store.lock_create(TARGET, "third"))
+
+        with mock.patch.object(state_io.os, "rename", rename):
+            step()
+        return got
+
+    def test_a_slow_reclaimer_never_moves_the_lock_of_the_next_owner(self) -> None:
+        store = self.make()
+        store.lock_create(TARGET, "dead")
+        self.age(store, TARGET, 3600)
+
+        def clock() -> float:  # read right after the slow caller saw the stale lock: another caller takes it over now
+            store.clock = time.time  # type: ignore[method-assign]
+            self.assertTrue(store.lock_reclaim(TARGET, 60) and store.lock_create(TARGET, "next"))
+            return time.time()
+
+        store.clock = clock  # type: ignore[method-assign]
+        moves = self.entered_while_held(store, lambda: store.lock_reclaim(TARGET, 60))
+        self.assertEqual(len(moves), 1, "only the dead lock is moved, never the one in use")
+        self.assertEqual(store.lock_owner(store.lock_file(TARGET)), "next")  # type: ignore[attr-defined]
+
+    def test_a_late_holder_never_moves_the_lock_of_the_next_owner(self) -> None:
+        store = self.make()
+        store.lock_create(TARGET, "next")
+        self.assertEqual(self.entered_while_held(store, lambda: store.lock_drop(TARGET, "late")), [])
+        self.assertEqual(store.lock_owner(store.lock_file(TARGET)), "next")  # type: ignore[attr-defined]
 
 
 class MemoryLocks(LockContract, unittest.TestCase):

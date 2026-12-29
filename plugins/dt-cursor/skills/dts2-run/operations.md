@@ -15,6 +15,7 @@ Setting: `use_worktrees` in `.claude/dts2-harness.local.md` (`auto` default, `al
 If the lead hits a usage or token limit, or goes unresponsive on a thread, run `python3 "$PLUGIN/scripts/dt_gate.py" bridge handoff-write.py <repo>`, then resume on the provider `python3 "$PLUGIN/scripts/dt_gate.py" bridge failover.py --current <provider> [--exclude <a,b>]` returns (`next_lead`, honoring `lead_provider`), and record the hand-off and the switch in the receipt. If `next_lead` is `None`, stop with the handoff written and tell the user no eligible provider remains.
 
 ## Context guard and pivot
+Under full auto (`skills/autopilot/full-auto.md`) write the handoff and go on; the steps below are for a run a person watches.
 When a `dts2-harness CONTEXT GUARD` message arrives (from the hook), or the lead itself notices it has made more than ~250 tool calls without reaching the plan checkpoint, say exactly one line first: `Context guard fired (<trigger>): stopping all agents and re-running setup.` Then:
 1. Stop. No new dispatches; tell running builders to stop and discard their partial work (worktrees are removed, nothing is merged).
 2. Write an escalation to `.harness/state.md` → `## Failures and escalations` as `- <date> context guard: <trigger> — <details>` and refresh the handoff file with `python3 "$PLUGIN/scripts/dt_gate.py" bridge handoff-write.py <repo>`.

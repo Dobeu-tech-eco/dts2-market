@@ -19,7 +19,7 @@ One page for whoever is on call. Keep it short enough to read during an incident
 1. Say in the incident channel that you are looking, and note the time.
 2. Check the error tracker and the uptime check: is it down, slow, or throwing errors?
 3. Ask what changed: the last deploy, the last migration, a flag flip, an upstream outage.
-4. If the last deploy is the likely cause, roll back first (see `ops/rollback.md`), investigate second.
+4. If the last deploy is the likely cause, roll back first (see `docs/ops/rollback.md`), investigate second.
 
 ## Common failures
 
@@ -29,11 +29,11 @@ One page for whoever is on call. Keep it short enough to read during an incident
 
 ## Roll back
 
-Use the provider's instant rollback. Steps are in `ops/rollback.md`. A rollback never reverts a migration; check `ops/backups.md` before touching data.
+Use the provider's instant rollback. Steps are in `docs/ops/rollback.md`. A rollback never reverts a migration; check `docs/ops/backups.md` before touching data.
 
 ## Restore data
 
-Steps and the date of the last restore test are in `ops/backups.md`.
+Steps and the date of the last restore test are in `docs/ops/backups.md`.
 
 ## Contacts
 

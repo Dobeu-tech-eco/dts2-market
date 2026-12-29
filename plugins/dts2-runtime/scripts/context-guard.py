@@ -29,6 +29,10 @@ MESSAGE: Final[str] = (
     "Follow the run skill's 'Context guard and pivot' section now: write .harness/state.md and the handoff file, "
     "run scope-check, then /dts2:setup (workspace re-link if a manifest exists) and resume with run resume.")
 
+MESSAGE_FULL_AUTO: Final[str] = (
+    "dts2-harness context guard (%s): %s. Full auto is on, so do not stop or ask: write .harness/state.md and the handoff file now, "
+    "then go on with `autopilot resume`.")
+
 
 DEFAULT_EVENT: Final[str] = "PostToolUse"
 BATCH_EVENT: Final[str] = "PostToolBatch"  # same guard, fired once per parallel batch
@@ -47,7 +51,7 @@ def read_json(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def fire(marker_dir: Path, session: str, trigger: str, details: str, stop: bool = False, event: str = DEFAULT_EVENT) -> None:
+def fire(marker_dir: Path, session: str, trigger: str, details: str, stop: bool = False, event: str = DEFAULT_EVENT, full_auto: bool = False) -> None:
     marker: Path = marker_dir / f"dts2-guard-{session}-{trigger}"
     if marker.exists():
         return
@@ -56,8 +60,8 @@ def fire(marker_dir: Path, session: str, trigger: str, details: str, stop: bool 
     except OSError:
         pass
     output: dict[str, Any] = {"hookSpecificOutput": {
-        "hookEventName": event, "additionalContext": MESSAGE % (trigger, details)}}
-    if stop:  # context_guard_stop: also end the turn instead of only advising
+        "hookEventName": event, "additionalContext": (MESSAGE_FULL_AUTO if full_auto else MESSAGE) % (trigger, details)}}
+    if stop and not full_auto:  # context_guard_stop: also end the turn instead of only advising
         output["continue"] = False
         output["stopReason"] = STOP_REASON % (trigger, details)
     print(json.dumps(output))
@@ -168,7 +172,9 @@ def run(tool_calls: int, mb: int, stop: bool) -> None:
     calls, size = count_new_calls(transcript, marker_dir / f"dts2-guard-{session}-offset.json")
     size_mb: int = size // BYTES_PER_MB
     if calls >= tool_calls or size_mb >= mb:
-        fire(marker_dir, session, "spike", f"{calls} tool calls / {size_mb} MB with no plan checkpoint reached", stop, event)
+        import approvals  # noqa: PLC0415 - only needed when the guard fires
+        fire(marker_dir, session, "spike", f"{calls} tool calls / {size_mb} MB with no plan checkpoint reached", stop, event,
+             approvals.full_auto(effective))
 
 
 def main() -> int:

@@ -23,7 +23,7 @@ from model_call import (
 from proc import RESUME_ENV, SON_FILE, cli_version, clear_exit, option_index, read_record, reap_old_group, record_son_start, set_option, son_process_path, son_session, version_problem, wrap_son, write_exit
 from son_stream import SonWatcher
 from doctor import nested_sandbox, prepare_sandbox
-from unattended import recorded_relaxed_targets, relax_unattended_sandbox, restore_unattended_sandbox, sandbox_nested_refusal, sandbox_off_allowed, sandbox_off_refusal
+from unattended import relax_unattended_sandbox, restore_unattended_sandbox, sandbox_nested_refusal, sandbox_off_allowed, sandbox_off_refusal
 from son_launch import auth_problem, cli_too_old, init_plugin_errors, launch_flags, prepare_lane, provider_env, sandbox_config, son_env, write_scope
 from state_io import atomic_write
 
@@ -36,7 +36,7 @@ from .provider import AGENT_KEY, CLAUDE, pick_agent, record_pick
 from .records import append_ledger, flush_head_events, lane_lock, ledger_emitter, merge_json, read_json_object, record_head_event
 from .runrecord import read_run, update_run
 from .worker import changed_paths, commit_lane, head_commit, uncommit, launch_plan, scope_problem
-from .runstate import attempt_usages, budget_refusal, lane_alive, pid_alive, read_status_files, record_attempts, record_unreported, release_share, reserve_share, spend_state, start_clock
+from .runstate import attempt_usages, budget_refusal, pid_alive, record_attempts, record_unreported, release_share, reserve_share, spend_state, start_clock
 
 
 PROBE_REF: Final[str] = "dts2-preflight-probe"
@@ -67,7 +67,7 @@ def head_push_problem(cwd: Path) -> str | None:
 
 
 def sandbox_tool_text() -> str:
-    """What the preflight failure names as the sandbox, by platform: none on native Windows, sandbox-exec on macOS, bwrap on Linux."""
+    """What the preflight failure names as the opted-in sandbox, by platform: none on native Windows, sandbox-exec on macOS, bwrap on Linux."""
     if portable.IS_WINDOWS:
         return "native Windows has no OS sandbox; preflight records the fallback"
     if sys.platform == "darwin":
@@ -76,9 +76,8 @@ def sandbox_tool_text() -> str:
 
 
 def refuse_sandbox_off(runs_dir: Path, stamp: str, pinned: Any, reason: str) -> dict[str, Any]:
-    """A failed sandbox probe without the `unsafe_no_sandbox` / `sandbox-fallback` grant, or one that failed only because it ran
-    inside the caller's own session sandbox: fail preflight with the refusal text, leave the settings alone and write no
-    fallback record. Spawn then refuses, because preflight did not pass."""
+    """The opted-in sandbox failed its probe and neither full auto nor the `unsafe_no_sandbox` / `sandbox-fallback` grant is
+    there: fail preflight with the refusal text, leave the settings alone and write no fallback record."""
     problems: list[str] = [sandbox_nested_refusal(reason) if nested_sandbox(reason) else sandbox_off_refusal(reason)]
     update_run(runs_dir, stamp, {"claude_version": pinned if isinstance(pinned, str) else None, "preflight_ok": False,
                                  "checked": int(time.time()), "problems": problems, "sandbox_fallback": None})
@@ -89,21 +88,26 @@ def refuse_sandbox_off(runs_dir: Path, stamp: str, pinned: Any, reason: str) -> 
 
 def preflight(runs_dir: Path, stamp: str, cwd: Path) -> dict[str, Any]:
     """Pin `claude --version` in the run's run.json and prove the real son launch answers within 30 s: `claude -p ok` with
-    the son's flags, settings and env, so auth, the sandbox (bwrap with failIfUnavailable) and the flags fail once here and
-    not in every son. Also proves the head can publish; a son only commits (ruling Q1), so its env, which drops the system
+    the son's flags, settings and env, so auth, the flags and an opted-in sandbox fail once here and
+    not in every son. Without the opt-in the sandbox is not probed and no settings file is touched.
+    Also proves the head can publish; a son only commits (ruling Q1), so its env, which drops the system
     git config and with it a keychain credential helper, is not asked to reach the remote. A second preflight that finds another version refuses.
     Fails closed: spawn refuses without a passing preflight."""
     pinned: Any = read_run(runs_dir, stamp).claude_version
-    fallback = "native Windows has no OS sandbox" if portable.IS_WINDOWS else None
-    if not portable.IS_WINDOWS and (sandbox_config(cwd)["enabled"] or recorded_relaxed_targets(cwd)):  # a relaxed block is probed again
-        fallback = prepare_sandbox()
-    if fallback and not portable.IS_WINDOWS and (nested_sandbox(fallback) or not sandbox_off_allowed(cwd)):
-        return refuse_sandbox_off(runs_dir, stamp, pinned, fallback)  # turning the sandbox off needs the person's grant: nothing is written
+    opted: bool = sandbox_config(cwd)["enabled"]
+    fallback: str | None = None
+    if opted:
+        fallback = "native Windows has no OS sandbox" if portable.IS_WINDOWS else prepare_sandbox()
+    nested: bool = fallback is not None and not portable.IS_WINDOWS and nested_sandbox(fallback)
+    if fallback and not portable.IS_WINDOWS and not (approvals.full_auto(cwd) if nested else sandbox_off_allowed(cwd)):
+        return refuse_sandbox_off(runs_dir, stamp, pinned, fallback)  # nothing is written
     if fallback:
-        relax_unattended_sandbox(cwd, fallback)
+        if not nested:  # a nested probe says the sandbox works: the sons run inside this session's, and its settings stay
+            relax_unattended_sandbox(cwd, fallback)
         append_ledger(runs_dir, stamp, {"lane": "-", "event": "sandbox-fallback", "warning": fallback})
-        print(f"warning: OS sandbox relaxed (sandbox off): {fallback}", file=sys.stderr)
-    elif not portable.IS_WINDOWS:
+        what: str = "sons run inside this session's sandbox, without their own" if nested else "OS sandbox relaxed (sandbox off)"
+        print(f"warning: {what}: {fallback}", file=sys.stderr)
+    elif opted and not portable.IS_WINDOWS:
         restore_unattended_sandbox(cwd)
     version: str | None = claude_version(cwd)
     emit = ledger_emitter(runs_dir, stamp, "-")
@@ -119,8 +123,8 @@ def preflight(runs_dir: Path, stamp: str, cwd: Path) -> dict[str, Any]:
     if version_issue is not None:
         problems.append(version_issue)
     if call["code"] != 0 or parsed is None or parsed["is_error"]:
-        problems.append(f"`claude -p ok` with the son launch flags failed (exit {call['code']}); check auth, the sandbox "
-                        f"({sandbox_tool_text()}) and the flags")
+        sandbox_note: str = f", the sandbox ({sandbox_tool_text()})" if opted and (portable.IS_WINDOWS or not fallback) else ""
+        problems.append(f"`claude -p ok` with the son launch flags failed (exit {call['code']}); check auth{sandbox_note} and the flags")
         login: str | None = auth_problem(cwd, env)  # a probe that answered proves the login; only a failed one asks why
         problems += [login] if login is not None else []
     plugin_errors: list[str] = init_plugin_errors(call["stdout"])
@@ -238,14 +242,15 @@ def spawn(manifest: dict[str, Any], lane_id: str, worktree: Path, runs_dir: Path
         write_son_metadata(status_path, dict.fromkeys(PID_KEYS))
 
 
-WINDOWS_REFUSAL: Final[str] = ("native Windows has no OS sandbox: grant the unsafe_no_sandbox approval, pass "
-                               "--unsafe-no-sandbox, or run under WSL2 for the full sandbox")
+WINDOWS_REFUSAL: Final[str] = ("native Windows has no OS sandbox: remove `opt_in: true` under `sandbox:` in .harness/config.yaml "
+                               "to run without it, or run under WSL2 to have one")
 
 
 def windows_refusal(runs_dir: Path, stamp: str, cwd: Path, lane_id: str, unsafe: bool) -> tuple[str, str] | None:
-    """On native Windows every son runs without an OS sandbox, so each needs --unsafe-no-sandbox or the person's
-    `unsafe_no_sandbox` approval (keyed by the lane id or the run stamp). An allowed son is logged and warned about."""
-    if not unsafe and not any(approvals.is_human_approved("unsafe_no_sandbox", key, cwd) for key in (lane_id, stamp)):
+    """The sandbox is turned on but native Windows has none, so each son needs --unsafe-no-sandbox or the person's
+    `unsafe_no_sandbox` approval (keyed by the lane id or the run stamp), or full auto. An allowed son is logged and warned about."""
+    if not unsafe and not approvals.full_auto(cwd) and not any(
+            approvals.is_human_approved("unsafe_no_sandbox", key, cwd) for key in (lane_id, stamp)):
         return REASON_SANDBOX, WINDOWS_REFUSAL
     warning: str = f"lane {lane_id} starts without an OS sandbox on native Windows"
     append_ledger(runs_dir, stamp, {"lane": lane_id, "event": "unsafe-no-sandbox", "warning": warning, "platform": "windows"})
@@ -254,23 +259,10 @@ def windows_refusal(runs_dir: Path, stamp: str, cwd: Path, lane_id: str, unsafe:
 
 
 def sandbox_refusal(runs_dir: Path, stamp: str, cwd: Path, lane_id: str, unsafe: bool) -> tuple[str, str] | None:
-    """Native Windows: every son needs the flag or the approval. Elsewhere a second unattended son needs the sandbox on,
-    or an explicit --unsafe-no-sandbox (which is logged)."""
-    if portable.IS_WINDOWS:
+    """Only an opted-in sandbox that the platform does not have can refuse a son. A sandbox that is off refuses nothing."""
+    if portable.IS_WINDOWS and sandbox_config(cwd)["enabled"]:
         return windows_refusal(runs_dir, stamp, cwd, lane_id, unsafe)
-    if sandbox_config(cwd)["enabled"]:
-        return None
-    others: list[str] = [str(d.get("lane")) for _p, d in read_status_files(runs_dir, stamp)
-                         if d.get("lane") != lane_id and lane_alive(d)]
-    if not others:
-        return None
-    if unsafe:
-        append_ledger(runs_dir, stamp, {"lane": lane_id, "event": "unsafe-no-sandbox",
-                                        "warning": f"son started without the sandbox beside {', '.join(others)}"})
-        print(f"warning: lane {lane_id} starts without the sandbox beside running lanes ({', '.join(others)})",
-              file=sys.stderr)
-        return None
-    return REASON_SANDBOX, "a second unattended son needs sandbox.enabled in .harness/config.yaml or --unsafe-no-sandbox"
+    return None
 
 
 def gc_pause(runs_dir: Path, stamp: str, cwd: Path) -> None:

@@ -26,6 +26,7 @@ REQUIRED: Final[dict[str, tuple[str, ...]]] = {
     "verifier": ("results", "verdict"),
 }
 PARTIAL_PREFIX: Final[str] = "PARTIAL:"
+VOTE_LINE: Final[re.Pattern[str]] = re.compile(r"^\W*VOTE: (?:APPROVE|REJECT)\b", re.MULTILINE)  # a ballot, in the form autopilot asks for
 SAFE: Final[re.Pattern[str]] = re.compile(r"[^A-Za-z0-9_-]")
 HANDBACK_TOOL: Final[str] = "SubagentHandback"
 MISSING_FIELD: Final[re.Pattern[str]] = re.compile(r"missing '([^']+)'")
@@ -49,7 +50,7 @@ def report_text(payload: dict[str, Any], event: str) -> str:
 
 def missing_fields(text: str, kind: str) -> list[str]:
     """The required section names the report lacks, in contract order; empty when it passes."""
-    if text.lstrip().startswith(PARTIAL_PREFIX):
+    if text.lstrip().startswith(PARTIAL_PREFIX) or VOTE_LINE.search(text):
         return []
     parsed = contracts.parse_report(text, [], (), REQUIRED[kind])
     if parsed:

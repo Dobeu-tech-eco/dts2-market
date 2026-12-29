@@ -4,14 +4,14 @@
 
 1. Provider instant rollback. Promote the previous good deployment through the hosting provider's rollback command or dashboard. This takes seconds and touches no code.
    - Command: <provider rollback command>
-2. Feature flag off. If the change is behind a flag (see `ops/release.md`), turn it off.
+2. Feature flag off. If the change is behind a flag (see `docs/ops/release.md`), turn it off.
 3. Revert the change in git, let CI pass, deploy the revert. Slowest, so last.
 
-A rollback does not undo a migration. Before rolling back, check whether the release included a schema change; if it did, follow the expand/contract notes in `ops/backups.md`.
+A rollback does not undo a migration. Before rolling back, check whether the release included a schema change; if it did, follow the expand/contract notes in `docs/ops/backups.md`.
 
 ## Post-deploy watch
 
-Run for 15 to 30 minutes after every production deploy. Use a read-only credential from `ops/credential-handoff.md`.
+Run for 15 to 30 minutes after every production deploy. Use a read-only credential from `docs/ops/credential-handoff.md`.
 
 | signal | healthy | regression |
 |---|---|---|

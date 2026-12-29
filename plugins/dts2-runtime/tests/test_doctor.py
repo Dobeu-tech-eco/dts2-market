@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from typing import Any, Final
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, opt_in_sandbox
 
 SCRIPT: Final[Path] = PLUGIN_ROOT / "scripts" / "doctor.py"
 CLEARED: Final[tuple[str, ...]] = ("DTS2_CLAUDE_BIN", "DTS2_GH_BIN", "DTS2_NPX_BIN", "DTS2_GIT_BIN",
@@ -34,7 +34,7 @@ class DoctorTests(unittest.TestCase):
         env["PATH"] = str(self.empty_path)
         env.update(extra_env)
         done = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True,
-                              env=env, check=False)
+                              env=env, cwd=self.dir, check=False)
         return done.returncode, done.stdout
 
     def report(self, extra_env: dict[str, str]) -> tuple[int, dict[str, Any]]:
@@ -76,7 +76,12 @@ class DoctorTests(unittest.TestCase):
         env = {**self.healthy_env(), "DTS2_CLAUDE_BIN": self.fake("badclaude", "boom", code=3)}
         self.assertEqual(self.status(self.report(env)[1], "claude"), "fail")
 
+    def test_a_missing_sandbox_is_no_problem_unless_it_is_turned_on(self) -> None:
+        rows = self.report(self.healthy_env())[1]["checks"]
+        self.assertEqual({c["status"] for c in rows if c["name"] in ("sandbox", "bwrap", "socat")}, {"pass"})
+
     def test_sandbox_tool_on_path_passes_and_absent_warns(self) -> None:
+        opt_in_sandbox(self.dir)
         env = self.healthy_env()
         self.assertEqual(self.status(self.report(env)[1], "sandbox"), "warn")
         tool = self.empty_path / "tool-x"
@@ -107,10 +112,11 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("pull request", row["detail"])
 
     @unittest.skipUnless(sys.platform == "linux", "the Linux sandbox tools")
-    def test_a_missing_sandbox_tool_says_that_run_stops_and_how_to_fix_it(self) -> None:
+    def test_a_missing_sandbox_tool_says_how_to_fix_it_or_turn_it_off(self) -> None:
+        opt_in_sandbox(self.dir)
         rows = {c["name"]: c for c in self.report(self.healthy_env())[1]["checks"]}
         for name in ("bwrap", "socat"):
-            self.assertIn("/dts2:run stops", rows[name]["detail"])
+            self.assertIn("remove `opt_in: true`", rows[name]["detail"])
             self.assertIn("bubblewrap socat", rows[name]["detail"])
 
     def test_makefile_has_doctor_target(self) -> None:

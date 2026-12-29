@@ -94,7 +94,7 @@ class AppTypeDetectTests(unittest.TestCase):
         )
         self.assertTrue(proc.stdout.startswith("| row | kind | evidence | status |"))
         self.assertIn("| lighthouse | report |", proc.stdout)
-        self.assertIn("| backups | gate | ops/backups.md schedule | n/a |", proc.stdout)
+        self.assertIn("| backups | gate | docs/ops/backups.md schedule | n/a |", proc.stdout)
 
 
 class ReadinessTextTests(unittest.TestCase):
@@ -126,7 +126,7 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn("--table", self.text)
 
     def test_setup_scaffolds_ci_and_ops(self) -> None:
-        for needle in ("prod-scaffold.py", ".github/workflows/ci.yml", "merge_group", "ops/credential-handoff.md", "RUNBOOK.md"):
+        for needle in ("prod-scaffold.py", ".github/workflows/ci.yml", "merge_group", "docs/ops/credential-handoff.md", "RUNBOOK.md"):
             self.assertIn(needle, self.text)
 
     def test_setup_never_changes_protection_or_overwrites(self) -> None:

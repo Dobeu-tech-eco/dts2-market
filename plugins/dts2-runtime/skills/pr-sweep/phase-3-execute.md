@@ -14,7 +14,7 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/pr_sweep.py" order --inventory .harnes
 It returns `{"waves": [[...], ...]}`: stack bases before their children, PRs touching shared files one per wave, everything else in one parallel wave. Run the PRs of a wave at the same time, one worker each. Waves run in order.
 
 ## Per PR
-1. GREEN: merge with `gh pr merge <n> -R <o>/<r> --merge`. If checks are still pending and the repo allows auto-merge, `gh pr merge <n> -R <o>/<r> --auto --merge`; otherwise watch with `gh pr checks <n> -R <o>/<r> --watch`.
+1. GREEN: read the head with `gh pr view <n> -R <o>/<r> --json headRefOid`, then merge with `gh pr merge <n> -R <o>/<r> --merge --match-head-commit <that sha>`, both written out with no shell variable (the policy gate refuses the rest). Checks still pending: watch with `gh pr checks <n> -R <o>/<r> --watch` first.
 2. NEEDS REBASE / STACKED: a worker rebases onto the updated base (retarget a stacked child to the default branch first), pushes its own PR branch, CI re-runs, then merge. Pushing a rebased PR branch uses `--force-with-lease` only on a branch this run created or that the PR's author is the signed-in user; any other branch is a hard stop.
 3. CI RED: `phase-2-ci-triage.md`.
 4. SUPERSEDED / DEAD: `gh pr close <n> -R <o>/<r> --comment "<why, link to the replacement>"`.

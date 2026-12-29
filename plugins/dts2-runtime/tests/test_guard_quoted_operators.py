@@ -20,12 +20,16 @@ READ_ONLY: Final[tuple[str, ...]] = (
     'grep -c "^merge:" $(git rev-parse --show-toplevel)/.harness/config.yaml',
     'echo "a|b;c merge" > /dev/null',
 )
-HIDDEN: Final[tuple[str, ...]] = (
+# A quote that never closes runs to the end of the line, so what follows it is text.
+UNCLOSED_TEXT: Final[tuple[str, ...]] = (
     'echo "oops; git push origin main',
     "echo 'x && gh pr merge 5",
-    'bash -c "git push origin main',
     'echo "unclosed ; gh api repos/o/r/pulls/5/merge -X PUT',
+)
+UNCLOSED_COMMAND: Final[tuple[str, ...]] = (
+    'bash -c "git push origin main',
     'eval "git pu"sh origin main"',
+    'git push origin "main',
 )
 
 
@@ -38,20 +42,22 @@ class QuotedOperatorTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix="dts2-quoted-"))
 
     def test_quoted_operators_do_not_split(self) -> None:
-        self.assertEqual(guard.split_segments('grep "a\\|b" f | head; x'), ['grep "a\\|b" f ', " head", " x"])
-        self.assertEqual(guard.split_segments(r"echo a\;b && ls"), [r"echo a\;b ", " ls"])
+        self.assertEqual(guard.segments('grep "a\\|b" f | head; x'), [["grep", "a\\|b", "f"], ["head"], ["x"]])
+        self.assertEqual(guard.segments(r"echo a\;b && ls"), [["echo", "a;b"], ["ls"]])
 
     def test_read_only_commands_naming_merge_parse(self) -> None:
         for command in READ_ONLY:
             with self.subTest(command=command):
-                self.assertFalse(guard.parse_failed(command))
                 self.assertIsNone(guard.merge_denial(bash(command), self.root))
                 self.assertIsNone(guard.son_denial(bash(command), PREFIX))
 
-    def test_hidden_push_or_merge_in_unparsable_commands_stays_denied(self) -> None:
-        for command in HIDDEN:
+    def test_an_unclosed_quote_is_text_unless_a_shell_runs_it(self) -> None:
+        for command in UNCLOSED_TEXT:
             with self.subTest(command=command):
-                self.assertTrue(guard.parse_failed(command))
+                self.assertIsNone(guard.merge_denial(bash(command), self.root))
+                self.assertIsNone(guard.son_denial(bash(command), PREFIX))
+        for command in UNCLOSED_COMMAND:
+            with self.subTest(command=command):
                 self.assertIsNotNone(guard.merge_denial(bash(command), self.root))
                 self.assertIsNotNone(guard.son_denial(bash(command), PREFIX))
 
@@ -65,7 +71,7 @@ class QuotedOperatorTests(unittest.TestCase):
         self.assertIsNotNone(guard.merge_denial(bash(command), self.root))
 
     def test_hash_inside_a_word_is_not_a_comment(self) -> None:
-        self.assertEqual(guard.split_segments("echo a#b; ls"), ["echo a#b", " ls"])
+        self.assertEqual(guard.segments("echo a#b; ls"), [["echo", "a#b"], ["ls"]])
 
 
 if __name__ == "__main__":

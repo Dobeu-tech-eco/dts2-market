@@ -7,6 +7,49 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.1.0]
+
+_Released 2026-12-29_
+
+`/dts2:fullauto` now works from setup to merge without stopping. Typing it once in a repo is the approval.
+
+### Added
+- Full auto. The owner types `/dts2:fullauto`, and runs in that repo plan, build, review and merge green pull requests on their own, into the default branch too. `/dts2:fullauto status` shows it. `/dts2:fullauto off` ends it and puts the permission prompts back. Outside Claude Code the owner runs `approvals.py full-auto on` in a terminal. A worker, a one-shot `claude -p`, a session another agent started, or a file that came with the repo does not turn it on. It covers the repo's linked worktrees, and typing it through `claude remote-control` works.
+- `skills/autopilot/full-auto.md`: what a run does wherever another instruction says ask, confirm or wait.
+- PRIVACY.md lists everything the plugin stores and sends. LEGAL.md says the MIT License governs the software.
+
+### Changed
+- An unattended run may use every built-in tool, so an ordinary command such as `npm install` is no longer refused. Workers get the same. Force-push, `--admin`, deploy commands, `gh secret` and environment dumps stay refused, and a worker still cannot push or use `gh`.
+- The command guards refuse only what a command visibly does. Heredocs, variables, loops, `$(...)` and scripts no longer stop a command because the guard cannot read them. Still refused: force-pushes, `--admin`, deploys, secrets commands, printing the environment, unapproved pushes to the default branch, unapproved merges, and writing your approvals or guard switches. Each refusal says what to run instead.
+- Unattended runs and lane workers no longer use Claude Code's OS sandbox, so a run cannot stop because of it. A command can then reach anything your user account can. `opt_in: true` under `sandbox:` in `.harness/config.yaml` turns it on. The older `enabled: true` no longer counts, because every setup wrote it. A session start, or typing `/dts2:fullauto`, turns off the block an older version left in `.claude/settings.local.json`, after a backup.
+- Independent items run at the same time: two items in one folder get separate lanes when they share no file, a run looks for more to start after each one finishes, and the plan names the reason when something waits.
+- A worker commits only: it is refused every push and every `gh` command, in any spelling.
+- The policy gate also refuses `vercel` with no sub-command, `vercel promote`, `redeploy`, `rollback` and `alias set`, `vc`, `wrangler rollback`, `wrangler pages deploy`, `wrangler versions deploy`, `supabase functions deploy`, and a deploy tool started through `pnpm`, `yarn` or `npx -p`. An unattended run leaves package publishing, GitHub releases, `terraform apply` and `kubectl apply` to the owner.
+- A cancelled check no longer blocks a merge when a newer run of the same workflow on the same commit replaced it.
+- Under full auto, a repo whose workflows never run for pull requests merges on the run's own tests and vote, and a session without admin rights reads the required checks from the branch.
+- A merge gate reads the old name of a renamed file, waits for workflow runs that have not reported yet, and refuses when a list of checks or files is cut off or cannot be read.
+- Under full auto a merge into a branch with no required checks needs every reported check to be green. A repo with no CI merges on the run's own checks and vote. Migrations are covered. Changes to CI workflows, settings, the policy file and `.env` files still wait for the owner.
+- Under full auto a machine whose OS sandbox cannot start runs without it and says so, instead of stopping.
+- The unattended profile no longer locks `claude --permission-mode bypassPermissions`. A lock you set yourself stays.
+- With fewer than three AI providers, the vote seats different models of the ones you have.
+- Workers can reach the yarn, Node.js, Rust, Go, Ruby and Maven registries.
+- The licence's copyright line names the original repository.
+
+### Fixed
+- An OS sandbox that an older version set in the shared `.claude/settings.json` no longer stops a run. A session start turns it off in `.claude/settings.local.json`, so no tracked file changes.
+- `/dts2:fullauto off` also takes the unattended profile out of the shared `.claude/settings.json`, and says so. A permission mode the team chose itself stays, and the message names it.
+- `approvals.py full-auto on` in a subfolder is written at the top of the repo, also before setup has run there.
+- The policy gate judges a file named like the approvals file by the folder it is in, not by its name alone.
+- The lock that parallel lanes share is never moved while someone holds it, so two callers can no longer hold it at once after an old lock is cleared.
+- Runs merge into the default branch when the remote has no `dev` branch.
+- `/dts2:setup` puts the operations notes in `docs/ops/`, and its CI installs pytest when the tests use it. A Python project's `pip install -e .` keeps working after setup.
+- `/dts2:machine-prep` counts only the synced plugins your account still lists, each once.
+- The companion skill installer reads the lock file that current versions write.
+- `/dts2:incidents` finds its script, `/dts2:gtm` reads the handoff file, and `/dts2:steer` changes no code when no run is in progress.
+- A vote is no longer checked as a role report, so a clean run files no incidents about its voters.
+- The autopilot and pr-sweep merge commands pin the commit, which a standing approval needs.
+- The sandbox check tests the sandbox Claude Code uses. A separately installed `srt` no longer answers for it, so a run does not leave a repo with a sandbox that fails every command.
+
 ## [7.0.0]
 
 _Released 2026-12-28_

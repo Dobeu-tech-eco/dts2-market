@@ -23,6 +23,7 @@ import protected  # noqa: E402
 import provider_report  # noqa: E402
 import roster  # noqa: E402
 import son_launch  # noqa: E402
+from helpers import opt_in_sandbox  # noqa: E402
 
 MANIFEST: Final[dict[str, Any]] = {"stamp": "20261105-1", "lanes": [{"id": "a"}]}
 GOOD_REPORT: Final[str] = '{"status":"done","summary":"s","files_changed":["a.py"],"checks_run":["pytest: pass"]}'
@@ -54,6 +55,7 @@ class SonLaunchChecks(unittest.TestCase):
 
     def setUp(self) -> None:
         self.repo = make_repo()
+        opt_in_sandbox(self.repo)
         self.argv = flags(self.repo)
         self.settings = json.loads(flag_value(self.argv, "--settings"))
 
@@ -91,25 +93,16 @@ class SonLaunchChecks(unittest.TestCase):
         with mock.patch.dict(os.environ, {"DTS2_CLAUDE_BIN": str(folder / "missing.py")}):
             self.assertIsNotNone(son_launch.auth_problem(self.repo))
 
-    def test_g61_explicit_allowlist(self) -> None:
+    def test_g61_every_tool_is_allowed_so_nothing_stops_the_lane(self) -> None:
         allowed = flag_value(self.argv, "--allowedTools").split(",")
-        for rule in ("Edit", "Write", "Glob", "Grep", "Bash(git add *)", "Bash(git commit *)"):
-            self.assertIn(rule, allowed)
-        self.assertNotIn("Bash", allowed)  # a bare Bash would allow every command
-        self.assertFalse([r for r in allowed if "push" in r or "gh " in r])
-
-    def test_g61_check_commands_become_bash_rules(self) -> None:
-        config = self.repo / ".harness" / "config.yaml"
-        config.parent.mkdir()
-        config.write_text("commands:\n  test: pytest -q\n  lint: ruff check .\n", encoding="utf-8")
-        allowed = flag_value(flags(self.repo), "--allowedTools").split(",")
-        self.assertIn("Bash(pytest -q)", allowed)
-        self.assertIn("Bash(ruff check . *)", allowed)
+        self.assertEqual(allowed, flag_value(self.argv, "--tools").split(","))
+        self.assertIn("Bash", allowed)
 
     def test_g61_deny_list_is_in_settings_as_the_primary_control(self) -> None:
         deny = self.settings["permissions"]["deny"]
         self.assertEqual(deny, flag_value(self.argv, "--disallowedTools").split(","))
-        self.assertIn("Bash(gh pr merge *)", deny)
+        for rule in ("Bash(git push*)", "Bash(gh *)", "Bash(vercel deploy*)", "Bash(printenv)", "Edit(.claude/**)"):
+            self.assertIn(rule, deny)
 
     def test_g61_sandbox_fails_closed(self) -> None:
         box = self.settings["sandbox"]
@@ -262,10 +255,8 @@ class HandoverTests(unittest.TestCase):
         return any(c[1:2] == ["push"] for c in self.calls)
 
     def test_g64_sons_have_no_push_pr_or_api_rights(self) -> None:
-        for rule in ("Bash(git push*)", "Bash(gh pr*)", "Bash(gh api*)"):
+        for rule in ("Bash(git push*)", "Bash(gh)", "Bash(gh *)"):
             self.assertIn(rule, son_launch.DISALLOWED)
-        allowed = son_launch.allowed_tools(self.repo)
-        self.assertFalse([r for r in allowed if "push" in r or r.startswith("Bash(gh")])
 
     def test_g64_the_head_pushes_and_opens_one_pr(self) -> None:
         self.answers["pr create"] = (0, "https://github.com/o/r/pull/7\n")
@@ -350,6 +341,15 @@ class HandoverTests(unittest.TestCase):
         self.assertFalse(head_publish.merge_pr(self.repo, "5", True, "main", False, self.runner)["merged"])
         self.assertEqual(head_publish.walkthrough_env(True), {"DTS2_WALKTHROUGH_READONLY": "1"})
         self.assertFalse([c for c in self.calls if c[1:3] == ["pr", "merge"]])
+
+    def test_g65_a_cancelled_check_counts_unless_a_newer_run_of_the_job_replaced_it(self) -> None:
+        old = {"workflowName": "CI", "name": "test", "conclusion": "CANCELLED", "startedAt": "2026-01-01T00:00:00Z"}
+        new = {**old, "conclusion": "SUCCESS", "startedAt": "2026-01-01T00:05:00Z"}
+        self.assertEqual(head_publish.check_blockers([old, new]), [])
+        self.assertTrue(head_publish.check_blockers([old]))
+        self.assertTrue(head_publish.check_blockers([old, {**new, "workflowName": "Other"}]))
+        self.assertTrue(head_publish.check_blockers([old, {**new, "conclusion": "FAILURE"}]))
+        self.assertTrue(head_publish.check_blockers([new, {**old, "startedAt": "2026-01-01T00:09:00Z"}]))
 
     def test_g65_an_unreadable_pr_fails_closed(self) -> None:
         self.answers["pr view"] = (1, "")

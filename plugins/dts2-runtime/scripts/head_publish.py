@@ -30,9 +30,10 @@ from typing import Any, Callable, Final
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _load  # noqa: E402
 import state_io  # noqa: E402
-from approvals import is_human_approved  # noqa: E402
+from approvals import full_auto, is_human_approved  # noqa: E402
 from model_call import read_block  # noqa: E402
 from proc import binary  # noqa: E402
+from policy_gate import WORKFLOW_DIR  # noqa: E402
 from protected import diff_touches_protected, park_decision  # noqa: E402
 from son_launch import allowed_env, scrub_env  # noqa: E402
 
@@ -86,6 +87,10 @@ def run_tool(argv: list[str], cwd: Path) -> tuple[int, str]:
 
 def git(repo: Path, *args: str, runner: Runner = run_tool) -> tuple[int, str]:
     return runner([*binary("DTS2_GIT_BIN", "git"), *args], repo)
+
+
+MAX_LISTED_CHECKS: Final[int] = 100
+PR_HINT: Final[str] = "check `gh auth status` and that `origin` is a GitHub repository"
 
 
 def gh(repo: Path, *args: str, runner: Runner = run_tool) -> tuple[int, str]:
@@ -142,7 +147,7 @@ def publish_lane(repo: Path, lane: str, branch: str, base: str, title: str, body
         return {"ok": True, "pr": held["number"], "state": held.get("state"), "adopted": True}
     code, out = gh(repo, "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", body, runner=runner)
     return {"ok": code == 0, "pr": out.strip().rsplit("/", 1)[-1] if code == 0 else None, "adopted": False,
-            **({} if code == 0 else {"reason": f"gh pr create failed: {out.strip()[:200]}"})}
+            **({} if code == 0 else {"reason": f"gh pr create failed: {out.strip()[:200] or PR_HINT}"})}
 
 
 def check_state(item: dict[str, Any]) -> str:
@@ -153,10 +158,20 @@ def check_state(item: dict[str, Any]) -> str:
     return "pending" if value in PENDING_STATES else "bad"
 
 
+def current_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`checks` without a cancelled one that a newer run of the same job in the same workflow replaced."""
+    def replaced(old: dict[str, Any]) -> bool:
+        return str(old.get("conclusion")).upper() == "CANCELLED" and bool(old.get("workflowName")) and any(
+            (new.get("workflowName"), new.get("name")) == (old["workflowName"], old.get("name"))
+            and str(new.get("startedAt") or "") > str(old.get("startedAt") or "") for new in checks)
+    return [check for check in checks if not replaced(check)]
+
+
 def check_blockers(checks: list[dict[str, Any]]) -> list[str]:
     """Zero reported checks is red, not green (G-65)."""
     if not checks:
         return ["no checks reported on the PR; zero checks counts as red"]
+    checks = current_checks(checks)
     states: list[str] = [check_state(c) for c in checks]
     problems: list[str] = []
     if "bad" in states:
@@ -169,12 +184,14 @@ def check_blockers(checks: list[dict[str, Any]]) -> list[str]:
 def merge_blockers(facts: dict[str, Any], default_branch: str, deploys_production: bool, pr: str,
                    repo: Path | None = None) -> list[str]:
     """Every reason the head must not merge this PR unattended; an empty list means the preconditions hold."""
-    problems: list[str] = check_blockers(list(facts.get("checks") or []))
-    if facts.get("base") == default_branch:
+    checks: list[dict[str, Any]] = list(facts.get("checks") or [])
+    full: bool = full_auto(repo)
+    problems: list[str] = [] if full and not checks and facts.get("has_ci") is False else check_blockers(checks)
+    if facts.get("base") == default_branch and not full:
         protected: bool = bool(facts.get("required_checks")) and facts.get("review") == "APPROVED"
         if not (protected or facts.get("merge_queue")):
             problems.append(f"{default_branch} needs required checks and a review, or a merge queue, before an unattended merge")
-    if deploys_production and not is_human_approved("merge", pr, repo):
+    if deploys_production and not full and not is_human_approved("merge", pr, repo):
         problems.append(f"merging PR {pr} deploys production; add \"{pr}\" under dts2_approvals.merge in .claude/settings.local.json")
     return problems
 
@@ -190,11 +207,15 @@ def pr_facts(repo: Path, pr: str, runner: Runner = run_tool) -> dict[str, Any]:
     rules_code, rules = gh(repo, "api", f"repos/{{owner}}/{{repo}}/rules/branches/{base}", runner=runner)
     listed: Any = json_of(rules) if rules_code == 0 else None
     contexts: Any = (protection or {}).get("required_status_checks") if isinstance(protection, dict) else None
+    flows_code, flows = gh(repo, "api", "repos/{owner}/{repo}/actions/workflows?per_page=100", runner=runner)
+    workflows: Any = json_of(flows) if flows_code == 0 else None
+    named: Any = workflows.get("workflows") if isinstance(workflows, dict) else None
     return {
+        "has_ci": any(isinstance(w, dict) and str(w.get("path", "")).startswith(WORKFLOW_DIR) for w in named) if isinstance(named, list) else None,
         "base": base, "head": view.get("headRefOid"), "checks": [c for c in view.get("statusCheckRollup") or [] if isinstance(c, dict)],
         "review": view.get("reviewDecision"), "required_checks": bool(contexts),
         "merge_queue": isinstance(listed, list) and any(isinstance(r, dict) and r.get("type") == "merge_queue" for r in listed),
-        "readable": code == 0,
+        "readable": bool(view.get("headRefOid")) and isinstance(view.get("statusCheckRollup"), list),
     }
 
 
@@ -206,6 +227,14 @@ def deploys_production(repo: Path) -> bool:
 def default_branch_of(repo: Path) -> str:
     """`merge: default_branch:` from .harness/config.yaml, as deploys_production reads it; "main" when unset."""
     return read_block(repo, MERGE_BLOCK).get(DEFAULT_BRANCH_KEY) or FALLBACK_BRANCH
+
+
+def full_auto_refusal(repo: Path, args: list[str]) -> list[str]:
+    """No hook sees the `gh` this script starts, so under full auto it asks the policy gate itself: merge-go for this head, protected
+    paths, every check."""
+    import policy_gate  # noqa: PLC0415 - it imports the guard, and only this path needs it
+    refusal: str | None = policy_gate.merge_refusal(args, repo)
+    return [] if refusal is None else [refusal]
 
 
 def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None = None, production: bool | None = None,
@@ -220,10 +249,17 @@ def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None 
     if not facts["readable"]:
         return {"ok": False, "merged": False, "blockers": [f"cannot read PR {pr}; failing closed"]}
     prod: bool = deploys_production(repo) if production is None else production
+    gated: bool = full_auto(repo) and not is_human_approved("merge", pr, repo)
+    if gated and not facts["checks"]:
+        facts["has_ci"] = False  # the policy gate below tells "no CI" from "CI has not started"
     blockers: list[str] = merge_blockers(facts, default_branch, prod, pr, repo)
+    if len(facts["checks"]) >= MAX_LISTED_CHECKS:
+        blockers.append("100 or more checks are listed, so the list may be cut short")
+    args: list[str] = ["pr", "merge", pr, "--merge", "--match-head-commit", str(facts["head"])]
+    if not blockers and gated:
+        blockers += full_auto_refusal(repo, args)
     if blockers:
         return {"ok": False, "merged": False, "blockers": blockers}
-    args: list[str] = ["pr", "merge", pr, "--merge", *(["--match-head-commit", str(facts["head"])] if facts["head"] else [])]
     code, out = gh(repo, *args, runner=runner)
     return {"ok": code == 0, "merged": code == 0, "blockers": [] if code == 0 else [out.strip()[:200]],
             "walkthrough_read_only": prod, "walkthrough_env": walkthrough_env(prod)}

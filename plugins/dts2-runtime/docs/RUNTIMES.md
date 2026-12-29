@@ -2,18 +2,20 @@
 
 Which runtimes the harness supports and the exit codes each one reports. It is for anyone running `dpp` or the headless runner outside plain Linux or macOS.
 
-`scripts/doctor.py` reports the platform, the sandbox tools (`bwrap`, `socat` on Linux), the auth method and the host. Use `doctor.py --prepare-sandbox` to prepare the tools and report any fallback. It also starts one real sandboxed process (a probe), because installed tools do not prove the sandbox can start; a failed probe is reported as the fallback. DPP preflight attempts preparation automatically and reports any fallback in the ledger and run status.
+Unattended runs and lane workers are not sandboxed by default: a command can reach anything your user account can. To turn Claude Code's OS sandbox on, set `opt_in: true` under `sandbox:` in `.harness/config.yaml`.
+
+`scripts/doctor.py` reports the platform, the auth method, the host and, with the sandbox turned on, the sandbox tools (`bwrap`, `socat` on Linux). With it on, `doctor.py --prepare-sandbox` prepares the tools and reports any fallback. It also starts one real sandboxed process (a probe), because installed tools do not prove the sandbox can start; a failed probe is reported as the fallback. DPP preflight then does the same and reports any fallback in the ledger and run status. A probe that passes does not rule out a failure later in the run: on some Linux machines single commands fail now and then.
 
 ## For people
 
-`dpp` runs on all of these. On native Windows it first needs your `unsafe_no_sandbox` approval. Run `scripts/doctor.py` to see what your machine supports.
+`dpp` runs on all of these. Run `scripts/doctor.py` to see what your machine supports.
 
-| Platform | Sandbox | What `dpp` needs |
+| Platform | Sandbox, when turned on | What `dpp` needs with it on |
 |---|---|---|
 | Linux | `bwrap` + `socat` | nothing extra |
 | macOS | `sandbox-exec` | nothing extra |
 | Native Windows | none (Claude Code has no OS sandbox there) | Preflight records a sandbox fallback, and `spawn` needs the `unsafe_no_sandbox` approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist, minimal env, `--setting-sources local` and the `settings.local.json` deny rules still apply |
-| WSL2 | `bwrap` + `socat` | nothing extra; recommended on Windows for full sandboxing |
+| WSL2 | `bwrap` + `socat` | nothing extra; the way to get a sandbox on a Windows machine |
 | T3 Code | that of the machine the session runs on | see below |
 
 ### Running in T3 Code
@@ -46,7 +48,7 @@ The last five profiles were written from public docs and never run, so each is `
 ## For agents
 
 - The exit-code table below must match `TIMEOUT_MAPPING` in `scripts/doctor.py`. `tests/test_batch11_report.py` fails when they differ, so change both together.
-- Run `lanes.py preflight` before spawning. It records the OS sandbox fallback on native Windows. Start sons through `lanes.py spawn`.
+- Run `lanes.py preflight` before spawning. With the sandbox turned on it records the OS sandbox fallback on native Windows. Start sons through `lanes.py spawn`.
 - In T3 Code, do not use T3's thread launch for sons. Use `lanes.py spawn`.
 - A T3 Code agent maps to dts2 profiles through `T3_AGENT_PROFILES` in `scripts/roster.py` (table above). Add a profile and its id together, and never write an account-specific T3 id into this repository.
 - `doctor.py` names the auth method and never prints its value. Keep it that way in anything you write.
@@ -60,7 +62,7 @@ The constants live in `scripts/doctor.py` (`TIMEOUT_MAPPING`); `tests/test_batch
 |---|---|---|---|---|
 | WSL | 124 | 137 | 143 | GNU `timeout`; same as Linux |
 | Docker | 124 | 137 | 143 | 137 is also the OOM kill; `docker stop` sends SIGTERM, then SIGKILL after its grace period |
-| Native Windows | none | none | none | no POSIX signals or `timeout`. DPP records the OS sandbox fallback |
+| Native Windows | none | none | none | no POSIX signals or `timeout`. With the sandbox turned on, DPP records the fallback |
 
 ## Team charter
 

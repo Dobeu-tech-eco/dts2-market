@@ -1,0 +1,37 @@
+name: release-gate
+
+# The one check that reads the pull request description, so an edit of the description reruns it alone.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Release gate (runtime change into main needs a plugin.json version bump)
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          if [ "$PR_AUTHOR" != "dependabot[bot]" ]; then
+            python3 plugins/dts2-runtime/scripts/release-gate.py --base "origin/$BASE_REF" --pr-body "$RUNNER_TEMP/pr-body.md"
+          else
+            python3 plugins/dts2-runtime/scripts/release-gate.py --base "origin/$BASE_REF"
+          fi

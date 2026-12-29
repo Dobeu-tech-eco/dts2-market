@@ -73,8 +73,27 @@ def synced_plugin(folder: Path) -> dict[str, str]:
 
 def synced_plugins(claude_home: Path) -> list[dict[str, str]]:
     root: Path = claude_home / "plugins" / "synced"
-    folders: list[Path] = sorted(p for p in root.glob("*/*") if p.is_dir()) if root.exists() else []
-    return [synced_plugin(f) for f in folders]
+    found: dict[str, dict[str, str]] = {}
+    for account in sorted(p for p in root.glob("*") if p.is_dir()):
+        listed: set[str] | None = listed_plugins(account)
+        for folder in sorted(p for p in account.glob("*") if p.is_dir()):
+            if listed is None or load_json(folder.with_suffix(".meta.json")).get("server_plugin_id") in listed:
+                plugin: dict[str, str] = synced_plugin(folder)
+                if plugin["id"] not in found or plugin["preference"] == REQUIRED_PREFERENCE:  # a required copy wins over an optional one
+                    found[plugin["id"]] = plugin
+    return list(found.values())
+
+
+def listed_plugins(account: Path) -> set[str] | None:
+    """The plugin ids the account's manifest.json lists; None without a readable list. Folders of plugins that were removed can stay on disk."""
+    try:
+        manifest: object = load_json(account / "manifest.json")
+    except (OSError, ValueError):
+        manifest = {}
+    rows: object = manifest.get("plugins") if isinstance(manifest, dict) else None
+    if not isinstance(rows, list):
+        return None
+    return {str(row.get("pluginId")) for row in rows if isinstance(row, dict)}
 
 
 def agent_count(plugin_root: Path) -> int:

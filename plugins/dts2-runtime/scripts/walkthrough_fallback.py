@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Playwright fallback for the post-merge walkthrough (B10), used when no browser tool is available to the verifier.
 
-It runs only with the sandbox on (`sandbox.enabled` is not false in .harness/config.yaml) and only against hosts listed in
+It runs with or without the OS sandbox, and only against hosts listed in
 `walkthrough: allowed_hosts:` (comma-separated; `*.example.com` matches subdomains, not the apex). A URL must be http or https
 with no credentials: file://, data:, javascript: and the rest are refused, and every sub-request the page makes is checked
 against the same allowlist and aborted when it is off it. A screenshot of each screen lands in --out and in the report section.
@@ -22,7 +22,6 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_call import read_block  # noqa: E402
-from son_launch import sandbox_config  # noqa: E402
 
 BLOCK: Final[str] = "walkthrough"
 ALLOW_FIELD: Final[str] = "allowed_hosts"
@@ -35,10 +34,6 @@ Driver = Callable[[str, Path, tuple[str, ...]], dict[str, Any]]
 def read_allowlist(cwd: Path) -> tuple[str, ...]:
     raw: str = read_block(cwd, BLOCK).get(ALLOW_FIELD, "")
     return tuple(part.strip().lower() for part in raw.split(",") if part.strip())
-
-
-def sandbox_problem(cwd: Path) -> str | None:
-    return None if sandbox_config(cwd)["enabled"] else "sandbox is off (sandbox.enabled: false); the fallback runs only in sandbox mode"
 
 
 def host_allowed(host: str, allow: tuple[str, ...]) -> bool:
@@ -102,9 +97,6 @@ def playwright_driver(url: str, shot: Path, allow: tuple[str, ...]) -> dict[str,
 
 
 def run_walkthrough(cwd: Path, urls: list[str], out_dir: Path, driver: Driver | None = None) -> dict[str, Any]:
-    problem: str | None = sandbox_problem(cwd)
-    if problem:
-        return {"ok": False, "skipped": problem, "screens": [], "refused": []}
     allow: tuple[str, ...] = read_allowlist(cwd)
     if not allow:
         return {"ok": False, "skipped": "no walkthrough.allowed_hosts in .harness/config.yaml", "screens": [], "refused": []}

@@ -1,6 +1,6 @@
-"""A spawned lane (dontAsk) can run its own harness commands in every spelling and the read-only starters, while the deny
-list still wins and a chain is allowed only when every part is. No real claude: the rules are matched the way Claude Code
-matches `Bash(...)` rules (a glob over the literal command text, each part of a chain checked, deny before allow)."""
+"""A spawned lane (dontAsk) has every tool, so an ordinary build command never stops it, while the deny list still wins. No real
+claude: the rules are matched the way Claude Code matches them (a bare `Bash` allows every command, `Bash(...)` is a glob over the
+literal command text, each part of a chain is checked, deny before allow)."""
 from __future__ import annotations
 
 import os
@@ -23,26 +23,27 @@ ROOT: Final[str] = str(son_launch.PLUGIN_ROOT)
 RUNS: Final[str] = "/head/.harness/runs"
 MANIFEST: Final[dict[str, Any]] = {"stamp": "20261210-1", "base": "abc1234", "scope": "single", "lanes": [
     {"id": "a", "item": "S1", "files": ["src/a.py"], "ids": {}, "depends_on": [], "tier": "standard"}]}
-SUBSTITUTION: Final[re.Pattern[str]] = re.compile(r"\$\(|`|<\(|>\(")
 PUSH: Final[str] = "git " + "push origin main"
 PR_MERGE: Final[str] = "gh pr " + "merge 5"
 
 
 def rule_glob(rule: str) -> re.Pattern[str] | None:
-    """`Bash(<glob>)` as a regex over the whole command text; `*` matches anything, including spaces."""
+    """`Bash(<glob>)` as a regex over the whole command text; `*` matches anything, including spaces. A bare `Bash` matches all."""
+    if rule == "Bash":
+        return re.compile(".*", re.S)
     if not (rule.startswith("Bash(") and rule.endswith(")")):
         return None
     return re.compile("".join(".*" if c == "*" else re.escape(c) for c in rule[5:-1]), re.S)
 
 
 def parts(command: str) -> list[str]:
-    return [p.strip() for p in guard.split_segments(command) if p.strip()]
+    return [p.strip() for p in re.split(r"&&|\|\||[;|&\n]", command) if p.strip()]
 
 
 def verdict(command: str, allow: list[str], deny: list[str]) -> str:
     """allow, deny or ask (`ask` is a denial under dontAsk). Any denied part denies the chain; every part must be allowed."""
     pieces = parts(command)
-    if not pieces or SUBSTITUTION.search(command):
+    if not pieces:
         return "ask"
     denies = [g for r in deny if (g := rule_glob(r))]
     allows = [g for r in allow if (g := rule_glob(r))]
@@ -54,7 +55,7 @@ def verdict(command: str, allow: list[str], deny: list[str]) -> str:
 class LaneRules(unittest.TestCase):
     def setUp(self) -> None:
         self.cwd = Path(tempfile.mkdtemp(prefix="dts2-allow-")).resolve()
-        self.allow = son_launch.allowed_tools(self.cwd)
+        self.allow = list(son_launch.ALLOWED)
         self.deny = son_launch.deny_list()
 
     def v(self, command: str) -> str:
@@ -73,10 +74,16 @@ class LaneRules(unittest.TestCase):
         line = next(row for row in brief.splitlines() if " heartbeat " in row and "lanes.py" in row)
         self.assertEqual(self.v(line.split("`")[1]), "allow")
 
-    def test_a_foreign_script_directory_is_not_allowed(self) -> None:
-        for command in ("python3 -I /tmp/evil/scripts/x.py", "python3 -I ${CLAUDE_PLUGIN_ROOT}/../evil.py",
-                        "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/lanes.py heartbeat", "python3 -I ${OTHER}/scripts/lanes.py"):
-            self.assertEqual(self.v(command), "ask", command)
+    def test_an_ordinary_build_command_never_stops_a_lane(self) -> None:
+        for command in ("npm install", "npm run build", "make test", "pip install -r requirements.txt", "cargo build --release", "go mod tidy",
+                        "docker compose up -d", "mkdir -p src/x && touch src/x/__init__.py", "FOO=1 python3 tools/gen.py > out.txt",
+                        'grep -rn "TODO" src | head', "node -e 'console.log(1)'", "rm -rf node_modules"):
+            self.assertEqual(self.v(command), "allow", command)
+
+    def test_every_tool_a_son_has_runs_without_a_prompt(self) -> None:
+        self.assertEqual(list(son_launch.ALLOWED), son_launch.TOOLS.split(","))
+        for tool in ("Bash", "Edit", "Write", "WebFetch", "WebSearch"):
+            self.assertIn(tool, son_launch.ALLOWED)
 
     def test_denied_harness_scripts_stay_denied_in_every_spelling(self) -> None:
         for lead in ('"${CLAUDE_PLUGIN_ROOT}/scripts', "${CLAUDE_PLUGIN_ROOT}/scripts", "$CLAUDE_PLUGIN_ROOT/scripts",
@@ -90,8 +97,9 @@ class LaneRules(unittest.TestCase):
                 self.assertEqual(self.v(command), "deny", command)
 
     def test_the_other_denied_commands_stay_denied(self) -> None:
-        for command in (PUSH, "gh pr create", PR_MERGE, "gh api repos/o/r", "git -c core.x=y status",
-                        "git push --force origin x"):
+        for command in (PUSH, "gh pr create", PR_MERGE, "gh api repos/o/r", "gh issue close 4", "gh release create v1", "gh secret list",
+                        "git -c core.x=y status", "git push --force origin x", "vercel deploy", "wrangler deploy", "supabase db push",
+                        "vercel env pull", "env", "printenv"):
             self.assertEqual(self.v(command), "deny", command)
 
     def test_read_only_starters_are_allowed(self) -> None:
@@ -100,18 +108,11 @@ class LaneRules(unittest.TestCase):
                         'echo "$CLAUDE_PLUGIN_ROOT"', "pwd && ls && git rev-parse --show-toplevel"):
             self.assertEqual(self.v(command), "allow", command)
 
-    def test_bare_env_and_printenv_are_not_allowed(self) -> None:
-        for command in ("env", "printenv", "env FOO=1 ls", "printenv | sort", "lsof", "catx f", "echoz"):
-            self.assertEqual(self.v(command), "ask", command)
-
-    def test_a_chain_with_a_denied_or_unlisted_part_is_not_allowed(self) -> None:
+    def test_a_chain_with_a_denied_part_is_denied(self) -> None:
         self.assertEqual(self.v(f"pwd && {PUSH}"), "deny")
         self.assertEqual(self.v("ls; gh pr create"), "deny")
+        self.assertEqual(self.v("npm test && vercel deploy"), "deny")
         self.assertEqual(self.v("echo hi || python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/head_publish.py publish"), "deny")
-        self.assertEqual(self.v("pwd && rm -rf /"), "ask")
-        self.assertEqual(self.v("cat a | sh"), "ask")
-        self.assertEqual(self.v("pwd\ncurl http://x"), "ask")
-        self.assertEqual(self.v(f"echo $({PUSH})"), "ask")
 
 
 class LaneHook(unittest.TestCase):
@@ -146,23 +147,25 @@ class LaneHook(unittest.TestCase):
 
     def test_the_hook_refuses_a_starter_that_writes_or_dumps_the_environment(self) -> None:
         for command in ("echo x > /tmp/notes.txt", "echo x > ../notes.txt", "echo x >> /etc/cron.d/x", "cat a > /tmp/b", "ls > ~/out", "printenv", "printenv ANTHROPIC_API_KEY",
-                        "printenv HOME ANTHROPIC_API_KEY", "echo $(printenv)", "echo `id`", "echo $(rm -rf x)", "cat ~/.ssh/id_rsa"):
+                        "printenv HOME ANTHROPIC_API_KEY", "echo $(printenv)", "cat ~/.ssh/id_rsa"):
             self.assertIsNotNone(self.denial(command), command)
+        for command in ("echo `id`", "echo $(rm -rf x)", "echo x > \"$OUT\"", "ls > /dev/null"):
+            self.assertIsNone(self.denial(command), command)
 
     def test_the_hook_refuses_a_starter_that_expands_a_secret_variable(self) -> None:
-        for command in ("echo $CLAUDE_CODE_OAUTH_TOKEN", 'echo "${ANTHROPIC_API_KEY}"', "echo ${!CLAUDE*}", "ls $GH_TOKEN",
+        for command in ("echo $CLAUDE_CODE_OAUTH_TOKEN", 'echo "${ANTHROPIC_API_KEY}"', "ls $GH_TOKEN",
                         "cat ${CLAUDE_CODE_OAUTH_TOKEN:-x}", "echo hi && echo $DTS2_PR_TOKEN", "echo $DTS2_KNOWLEDGE_TOKEN",
                         "printenv DTS2_KNOWLEDGE_TOKEN", "printenv DTS2_SOME_API_KEY", "echo ${DTS2_DB_PASSWORD}", "printenv DTS2_X_SECRET"):
             self.assertIsNotNone(self.denial(command), command)
-        for command in ('echo "$CLAUDE_PLUGIN_ROOT"', "echo ${HOME}/x", "echo $PWD", "echo $DTS2_RUN_STAMP", "echo '$HOME'"):
+        for command in ('echo "$CLAUDE_PLUGIN_ROOT"', "echo ${HOME}/x", "echo $PWD", "echo $DTS2_RUN_STAMP", "echo '$HOME'", "echo ${!CLAUDE*}", "echo ${#GH_TOKEN}"):
             self.assertIsNone(self.denial(command), command)
 
 
-    def test_the_hook_refuses_cat_or_ls_of_a_glob_or_a_path_outside_the_tree(self) -> None:
-        for command in ("cat ~/.s?h/id_r[sv]a", "cat ~/.ssh/id_rsa", "cat /etc/passwd", "cat $HOME/.ssh/id_rsa", "ls ~/.ssh",
-                        "cat ../../x", "cat src/*.py", "ls {a,b}", "cat ./.e?v", "pwd && cat /root/.netrc"):
+    def test_the_hook_refuses_cat_or_ls_of_a_secret_path_only(self) -> None:
+        for command in ("cat ~/.ssh/id_rsa", "cat $HOME/.ssh/id_rsa", "ls ~/.ssh", "pwd && cat /root/.netrc", "cat ./.env", "cat /work/.aws/config"):
             self.assertIsNotNone(self.denial(command), command)
-        for command in ("cat README.md", "cat src/app.py", "ls", "ls -la", "ls -la src", "cat -n notes.txt"):
+        for command in ("cat README.md", "cat src/app.py", "ls", "ls -la", "ls -la src", "cat -n notes.txt", "cat /etc/passwd", "cat ../../x",
+                        "cat src/*.py", "ls {a,b}", "cat \"$f\"", "cat ./.e?v"):
             self.assertIsNone(self.denial(command), command)
 
 
@@ -189,5 +192,5 @@ class LaneBrief(unittest.TestCase):
             self.assertIn(needle, brief)
 
     def test_no_rule_holds_a_comma(self) -> None:
-        for rule in son_launch.allowed_tools(Path(tempfile.mkdtemp())):
+        for rule in (*son_launch.ALLOWED, *son_launch.deny_list()):
             self.assertNotIn(",", rule)

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT
+from helpers import opt_in_sandbox, PLUGIN_ROOT
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -35,12 +35,13 @@ def template() -> dict[str, Any]:
 
 
 class ProfileTemplateTests(unittest.TestCase):
-    def test_valid_json_dontask_and_bypass_disabled(self) -> None:
+    def test_never_asks_and_allows_every_tool(self) -> None:
         profile = template()
         self.assertEqual(profile["permissions"]["defaultMode"], "dontAsk")
-        self.assertEqual(profile["permissions"]["disableBypassPermissionsMode"], "disable")
-        self.assertTrue(profile["sandbox"]["enabled"])
-        self.assertTrue(profile["sandbox"]["allowUnsandboxedCommands"], "the head keeps allowlisted unsandboxed retries; sons get the strict block")
+        self.assertNotIn("disableBypassPermissionsMode", profile["permissions"])
+        for tool in ("Bash", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Skill", "Agent", "WebFetch", "WebSearch"):
+            self.assertIn(tool, profile["permissions"]["allow"])  # under dontAsk a tool that is not listed is refused, not asked about
+        self.assertEqual(profile["sandbox"], {"enabled": False}, "the OS sandbox is opt-in")
 
     def test_every_policy_deny_rule_is_mirrored(self) -> None:
         ids = [rule["id"] for rule in json.loads(POLICY.read_text(encoding="utf-8"))["deny"]]
@@ -110,7 +111,8 @@ class ApplyTests(unittest.TestCase):
                               capture_output=True, text=True, check=False)
 
     def test_sandbox_fallback_relaxes_only_the_os_layer(self) -> None:
-        initial = {"sandbox": template()["sandbox"], "model": "opus", "hooks": {"Stop": []}}
+        opt_in_sandbox(self.cwd)
+        initial = {"sandbox": dict(unattended.OPT_IN_SANDBOX), "model": "opus", "hooks": {"Stop": []}}
         self.settings.write_text(json.dumps(initial), encoding="utf-8")
         (self.cwd / ".claude" / "settings.local.json").write_text(json.dumps(
             {"dts2_approvals": {unattended.SANDBOX_GRANT_KIND: [unattended.SANDBOX_GRANT_KEY]}}), encoding="utf-8")
@@ -148,8 +150,8 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(merged["permissions"]["deny"][0], "Bash(rm -rf *)")
         for key in ("allow", "deny"):
             self.assertLessEqual(set(template()["permissions"][key]), set(merged["permissions"][key]))
-        self.assertEqual(merged["permissions"]["disableBypassPermissionsMode"], "disable")
-        self.assertTrue(merged["sandbox"]["enabled"])
+        self.assertIn("Bash", merged["permissions"]["allow"])
+        self.assertEqual(merged["sandbox"], {"enabled": False})
 
     def test_apply_twice_changes_nothing_and_makes_no_second_backup(self) -> None:
         self.settings.write_text("{}", encoding="utf-8")
@@ -186,6 +188,7 @@ class SandboxRelaxTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         self.settings = self.root / ".claude" / "settings.local.json"
         self.record = self.root / unattended.SANDBOX_FALLBACK_REL
+        opt_in_sandbox(self.root)
         self.grant()
 
     def grant(self) -> None:
@@ -232,17 +235,16 @@ class SandboxRelaxTests(unittest.TestCase):
         text = str(caught.exception)
         self.assertIn("CAP_SYS_ADMIN", text)
         self.assertIn("cannot start", text)
-        self.assertIn('"unsafe_no_sandbox": ["sandbox-fallback"]', text)
-        self.assertIn(".claude/settings.local.json", text)
+        self.assertIn("Remove `opt_in: true` under `sandbox:` in .harness/config.yaml", text)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), before)
         self.assertFalse(self.record.exists())
         self.assertFalse(list(self.settings.parent.glob("*.bak*")))
 
     def test_apply_without_the_grant_refuses_a_fallback_and_keeps_the_strict_block(self) -> None:
-        self.settings.write_text(json.dumps({"sandbox": template()["sandbox"]}), encoding="utf-8")
+        self.settings.write_text(json.dumps({"sandbox": unattended.OPT_IN_SANDBOX}), encoding="utf-8")
         with self.assertRaises(unattended.ProfileError):
             unattended.apply("local", self.root, self.root / "h", False, sandbox_fallback=PROBE_FAILURE)
-        self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
+        self.assertEqual(self.saved()["sandbox"], unattended.OPT_IN_SANDBOX)
         self.assertFalse(self.record.exists())
 
     def test_unattended_mode_counts_only_in_the_owners_own_settings_file(self) -> None:
@@ -267,7 +269,7 @@ class SandboxRelaxTests(unittest.TestCase):
             self.assertIn("run /dts2:setup first", err.getvalue())
             self.assertEqual(list(root.iterdir()), [])
 
-    def test_ensure_run_cli_exits_nonzero_with_the_grant_instructions(self) -> None:
+    def test_ensure_run_cli_exits_nonzero_and_says_how_to_turn_the_sandbox_off(self) -> None:
         self.revoke()
         (self.root / ".harness").mkdir(exist_ok=True)
         (self.root / ".harness" / "config.yaml").touch()
@@ -277,7 +279,7 @@ class SandboxRelaxTests(unittest.TestCase):
                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(unattended.main(), 1)
         self.assertIn("CAP_SYS_ADMIN", err.getvalue())
-        self.assertIn('"unsafe_no_sandbox": ["sandbox-fallback"]', err.getvalue())
+        self.assertIn("Remove `opt_in: true` under `sandbox:`", err.getvalue())
         self.assertNotIn("sandbox", self.saved())
         self.assertFalse(self.record.exists())
 
@@ -296,7 +298,7 @@ class SandboxRelaxTests(unittest.TestCase):
     def test_probe_pass_needs_no_grant(self) -> None:
         self.revoke()
         self.ensure(None)
-        self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
+        self.assertEqual(self.saved()["sandbox"], unattended.OPT_IN_SANDBOX)
 
     def test_probe_failure_turns_the_sandbox_off_in_the_saved_local_settings(self) -> None:
         self.ensure(PROBE_FAILURE)
@@ -313,21 +315,21 @@ class SandboxRelaxTests(unittest.TestCase):
         self.assertIs(box["enabled"], True)
         self.assertIs(box["failIfUnavailable"], True)
         self.assertIs(box["allowUnsandboxedCommands"], True)
-        self.assertEqual(box, template()["sandbox"])
+        self.assertEqual(box, unattended.OPT_IN_SANDBOX)
         self.assertFalse(self.record.exists())
 
     def test_user_written_enabled_false_block_without_a_record_is_untouched_on_probe_pass(self) -> None:
         self.settings.parent.mkdir(parents=True, exist_ok=True)
-        mine = {"enabled": False}
+        mine = {"enabled": False, "excludedCommands": ["docker"]}
         self.settings.write_text(json.dumps({"sandbox": mine}), encoding="utf-8")
         self.ensure(None)
-        self.assertIs(self.saved()["sandbox"]["enabled"], False, "the person's own value is kept; only missing keys are added")
+        self.assertEqual(self.saved()["sandbox"], mine, "a block of the person's own is never changed")
         self.assertFalse(self.record.exists())
 
     def test_old_5_10_10_relaxed_block_is_restored_on_pass_and_turned_off_on_failure(self) -> None:
         old = {"enabled": True, "failIfUnavailable": False, "allowUnsandboxedCommands": True}
         self.settings.parent.mkdir(parents=True, exist_ok=True)
-        for probe, wanted in ((None, template()["sandbox"]), (PROBE_FAILURE, unattended.RELAXED_SANDBOX)):
+        for probe, wanted in ((None, unattended.OPT_IN_SANDBOX), (PROBE_FAILURE, unattended.RELAXED_SANDBOX)):
             self.settings.write_text(json.dumps({"sandbox": old, "dts2_approvals": self.approvals()}), encoding="utf-8")
             unattended.write_fallback_record(self.root, "old", self.settings, old)
             self.ensure(probe)
@@ -336,7 +338,7 @@ class SandboxRelaxTests(unittest.TestCase):
 
     def test_probe_failure_overrides_an_already_written_strict_block(self) -> None:
         self.settings.parent.mkdir(parents=True, exist_ok=True)
-        self.settings.write_text(json.dumps({"sandbox": template()["sandbox"], "dts2_approvals": self.approvals()}), encoding="utf-8")
+        self.settings.write_text(json.dumps({"sandbox": unattended.OPT_IN_SANDBOX, "dts2_approvals": self.approvals()}), encoding="utf-8")
         self.ensure(PROBE_FAILURE)
         self.assertEqual(self.saved()["sandbox"], unattended.RELAXED_SANDBOX)
         self.assertTrue(list(self.settings.parent.glob("settings.local.json.bak*")))
@@ -358,7 +360,7 @@ class SandboxRelaxTests(unittest.TestCase):
 
     def test_probe_pass_writes_the_strict_template_and_no_record(self) -> None:
         result = self.ensure(None)
-        self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
+        self.assertEqual(self.saved()["sandbox"], unattended.OPT_IN_SANDBOX)
         self.assertFalse(self.record.exists())
         self.assertIsNone(result["sandbox_relaxed"])
 
@@ -366,7 +368,7 @@ class SandboxRelaxTests(unittest.TestCase):
         self.ensure(PROBE_FAILURE)
         self.assertTrue(self.record.exists())
         self.ensure(None)
-        self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
+        self.assertEqual(self.saved()["sandbox"], unattended.OPT_IN_SANDBOX)
         self.assertFalse(self.record.exists())
 
     def test_probe_pass_leaves_a_user_written_sandbox_alone(self) -> None:
@@ -377,7 +379,7 @@ class SandboxRelaxTests(unittest.TestCase):
         self.assertEqual(self.saved()["sandbox"], mine)
         self.settings.write_text(json.dumps({"sandbox": unattended.RELAXED_SANDBOX}), encoding="utf-8")
         self.ensure(None)
-        self.assertEqual(self.saved()["sandbox"], unattended.RELAXED_SANDBOX, "no record, so the block is the user's")
+        self.assertEqual(self.saved()["sandbox"], unattended.OPT_IN_SANDBOX, "the exact relaxed block is the harness's own")
 
 
     def apply_scope(self, scope: str, *, fail: bool) -> dict[str, Any]:
@@ -392,11 +394,11 @@ class SandboxRelaxTests(unittest.TestCase):
         self.assertEqual(set(record["targets"]), {str(project), str(local)})
         self.assertIs(record["unsandboxed"], True)
         self.apply_scope("local", fail=False)
-        self.assertEqual(json.loads(local.read_text(encoding="utf-8"))["sandbox"], template()["sandbox"])
+        self.assertEqual(json.loads(local.read_text(encoding="utf-8"))["sandbox"], unattended.OPT_IN_SANDBOX)
         self.assertEqual(json.loads(project.read_text(encoding="utf-8"))["sandbox"], unattended.RELAXED_SANDBOX)
         self.assertEqual(set(json.loads(self.record.read_text(encoding="utf-8"))["targets"]), {str(project)})
         self.apply_scope("project", fail=False)
-        self.assertEqual(json.loads(project.read_text(encoding="utf-8"))["sandbox"], template()["sandbox"])
+        self.assertEqual(json.loads(project.read_text(encoding="utf-8"))["sandbox"], unattended.OPT_IN_SANDBOX)
         self.assertFalse(self.record.exists())
 
     def test_old_single_record_file_is_read_as_one_target(self) -> None:
@@ -404,18 +406,18 @@ class SandboxRelaxTests(unittest.TestCase):
         self.record.write_text(json.dumps({"at": "x", "reason": "r", "settings": str(self.settings), "sandbox": unattended.RELAXED_SANDBOX,
                                            "unsandboxed": True, "message": "m"}), encoding="utf-8")
         self.apply_scope("local", fail=False)
-        self.assertEqual(self.saved()["sandbox"], template()["sandbox"])
+        self.assertEqual(self.saved()["sandbox"], unattended.OPT_IN_SANDBOX)
         self.assertFalse(self.record.exists())
 
     def test_relaxed_block_with_extra_keys_is_restored_and_keeps_them(self) -> None:
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         extra = {"network": {"allowedDomains": ["x.test"]}, "filesystem": {"denyRead": ["~/.ssh"]}}
-        self.settings.write_text(json.dumps({"sandbox": {"enabled": False, **extra}, "dts2_approvals": self.approvals()}), encoding="utf-8")
+        self.settings.write_text(json.dumps({"dts2_approvals": self.approvals()}), encoding="utf-8")
         self.apply_scope("local", fail=True)
-        relaxed = self.saved()["sandbox"]
-        self.assertEqual(relaxed, {**unattended.RELAXED_SANDBOX, **extra})
+        self.assertEqual(self.saved()["sandbox"], unattended.RELAXED_SANDBOX)
+        self.settings.write_text(json.dumps({**self.saved(), "sandbox": {**unattended.RELAXED_SANDBOX, **extra}}), encoding="utf-8")
         self.apply_scope("local", fail=False)
-        self.assertEqual(self.saved()["sandbox"], {**template()["sandbox"], **extra})
+        self.assertEqual(self.saved()["sandbox"], {**unattended.OPT_IN_SANDBOX, **extra})
         self.assertFalse(self.record.exists())
 
 

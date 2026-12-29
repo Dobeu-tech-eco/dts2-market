@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from typing import Any
@@ -131,6 +132,26 @@ class InventoryTest(unittest.TestCase):
 
     def test_usage_in_inventory(self) -> None:
         self.assertEqual(self.audit()["usage"]["holocron"], 5)
+
+    def test_folders_the_account_no_longer_lists_do_not_count(self) -> None:
+        tmp = str(make_tmp_home())
+        with self.subTest(home=tmp):
+            account = Path(tmp) / "plugins" / "synced" / "acct"
+            for folder, name, plugin_id in (("f1", "kept", "p1"), ("f2", "kept", "p1"), ("f3", "gone", "p2")):
+                (account / folder / ".claude-plugin").mkdir(parents=True)
+                (account / folder / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": name}))
+                (account / f"{folder}.meta.json").write_text(json.dumps({"server_plugin_id": plugin_id}))
+            (account / "manifest.json").write_text(json.dumps({"plugins": [{"pluginId": "p1", "name": "kept"}]}))
+            out = subprocess.run([sys.executable, "-I", str(PLUGIN_ROOT / "scripts" / "machine-prep.py"), "audit", "--claude-home", tmp, "--home", tmp],
+                                 capture_output=True, text=True, check=False)
+            found = json.loads(out.stdout)["inventory"]
+            self.assertEqual((found["syncedPluginsLoading"], found["syncedPluginsOnDisk"]), (["kept@synced"], 1))
+            (account / "f2.meta.json").write_text(json.dumps({"server_plugin_id": "p1", "installation_preference": "required"}))
+            for manifest in ('{"plugins": [{"pluginId": "p1"}]}', "{", "[]"):
+                (account / "manifest.json").write_text(manifest)
+                out = subprocess.run([sys.executable, "-I", str(PLUGIN_ROOT / "scripts" / "machine-prep.py"), "audit", "--claude-home", tmp, "--home", tmp],
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(json.loads(out.stdout)["inventory"]["syncedRequiredByOrg"], ["kept@synced"], manifest)
 
     def test_redundant_packs_detected_and_keep_is_most_used(self) -> None:
         packs = self.audit()["redundantAgentPacks"]

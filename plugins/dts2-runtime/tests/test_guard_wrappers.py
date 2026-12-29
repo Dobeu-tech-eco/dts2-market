@@ -22,10 +22,9 @@ class StripWrappersTest(unittest.TestCase):
                 words: list[str] = shlex.split(f"{prefix} git push --force")
                 self.assertEqual(guard.strip_wrappers(words), GIT_PUSH)
 
-    def test_env_wrapper_is_reported_as_seen(self) -> None:
-        seen: list[str] = []
-        guard.strip_wrappers(shlex.split("command env -i FOO=1 git push"), seen)
-        self.assertEqual(seen, ["command", "env"])
+    def test_env_with_no_command_is_kept(self) -> None:
+        self.assertEqual(guard.strip_wrappers(shlex.split("command env -i FOO=1")), ["env"])
+        self.assertEqual(guard.strip_wrappers(shlex.split("command env -i FOO=1 git push")), ["git", "push"])
 
     def test_timeout_still_swallows_its_value_flag(self) -> None:
         self.assertEqual(guard.strip_wrappers(shlex.split("timeout -s KILL 5 git push")), ["git", "push"])

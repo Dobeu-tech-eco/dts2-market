@@ -21,7 +21,7 @@ def _env_without_override() -> dict[str, str]:
 
 class PlatformChecks(unittest.TestCase):
     def test_windows_warns_with_guidance_never_parks(self) -> None:
-        with mock.patch.object(sys, "platform", "win32"):
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(doctor, "sandbox_opted_in", return_value=True):
             row = doctor.check_platform()
         self.assertEqual(row["status"], doctor.WARN)
         self.assertIn("sandbox fallback", row["detail"])
@@ -100,10 +100,10 @@ class ProbeSandbox(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertEqual(run.call_args.args[0][-2:], ["--", "/bin/true"])
 
-    def test_srt_is_preferred_when_present(self) -> None:
-        reason, run = self.probe("linux", ("bwrap", "unshare", "srt"), _done())
-        self.assertIsNone(reason)
-        self.assertEqual(run.call_args.args[0], ["/usr/bin/srt", "/bin/true"])
+    def test_a_separate_srt_does_not_answer_for_claude_codes_sandbox(self) -> None:
+        reason, run = self.probe("linux", ("bwrap", "unshare", "srt"), _done(1, "", "Operation not permitted"))
+        self.assertIn("Operation not permitted", reason or "")
+        self.assertEqual(run.call_args.args[0][0], "/usr/bin/bwrap")
 
     def test_bwrap_override_is_honoured(self) -> None:
         env = {**_env_without_override(), doctor.SANDBOX_OVERRIDE: "mybwrap"}
@@ -151,6 +151,7 @@ class PrepareSandboxProbes(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(sys, "argv", ["doctor.py", "--prepare-sandbox", "--json"]), contextlib.redirect_stdout(out), \
                 mock.patch.object(doctor, "prepare_sandbox", return_value="sandbox probe failed: boom"), \
+                mock.patch.object(doctor, "sandbox_opted_in", return_value=True), \
                 mock.patch.object(doctor, "run_checks", return_value=[]):
             doctor.main()
         rows = json.loads(out.getvalue())["checks"]

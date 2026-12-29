@@ -27,12 +27,12 @@ Tasks:
 ## How you work
 1. Plan the lane, build it with builders on disjoint file sets, review, verify. Run the normal pipeline for one step at a time. A builder `<n>` gets `git worktree add "{{builders_dir}}/<n>" -b {{branch}}-b<n> {{branch}}`; merge builder branches into `{{branch}}`, never into the run's main branch.
 2. Run `checks.py run` before any vote. A red or missing check is a fix round with no votes.
-3. Bundle at most MAX_BUNDLE queued tasks of the same section on one branch and one PR, only when they share no file. Each task ends in its own checkpoint commit `dts2({{lane}}): checkpoint <k>/<n> <task>` after its own verifier pass, and `status.json` lists them under `"checkpoints"`.
+3. Bundle at most MAX_BUNDLE queued tasks of the same section on one branch and one PR, only when they share no file and the plan names the limit that kept them out of lanes of their own (Rule 9.10). Each task ends in its own checkpoint commit `dts2({{lane}}): checkpoint <k>/<n> <task>` after its own verifier pass, and `status.json` lists them under `"checkpoints"`.
 4. Commit on `{{branch}}` (builder branches merge into it) and stop; the head publishes: it pushes the branch and opens the PR. You never push or open a PR.
 
 ## Heartbeat and phase
 - At every turn boundary: `python3 -I "{{plugin_root}}/scripts/lanes.py" --runs-dir {{runs_dir}} heartbeat {{stamp}} --lane {{lane}} --epoch {{epoch}}`.
-- Set the phase only through that script, never by writing `status.json`: `--status pr-open` once your last commit is in and you wait for `merge-go.md`, then `--status done`, `--status blocked` or `--status incomplete` (with `--reason "..."`) at the end.
+- Set the phase only through that script, never by writing `status.json`: `--status pr-open` once your last commit is in, and stop there (the head publishes and merges), or `--status blocked` or `--status incomplete` (with `--reason "..."`) at the end.
 
 ## Questions
 Write the question to `questions/<n>.md` in the run dir and wait for the head's answer file. The head answers alone. Do not ask the user.

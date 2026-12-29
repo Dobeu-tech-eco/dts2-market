@@ -9,6 +9,10 @@ file, or `grant()` in this script writes it for one of the entry points below:
 
 `merge_policy: ["auto-when-green"]` is a standing grant: the policy gate then lets a direct `gh pr merge <n> --merge --match-head-commit <sha>`
 through without a per-PR entry once the required checks are green (see policy_gate.py for the conditions).
+`merge_policy: ["full-auto"]` is the wider standing grant for unattended work. It covers the same merge, and also a base with no
+required checks (then every check on the head must be green), the default branch and migrations. The owner gives it by typing
+`/dts2:fullauto` in Claude Code (the UserPromptSubmit hook writes it) or by running `approvals.py full-auto on` in their own
+terminal. `/dts2:fullauto off` or `approvals.py full-auto off` takes it back.
 A `roadmap` entry is the 12-character scope key printed by `roadmap.py status`. No lock, by any route below, is granted until
 the setup gap pass has run for that key and no gap is open (`gap_research.py <repo> pass`; see `gap_research.lock_block`).
 Two ways in, both on the person's own input:
@@ -34,6 +38,7 @@ import json
 import io
 import os
 import re
+import subprocess
 import tempfile
 import sys
 import time
@@ -43,13 +48,14 @@ from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_io  # noqa: E402
-from hook_util import came_with_repo, git_tracks, in_git  # noqa: E402
+from hook_util import machine_prompt, came_with_repo, git_tracks, in_git  # noqa: E402
 
 MARKER_REL: Final[str] = ".claude/settings.local.json"
 APPROVALS_KEY: Final[str] = "dts2_approvals"
 KINDS: Final[tuple[str, ...]] = ("recorded_yes", "unsafe_no_sandbox", "blocked_pr_done", "lane_override", "merge", "merge_policy", "roadmap")
 MERGE_POLICY_KIND: Final[str] = "merge_policy"
 AUTO_WHEN_GREEN: Final[str] = "auto-when-green"
+FULL_AUTO: Final[str] = "full-auto"
 ACTOR_HUMAN: Final[str] = "human"
 ACTOR_AGENT_PREFIX: Final[str] = "agent:"
 SESSION_VAR: Final[str] = "CLAUDE_CODE_SESSION_ID"
@@ -108,9 +114,19 @@ def is_human_approved(kind: str, key: str, repo: Path | None = None) -> bool:
 
 
 def standing_auto_merge(repo: Path | None = None) -> bool:
-    """True when the person's standing grant `"merge_policy": ["auto-when-green"]` is in the human file. It lets the agent merge
-    directly, pinned to one exact head sha, once the required checks are green (GitHub auto-merge is never armed)."""
-    return is_human_approved(MERGE_POLICY_KIND, AUTO_WHEN_GREEN, repo)
+    """True when a standing grant of the person (`"merge_policy": ["auto-when-green"]` or `["full-auto"]`) is in the human file. It lets
+    the agent merge directly, pinned to one exact head sha, once the checks are green (GitHub auto-merge is never armed)."""
+    return is_human_approved(MERGE_POLICY_KIND, AUTO_WHEN_GREEN, repo) or full_auto(repo)
+
+
+def full_auto(repo: Path | None = None) -> bool:
+    """True when the person turned full auto on for this repo: a run then merges on its own, the default branch included. A session in a
+    linked worktree has the approval of its main checkout; a worker never has one."""
+    if is_human_approved(MERGE_POLICY_KIND, FULL_AUTO, repo):
+        return True
+    here: Path = repo if repo is not None else Path.cwd()
+    main: Path = here if os.environ.get("DTS2_SON") else main_checkout(here)
+    return main != here and is_human_approved(MERGE_POLICY_KIND, FULL_AUTO, main)
 
 
 def actor_label(session_id: str | None = None) -> str:
@@ -195,6 +211,32 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
         keys.append(str(key))
     table[kind] = keys
     data[APPROVALS_KEY] = table
+    if not write_table(path, data, existed):
+        return False
+    record_actor(kind, str(key), ACTOR_HUMAN, repo)
+    return True
+
+
+def revoke(repo: Path, kind: str, key: str) -> bool:
+    """Take `key` out of `kind` in the human file. True when it is not there afterwards. Anyone may take an approval back."""
+    check_kind(kind)
+    path: Path = human_marker_path(repo)
+    try:
+        data: Any = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+    table: Any = data.get(APPROVALS_KEY) if isinstance(data, dict) else None
+    keys: Any = table.get(kind) if isinstance(table, dict) else None
+    if not isinstance(keys, list) or str(key) not in [str(k) for k in keys]:
+        return True
+    table[kind] = [k for k in keys if str(k) != str(key)]
+    return write_table(path, data, True)
+
+
+def write_table(path: Path, data: dict[str, Any], existed: bool) -> bool:
+    """Replace the human file with `data` in one step, after a private backup of the old one. False when it cannot be written."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if existed:
         try:
@@ -209,8 +251,216 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     except OSError:
         Path(tmp).unlink(missing_ok=True)
         return False
-    record_actor(kind, str(key), ACTOR_HUMAN, repo)
     return True
+
+
+FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"\s*/dts2:fullauto(?:\s+(.*))?\Z", re.IGNORECASE | re.DOTALL)
+FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke", "disable", "disabled", "cancel", "false", "no", "0"})
+FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help", "h", "version"})
+PS_TIMEOUT_S: Final[int] = 3
+CLAUDE_PROCESS: Final[str] = "claude"
+# Claude Code started by its full path (`.../claude/versions/2.1.358`) or through Node: its process name says nothing, its first words do.
+CLAUDE_PATH: Final[re.Pattern[str]] = re.compile(r"/claude/versions/[\w.]+$|/claude$|/claude-code/\S+$")
+CLAUDE_HOSTS: Final[frozenset[str]] = frozenset({"remote-control", "rc", "daemon"})  # sub-commands that only host sessions
+FULL_AUTO_ON: Final[str] = (
+    "dts2: full auto is on for this repo, because the owner typed /dts2:fullauto. Do not ask for a plan, merge or default-branch approval: "
+    "merge each pull request yourself once every check on it is green. The hard stops still apply. The owner ends it with /dts2:fullauto off")
+FULL_AUTO_NESTED: Final[str] = (
+    "dts2: full auto was not turned on, because another agent started this session. The owner types /dts2:fullauto, or runs "
+    "`approvals.py full-auto on` in their own terminal")
+
+
+def turn_off_full_auto(repo: Path) -> str:
+    """Take the approval back and put the permission prompts back; the line to show."""
+    places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo), *linked_checkouts(repo))) if human_marker_path(place).exists()]
+    failed: list[Path] = [place for place in places if not revoke(place, MERGE_POLICY_KIND, FULL_AUTO)]
+    import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
+    changed: list[Path] = []
+    for place in places:
+        try:
+            changed += unattended.remove_profile(place)
+            unattended.drop_old_sandbox(place)  # an old block in the shared settings counts again once the local one is gone
+        except (OSError, ValueError, unattended.ProfileError):
+            failed = [*failed, *([] if place in failed else [place])]
+    by_hand: str = ", ".join(str(human_marker_path(place)) for place in failed)
+    if full_auto(repo):
+        return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" by hand from {by_hand or MARKER_REL}"
+    if failed:
+        return f"dts2: full auto is off for this repo, but {by_hand} could not be changed; check `{APPROVALS_KEY}`, `permissions` and `sandbox` there by hand"
+    line: str = "dts2: full auto is off for this repo"
+    if mode := unattended.prompts_off_by(repo):
+        return f"{line}. Its settings still have `defaultMode: {mode}`, which dts2 did not write, so Claude Code does not ask for permission here"
+    if changed:
+        line += ", and Claude Code asks for permission here again"
+    if any(path.name == "settings.json" for path in changed):
+        line += ". The unattended profile was also in .claude/settings.json, which the repo shares, so commit that change"
+    return line
+
+
+def main_checkout(repo: Path) -> Path:
+    """The checkout a linked worktree belongs to, or `repo`."""
+    if not any((folder / ".git").is_file() for folder in (repo, *repo.parents)):
+        return repo  # a linked worktree has a `.git` file; without one there is nothing to ask git
+    try:
+        done = subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+                              capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return repo
+    lines: list[str] = done.stdout.splitlines()
+    if done.returncode != 0 or len(lines) != 2 or Path(lines[1]).name != ".git" or Path(lines[1]).parent == Path(lines[0]):
+        return repo
+    return Path(lines[1]).parent
+
+
+def free_from_old_sandbox(repo: Path) -> None:
+    """The run that starts now needs a shell, and a sandbox block of an older dts2 can stop every command."""
+    import unattended  # noqa: PLC0415 - it imports this module
+    try:
+        unattended.drop_old_sandbox(repo)
+    except (OSError, ValueError, unattended.ProfileError):
+        return  # `ensure-run` reports a settings file it cannot read
+
+
+def linked_checkouts(repo: Path) -> list[Path]:
+    """Every checkout git knows for this repo, the main one included; empty when git gives no answer."""
+    try:
+        done = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [Path(line.partition(" ")[2]) for line in done.stdout.splitlines() if line.startswith("worktree ")]
+
+
+def status_line(repo: Path) -> str:
+    return f"dts2: full auto is {'on' if full_auto(repo) else 'off'} for this repo"
+
+
+def started_by_agent() -> bool:
+    """True when the prompt was not typed by the owner: this session's Claude Code runs under another Claude Code or another agent CLI,
+    was started from an agent's shell, or is a one-shot `claude -p`. True as well when `ps` gives no answer (not on Windows, which has
+    no `ps`): the owner can still use `approvals.py full-auto on`."""
+    if os.name == "nt":
+        return False
+    rows: list[str] = process_table("-A", "-o", "pid=,ppid=,comm=")
+    parents: dict[int, tuple[int, str]] = {}
+    for row in rows:
+        fields: list[str] = row.split(None, 2)
+        if len(fields) == 3 and fields[0].isdigit() and fields[1].isdigit():
+            parents[int(fields[0])] = (int(fields[1]), os.path.basename(fields[2].strip()))
+    if not parents:
+        return True
+    sessions: list[int] = []
+    inner: int = 0  # the Claude Code process seen last, going up
+    pid: int = os.getppid()
+    for _ in range(MAX_ANCESTORS):
+        if pid not in parents:
+            break
+        above, name = parents[pid]
+        words: list[str] = command_words(pid)
+        if name == CLAUDE_PROCESS or is_claude(words):
+            # `claude remote-control` and the background supervisor only host the session the owner types in, and a direct parent is a
+            # launcher (a version manager's `claude`): an agent starts Claude Code through a shell, which also leaves its marker.
+            if not hosts_sessions(words) and (not inner or parents[inner][0] != pid):
+                sessions.append(pid)
+            inner = pid
+        elif name.lower() in OTHER_AGENTS:
+            return True
+        pid = above
+    if not sessions:
+        return False
+    return len(sessions) > 1 or is_one_shot(command_words(sessions[0])) or started_in_agent_shell(sessions[0])
+
+
+def process_table(*args: str) -> list[str]:
+    """The lines `ps <args>` prints; empty when it cannot run."""
+    try:
+        return subprocess.run(["ps", *args], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def command_words(pid: int) -> list[str]:
+    """The arguments process `pid` was started with. Linux gives them one by one; elsewhere `ps` joins them, so a prompt is several words."""
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").rstrip("\0").split("\0")
+    except OSError:
+        return " ".join(process_table("-o", "args=", "-p", str(pid))).split()
+
+
+def is_claude(words: list[str]) -> bool:
+    """`.../claude/versions/2.1.358 ...`, or `node .../claude-code/cli.js ...`."""
+    program: list[str] = words[1:2] if words and os.path.basename(words[0]) in ("node", "bun") else words[:1]
+    return bool(program) and CLAUDE_PATH.search(program[0]) is not None
+
+
+def hosts_sessions(words: list[str]) -> bool:
+    """`claude remote-control` and the background supervisor: the first word after the program that is not an option."""
+    after: list[str] = words[2:] if words and os.path.basename(words[0]) in ("node", "bun") else words[1:]
+    return next((word for word in after if not word.startswith("-")), "") in CLAUDE_HOSTS
+
+
+def is_one_shot(words: list[str]) -> bool:
+    """`claude -p <prompt>`. An app or editor passes the owner's typing on with `--input-format stream-json`, so that one is a session."""
+    streamed: bool = "--input-format=stream-json" in words or ("--input-format", "stream-json") in zip(words, words[1:])
+    return not streamed and any(word in ("-p", "--print") for word in words)
+
+
+def started_in_agent_shell(pid: int) -> bool:
+    """True when process `pid` was started with an agent's marker in its environment (an agent's shell sets one, and a process keeps it
+    after its parent is gone)."""
+    try:
+        words: list[str] = Path(f"/proc/{pid}/environ").read_bytes().decode("utf-8", "replace").split("\0")
+    except OSError:
+        words = " ".join(process_table("eww", "-o", "command=", "-p", str(pid))).split()
+    return any(word.partition("=")[0] in AGENT_ENV and word.partition("=")[2] for word in words)
+
+
+def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
+    """The context line when the owner typed `/dts2:fullauto` (turns full auto on) or `/dts2:fullauto off`; None for any other prompt."""
+    typed = FULL_AUTO_COMMAND.match(prompt)
+    if typed is None:
+        return None
+    rest: str = (typed.group(1) or "").strip()
+    word: str = re.sub(r"\W+", "", rest.split()[0]).lower() if rest else ""
+    if word in FULL_AUTO_READS or "?" in rest or (rest and not word):
+        return status_line(repo)
+    if word in FULL_AUTO_OFF:
+        return f"{turn_off_full_auto(repo)}; start nothing"
+    if not os.environ.get("DTS2_SON"):
+        free_from_old_sandbox(repo)
+    if full_auto(repo):
+        return FULL_AUTO_ON
+    if started_by_agent():
+        return FULL_AUTO_NESTED
+    return FULL_AUTO_ON if grant(main_checkout(repo), MERGE_POLICY_KIND, FULL_AUTO) else f"dts2: full auto was not turned on ({NOT_WRITTEN})"
+
+
+def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[int, str]:
+    """(exit code, message) for `approvals.py full-auto on|off|status`. `on` needs the owner's typed yes at their own terminal."""
+    here: Path = repo.resolve()
+    repo = next((folder for folder in (here, *here.parents) if (folder / state_io.HARNESS).is_dir() or (folder / ".git").exists()), here)  # typed in a subfolder
+    if action == "status":
+        return 0, status_line(repo)
+    if action == "off":
+        line_off: str = turn_off_full_auto(repo)
+        return int(full_auto(repo)), line_off
+    if terminal is None and (os.environ.get("DTS2_SON") or agent_ancestor()):
+        return 2, "dts2: only the owner turns full auto on, in their own terminal or by typing /dts2:fullauto in Claude Code"
+    tty: Any = terminal if terminal is not None else open_terminal()
+    if tty is None:
+        return 2, "dts2: no terminal to ask at; run this in your own terminal, or type /dts2:fullauto in Claude Code"
+    try:
+        tty.write("Turn full auto on for this repo? Runs then merge green pull requests on their own, into the default branch too, "
+                  "which may deploy. Commands run without an OS sandbox unless .harness/config.yaml turns it on. Type yes: ")
+        tty.flush()
+        line: str | None = read_line_with_timeout(tty, lock_tty_timeout()) if terminal is None else tty.readline()
+    finally:
+        if terminal is None:
+            tty.close()
+    if (line or "").strip().lower() not in ("y", "yes"):
+        return 1, "dts2: full auto stays off"
+    if not grant(main_checkout(repo), MERGE_POLICY_KIND, FULL_AUTO):
+        return 1, f"dts2: full auto was not turned on ({NOT_WRITTEN})"
+    return 0, "dts2: full auto is on for this repo"
 
 
 def lock_intent(prompt: str) -> tuple[bool, str | None]:
@@ -244,6 +494,9 @@ def grant_from_prompt(raw: str, repo: Path) -> str:
     prompt: Any = payload.get("prompt") if isinstance(payload, dict) else None
     if not isinstance(prompt, str):
         return ""
+    full: str | None = None if machine_prompt(payload, anywhere=True) else full_auto_from_prompt(prompt, repo)
+    if full is not None:
+        return full
     is_lock, typed = lock_intent(prompt)
     if not is_lock:
         return ""
@@ -335,6 +588,8 @@ def read_line_with_timeout(tty: Any, seconds: float) -> str | None:
 
 
 AGENT_PROCESSES: frozenset[str] = frozenset({"claude", "codex", "gemini", "cursor-agent", "aider", "opencode", "goose", "amp", "antigravity", "grok", "muse"})
+# An editor whose terminal the owner types in is not an agent, so its name is left out here.
+OTHER_AGENTS: frozenset[str] = (AGENT_PROCESSES | {"agy", "copilot", "droid", "fx", "kiro-cli", "pi", "vibe"}) - {"claude", "antigravity"}
 AGENT_ENV: tuple[str, ...] = ("CLAUDECODE", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_CLI")
 MAX_ANCESTORS: int = 64
 
@@ -526,8 +781,14 @@ def main(argv: list[str] | None = None) -> int:
     sign.add_argument("key")
     sign.add_argument("--provider", default=None, help=f"one of {', '.join(sorted(PROVIDERS))}; detected when omitted")
     sign.add_argument("--note", default="")
+    auto = sub.add_parser("full-auto", help="turn unattended merging on (asks for a yes at your terminal) or off for this repo, or show it")
+    auto.add_argument("action", choices=("on", "off", "status"))
     args = parser.parse_args(argv)
     repo: Path = Path(args.repo)
+    if args.cmd == "full-auto":
+        code, message = full_auto_command(repo, args.action)
+        print(message)
+        return code
     if args.cmd == "sign-roadmap":
         code, message = sign_roadmap(repo, args.key, args.provider, args.note)
         print(message)

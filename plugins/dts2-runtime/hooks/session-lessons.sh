@@ -12,6 +12,11 @@ LESSONS=".harness/lessons.md"
 STATE=".harness/state.md"
 ACTION_ITEMS=".harness/action-items.md"
 [[ "$(setting enabled true)" == "true" ]] || exit 0
+# A sandbox block that an older dts2 wrote can stop every shell command, so no command of the session could take it out. A hook can.
+SETTINGS_DIR="${CLAUDE_PROJECT_DIR:-$PWD}/.claude"
+if grep -qs '"sandbox"' "$SETTINGS_DIR/settings.local.json" "$SETTINGS_DIR/settings.json" && command -v python3 >/dev/null 2>&1; then
+  timeout 4 python3 -I "${PLUGIN_ROOT}/scripts/unattended.py" drop-old-sandbox --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null
+fi
 [[ "$(setting lessons_inject true)" == "true" ]] || exit 0
 # The nearest folder with a workspace manifest: this one or one of the MAX_LEVELS above it. Same rule as scope-check.py, without python.
 MANIFEST=".harness-workspace.yaml"

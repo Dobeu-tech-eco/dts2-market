@@ -30,12 +30,26 @@ if args[:2] == ["pr", "view"]:
     out = cfg.get("view")
 elif args[:1] == ["api"] and "/check-runs" in args[1]:
     out = cfg.get("check_runs")
-elif args[:1] == ["api"] and args[1].endswith("/status"):
+elif args[:1] == ["api"] and args[1].split("?")[0].endswith("/status"):
     out = cfg.get("status")
 elif args[:1] == ["api"] and "required_status_checks" in args[1]:
     out = cfg.get("protection")
 elif args[:1] == ["api"] and "/rules/branches/" in args[1]:
     out = cfg.get("rules")
+elif args[:1] == ["api"] and "/files" in args[1]:
+    out = cfg.get("files", [{"filename": f["path"]} for f in (cfg.get("view") or {}).get("files") or []])
+elif args[:1] == ["api"] and "/actions/runs?event=push" in args[1]:
+    out = cfg.get("push_runs", {"workflow_runs": [{"head_branch": "main"}, {"head_branch": "v1.2.0"}]})
+elif args[:1] == ["api"] and "/actions/runs?event=pull_request" in args[1]:
+    out = cfg.get("pr_runs", {"total_count": 3})
+elif args[:1] == ["api"] and args[1].endswith("/pulls/42"):
+    out = cfg.get("pull", {"updated_at": "2020-01-01T00:00:00Z"})
+elif args[:1] == ["api"] and "/actions/runs" in args[1]:
+    out = cfg.get("flow_runs", {"workflow_runs": []})
+elif args[:1] == ["api"] and args[1].endswith("/branches/main"):
+    out = cfg.get("branch", {"protected": False})
+elif args[:1] == ["api"] and "/actions/workflows" in args[1]:
+    out = cfg.get("workflows")
 else:
     out = None
 if out is None:
@@ -110,6 +124,83 @@ class AutoMergePolicyTests(unittest.TestCase):
             self.assertIn("pr-merge", reason)
             self.assertIn("never armed", reason)
             self.assertIn("--match-head-commit", reason)
+
+    def full_auto(self, **config: Any) -> str | None:
+        """The decision under the owner's full-auto grant for a base that requires no checks."""
+        self.set_approvals({"merge_policy": ["full-auto"]})
+        self.set_gh(**{"view": VIEW, "protection": None, "rules": [], **config})
+        return self.decide(self.auto())
+
+    def test_full_auto_merges_into_a_base_without_required_checks_when_every_check_is_green(self) -> None:
+        self.assertIsNone(self.full_auto())
+        self.set_approvals({"merge_policy": ["auto-when-green"]})
+        self.assertIn("no required status checks", str(self.decide(self.auto())))
+
+    def test_full_auto_waits_for_every_check_not_only_the_required_ones(self) -> None:
+        for conclusion in (None, "failure", "cancelled", "timed_out"):
+            runs = {"check_runs": [{"name": "test", "conclusion": "success"}, {"name": "e2e", "conclusion": conclusion}]}
+            self.assertIn("e2e is not green", str(self.full_auto(check_runs=runs)), str(conclusion))
+        self.assertIn("ci/x is not green", str(self.full_auto(status={"statuses": [{"context": "ci/x", "state": "pending"}]})))
+        # without admin rights the protection page answers 403; the branch itself names the required check
+        def needs(name: str) -> dict[str, Any]:
+            return {"protected": True, "protection": {"required_status_checks": {"contexts": [name]}}}
+        self.assertIsNone(self.full_auto(protection=None, branch=needs("test")))
+        self.assertIn("required check deploy is not green", str(self.full_auto(protection=None, branch=needs("deploy"))))
+        renamed = [{"filename": "docs/old-ci.txt", "previous_filename": ".github/workflows/ci.yml"}]
+        self.assertIn(".github/workflows/ci.yml", str(self.full_auto(files=renamed)))
+        self.assertIn("deploy is not green", str(self.full_auto(flow_runs={"workflow_runs": [{"name": "deploy", "status": "queued"}]})))
+        self.assertIn("cannot tell which checks", str(self.full_auto(rules={"message": "Server Error"})))
+        self.assertIn("cannot tell which checks", str(self.full_auto(branch=["odd"])))
+        self.assertIn("cannot tell which checks", str(self.full_auto(branch={"protected": True})))
+        queued = {"total_count": 101, "workflow_runs": [{"name": "a", "status": "completed", "conclusion": "success"}]}
+        self.assertIn("cannot read the workflow runs", str(self.full_auto(flow_runs=queued)))
+        # editing a PR description restarts CI: the cancelled run stays listed on the same head next to its replacement
+        twice = {"check_runs": [{"name": "test", "conclusion": "cancelled", "check_suite": {"id": 1}},
+                                {"name": "test", "conclusion": "success", "check_suite": {"id": 2}}]}
+
+        def flows(newer: int, workflow: int = 5) -> dict[str, Any]:
+            return {"workflow_runs": [{"id": 10, "workflow_id": 5, "check_suite_id": 1, "status": "completed", "conclusion": "cancelled"},
+                                      {"id": newer, "workflow_id": workflow, "check_suite_id": 2, "status": "completed", "conclusion": "success"}]}
+        self.assertIsNone(self.full_auto(check_runs=twice, flow_runs=flows(11)))
+        self.assertIsNone(self.full_auto(check_runs=twice, flow_runs=flows(11), protection={"contexts": ["test"]}), "a required check too")
+        self.assertIn("test is not green", str(self.full_auto(check_runs=twice, flow_runs=flows(9))), "the cancelled run is the newer one")
+        self.assertIn("test is not green", str(self.full_auto(check_runs=twice, flow_runs=flows(11, workflow=6))), "another workflow's job")
+        broken = {"workflow_runs": [{"name": "ci", "status": "completed", "conclusion": "startup_failure"}]}
+        self.assertIn("ci is not green", str(self.full_auto(flow_runs=broken)))
+        cut_off = {"total_count": 31, "statuses": [{"context": f"ci/{n}", "state": "success"} for n in range(30)]}
+        self.assertIn("fails closed", str(self.full_auto(status=cut_off)))
+
+    def test_full_auto_without_any_check_needs_a_repo_without_ci(self) -> None:
+        none: dict[str, Any] = {"check_runs": {"check_runs": []}}
+        ci = {"workflows": [{"path": ".github/workflows/ci.yml"}]}
+        self.assertIn("no check has reported", str(self.full_auto(**none, workflows=ci)))
+        self.assertIn("cannot tell whether", str(self.full_auto(**none)))
+        release = {"workflows": [{"path": ".github/workflows/release.yml", "state": "active"}]}
+        self.assertIsNone(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0}), "a release workflow never runs for a PR")
+        self.assertIn("no check has reported", str(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0},
+                                                                  pull={"updated_at": "2999-01-01T00:00:00Z"})))
+        for push_runs in ({"workflow_runs": [{"head_branch": "dts2/20260101/lane-a"}]}, {"message": "Server Error"}):
+            self.assertIn("no check has reported", str(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0}, push_runs=push_runs)))
+        self.assertIsNone(self.full_auto(**none, workflows={"workflows": [{"path": ".github/workflows/ci.yml", "state": "disabled_manually"}]}))
+        self.assertIsNone(self.full_auto(**none, workflows={"workflows": []}))
+        self.assertIsNone(self.full_auto(**none, workflows={"workflows": [{"path": "dynamic/dependabot/dependabot-updates"}]}))
+
+    def test_full_auto_fails_closed_when_the_checks_cannot_be_read(self) -> None:
+        self.assertIn("cannot read every check", str(self.full_auto(check_runs=None)))
+        self.assertIn("cannot read every check", str(self.full_auto(check_runs={"check_runs": [{"name": "t", "conclusion": "success"}] * 100})))
+
+    def test_full_auto_covers_migrations_and_never_ci_settings_or_secrets(self) -> None:
+        def changed(path: str) -> dict[str, Any]:
+            return {"view": {**VIEW, "files": [{"path": path}]}}
+        self.assertIsNone(self.full_auto(**changed("db/migrations/0002_add.sql")))
+        for path in (".github/workflows/ci.yml", "templates/policy.json", ".claude/settings.json", ".env.local"):
+            self.assertIn("auto_merge_never_paths", str(self.full_auto(**changed(path))), path)
+
+    def test_full_auto_still_needs_the_pinned_head_and_the_merge_go(self) -> None:
+        self.assertIsNone(self.full_auto())
+        self.assertIn("--match-head-commit", str(self.decide("gh pr merge 42 --merge")))
+        self.assertIn("no merge-go grant", str(self.decide(self.auto(OTHER_SHA))))
+        self.assertIn("--admin", str(self.decide(self.auto() + " --admin")))
 
     def test_missing_sha_falls_back_to_a_refusal_naming_the_flag(self) -> None:
         self.assertIn("pr-merge", str(self.decide("gh pr merge 42 --squash")))

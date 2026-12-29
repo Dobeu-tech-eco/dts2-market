@@ -8,7 +8,8 @@ import time
 from pathlib import Path
 from typing import Any, Final, Iterator
 
-from son_launch import merge_config
+import approvals
+from son_launch import merge_config, run_target
 from state_io import atomic_write
 
 from .common import LEASE_NAME, MERGE_GO_JSON_NAME, MESSAGE_VERSION, LaneError, MERGE_GO_NAME, MERGE_ORDER_NAME, MERGE_PENDING_NAME, PHASE_BLOCKED, PHASE_INCOMPLETE, PHASE_PR_OPEN, PROTECTED_DEFAULTS, STATUS_NAME, binary, find_lane, run
@@ -179,9 +180,9 @@ def merge_target_state(runs_dir: Path, stamp: str, cwd: Path) -> dict[str, Any]:
     """The branch this run merges into and whether a recorded yes allows the repo's default branch."""
     saved = read_run(runs_dir, stamp)
     config: dict[str, str] = merge_config(cwd)
-    target: str = str(saved.merge_target or config["target"])
+    target: str = str(saved.merge_target or run_target(cwd))
     defaults: set[str] = {config["default_branch"], *PROTECTED_DEFAULTS}
-    return {"target": target, "is_default": target in defaults, "default_ok": saved.default_branch_yes is True}
+    return {"target": target, "is_default": target in defaults, "default_ok": saved.default_branch_yes is True or approvals.full_auto(cwd)}
 
 
 def set_merge_target(runs_dir: Path, stamp: str, cwd: Path, branch: str | None, yes_default: bool) -> dict[str, Any]:

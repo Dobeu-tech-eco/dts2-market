@@ -91,15 +91,39 @@ class CiTests(unittest.TestCase):
 class OpsFilesTests(unittest.TestCase):
     def test_files_by_app_type(self) -> None:
         expected: dict[str, set[str]] = {
-            "web-app": {"RUNBOOK.md", "ops/monitoring.md", "ops/backups.md", "ops/credential-handoff.md", "ops/rollback.md", "ops/release.md"},
-            "api": {"RUNBOOK.md", "ops/monitoring.md", "ops/backups.md", "ops/credential-handoff.md", "ops/rollback.md", "ops/release.md"},
-            "static-site": {"ops/monitoring.md", "ops/rollback.md", "ops/release.md"},
-            "cli": {"ops/release.md"},
-            "library": {"ops/release.md"},
+            "web-app": {"RUNBOOK.md", "docs/ops/monitoring.md", "docs/ops/backups.md", "docs/ops/credential-handoff.md", "docs/ops/rollback.md", "docs/ops/release.md"},
+            "api": {"RUNBOOK.md", "docs/ops/monitoring.md", "docs/ops/backups.md", "docs/ops/credential-handoff.md", "docs/ops/rollback.md", "docs/ops/release.md"},
+            "static-site": {"docs/ops/monitoring.md", "docs/ops/rollback.md", "docs/ops/release.md"},
+            "cli": {"docs/ops/release.md"},
+            "library": {"docs/ops/release.md"},
         }
         for app_type, files in expected.items():
             out: dict[str, Any] = run(make_repo({}), "--app-type", app_type, "--no-ci")
             self.assertEqual(set(out["written"]), files, app_type)
+
+    def test_an_older_ops_folder_is_not_doubled(self) -> None:
+        repo: Path = make_repo({"ops/release.md": "mine"})
+        out: dict[str, Any] = run(repo, "--app-type", "cli", "--no-ci")
+        self.assertEqual((out["written"], out["skipped"]), ([], ["ops/release.md"]))
+        repo = make_repo({"ops/backups.md": "mine"})
+        run(repo, "--app-type", "api", "--no-ci")
+        runbook: str = (repo / "RUNBOOK.md").read_text(encoding="utf-8")
+        self.assertIn("`ops/backups.md`", runbook)
+        self.assertIn("`docs/ops/rollback.md`", runbook)
+
+    def test_a_python_project_still_installs_and_gets_pytest(self) -> None:
+        """A top-level ops/ folder made setuptools refuse a flat layout, and nothing installed pytest."""
+        repo: Path = make_repo({"pyproject.toml": "[project]\nname = 'x'\nversion = '0'\n",
+                                ".harness/config.yaml": "commands:\n  test: python -m pytest\n"})
+        run(repo, "--app-type", "library")
+        self.assertFalse((repo / "ops").exists())
+        for requirements, command, extra in (("click==8.1.8\n", "pytest -q", " pytest"), ("pytest==8.3.4 --hash=sha256:00\n", "python -m pytest", ""),
+                                             ("--require-hashes\n", "python -m pytest", ""), ("pytest==8.3.4\n", "pytest", ""),
+                                             ("click\n", "python -m unittest tests.test_pytest_compat", "")):
+            other: Path = make_repo({"requirements.txt": requirements, ".harness/config.yaml": f"commands:\n  test: {command}\n"})
+            run(other, "--app-type", "library")
+            self.assertIn(f'"python -m pip install -r requirements.txt{extra}"', (other / ".github/workflows/ci.yml").read_text(encoding="utf-8"), requirements)
+        self.assertIn("python -m pip install -e . pytest", (repo / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
 
     def test_bad_repo_path(self) -> None:
         proc = subprocess.run([sys.executable, "-I", str(SCRIPT), "/nonexistent-x", "--app-type", "cli"], capture_output=True, text=True)

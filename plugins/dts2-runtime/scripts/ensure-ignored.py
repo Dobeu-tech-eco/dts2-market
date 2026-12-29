@@ -12,6 +12,7 @@ IGNORED_PATHS: Final[tuple[str, ...]] = (
     ".harness/runs/",
     ".harness/lessons-inbox.md",
     ".harness.bak-*/",
+    ".harness/*.bak-*",
     ".claude/*.local.md",
     # One person's permissions and approvals, and the copies the harness makes before it changes a settings file.
     ".claude/settings.local.json",

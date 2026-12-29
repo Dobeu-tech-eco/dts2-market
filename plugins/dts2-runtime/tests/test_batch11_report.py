@@ -87,7 +87,7 @@ class DoctorRows(unittest.TestCase):
     def test_rows_present_and_windows_warns(self) -> None:
         names = {c["name"] for c in doctor.run_checks()}
         self.assertLessEqual({"bwrap", "socat", "auth", "platform", "host"}, names)
-        with mock.patch.object(sys, "platform", "win32"):
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(doctor, "sandbox_opted_in", return_value=True):
             row = doctor.check_platform()
         self.assertEqual(row["status"], doctor.WARN)
         self.assertIn("sandbox fallback", row["detail"])

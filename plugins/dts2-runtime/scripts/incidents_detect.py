@@ -67,6 +67,8 @@ def brief_paths(text: str) -> list[str]:
 def brief_problems(text: str, min_chars: int) -> list[str]:
     """What is wrong with a spawn brief: too short, or no goal, file scope or done-definition. Empty when it is fine."""
     body: str = (text or "").strip()
+    if "VOTE: APPROVE" in body and "VOTE: REJECT" in body:  # a ballot points at its prompt file and asks for one line
+        return []
     problems: list[str] = []
     if len(body) < min_chars:
         problems.append(f"under {min_chars} chars ({len(body)})")

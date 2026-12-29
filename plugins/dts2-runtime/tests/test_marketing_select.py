@@ -95,7 +95,7 @@ class GtmSelfSufficientTests(unittest.TestCase):
     def test_never_hard_stops_and_self_installs(self) -> None:
         text: str = SKILL.read_text(encoding="utf-8")
         for needle in ("npx skills add https://github.com/coreyhaines31/marketingskills",
-                       "marketing-select.py", ".harness/latest.md", "deep-interview", "one pass"):
+                       "marketing-select.py", ".harness/handoff/latest.md", "deep-interview", "one pass"):
             self.assertIn(needle, text)
         self.assertNotIn("and stop.", text)
 

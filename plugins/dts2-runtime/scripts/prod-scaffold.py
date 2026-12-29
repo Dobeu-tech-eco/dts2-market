@@ -24,11 +24,11 @@ HOSTED: Final[frozenset[str]] = frozenset({"web-app", "api", "static-site"})
 # template file -> (repo path, app types that get it)
 OPS_FILES: Final[tuple[tuple[str, str, frozenset[str]], ...]] = (
     ("RUNBOOK.md", "RUNBOOK.md", SERVICES),
-    ("ops/monitoring.md", "ops/monitoring.md", HOSTED),
-    ("ops/backups.md", "ops/backups.md", SERVICES),
-    ("ops/credential-handoff.md", "ops/credential-handoff.md", SERVICES),
-    ("ops/rollback.md", "ops/rollback.md", HOSTED),
-    ("ops/release.md", "ops/release.md", frozenset({"web-app", "api", "static-site", "cli", "library"})),
+    ("ops/monitoring.md", "docs/ops/monitoring.md", HOSTED),
+    ("ops/backups.md", "docs/ops/backups.md", SERVICES),
+    ("ops/credential-handoff.md", "docs/ops/credential-handoff.md", SERVICES),
+    ("ops/rollback.md", "docs/ops/rollback.md", HOSTED),
+    ("ops/release.md", "docs/ops/release.md", frozenset({"web-app", "api", "static-site", "cli", "library"})),
 )
 COMMAND_LINE: Final[re.Pattern[str]] = re.compile(r"^\s{2,}([a-z_]+):\s*(.*?)\s*$")
 YAML_NULLS: Final[frozenset[str]] = frozenset({"~", "null", "Null", "NULL"})
@@ -66,10 +66,22 @@ def node_install(repo: Path) -> str:
     return "npm install"
 
 
+PYTEST_RUN: Final[re.Pattern[str]] = re.compile(r"(?:^|[;&|]\s*|\s-m\s+|\brun\s+|/)(?:pytest|py\.test)(?=\s|$)")
+
+
 def python_install(repo: Path) -> str:
-    if (repo / "requirements.txt").is_file():
-        return "python -m pip install -r requirements.txt"
-    return "python -m pip install -e ."
+    requirements: Path = repo / "requirements.txt"
+    if requirements.is_file():
+        text: str = requirements.read_text(encoding="utf-8", errors="replace")
+        # pip refuses an extra name next to hash-pinned requirements, and a listed pytest keeps its own version
+        needs: bool = "--hash" not in text and "--require-hashes" not in text and not re.search(r"^\s*(?:pytest\b|-r\b|--requirement\b)", text, re.MULTILINE)
+        return "python -m pip install -r requirements.txt" + (" pytest" if needs and runs_pytest(repo) else "")
+    return "python -m pip install -e ." + (" pytest" if runs_pytest(repo) else "")
+
+
+def runs_pytest(repo: Path) -> bool:
+    """True when a configured command starts pytest itself, as `pytest` or `python -m pytest`."""
+    return any(PYTEST_RUN.search(command) for command in read_commands(repo).values())
 
 
 def setup_block(repo: Path, stack: str) -> str:
@@ -198,9 +210,18 @@ def scaffold(repo: Path, app_type: str, *, with_ci: bool = True) -> dict[str, An
     stack: str = detect_stack(repo)
     if with_ci:
         write_new(repo, CI_PATH, render_ci(repo, stack, dropped), written, skipped)
+    # An older setup wrote ops/ at the root: keep such a file where it is, and point the other notes at it.
+    kept: dict[str, str] = {target: source for source, target, _types in OPS_FILES if source != target and (repo / source).is_file()}
     for source, target, types in OPS_FILES:
-        if app_type == "unknown" or app_type in types:
-            write_new(repo, target, (TEMPLATES / source).read_text(encoding="utf-8"), written, skipped)
+        if app_type != "unknown" and app_type not in types:
+            continue
+        if target in kept:
+            skipped.append(source)
+            continue
+        text: str = (TEMPLATES / source).read_text(encoding="utf-8")
+        for moved, old in kept.items():
+            text = text.replace(moved, old)
+        write_new(repo, target, text, written, skipped)
     return {"appType": app_type, "stack": stack, "written": written, "skipped": skipped, "dropped": dropped}
 
 

@@ -9,7 +9,7 @@ description: See and learn from agent incidents (hung spawns, missing or partial
 
 Hooks write every subagent start, stop and incident to `.harness/agents.jsonl` with no model call. This skill reads that record. All counting is plain Python; the only model step is `review`.
 
-All commands: `python3 "$CLAUDE_PLUGIN_ROOT/scripts/incidents.py" <sub>`.
+All commands: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/incidents.py" <sub>`.
 
 ## Two loops
 1. **Live correction (the floor supervisor).** When a detector fires mid-run (rework of another agent's file, a hung spawn, a partial or empty report, a thin brief), the hook tells the lead on its next turn what happened and what to do. No model is spawned by the hook. At spawn time the SubagentStart hook also injects up to 3 matching lessons into the agent's context and logs each one in `.harness/injections.jsonl`.
@@ -25,7 +25,7 @@ All commands: `python3 "$CLAUDE_PLUGIN_ROOT/scripts/incidents.py" <sub>`.
 - `review` — the debrief, described next.
 
 ## review
-1. Run `python3 "$CLAUDE_PLUGIN_ROOT/scripts/incidents.py" review-input`. When it lists no open incidents, say so and stop; no model is spawned.
+1. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/incidents.py" review-input`. When it lists no open incidents, say so and stop; no model is spawned.
 2. Spawn the `incident-reviewer` agent (`Agent(subagent_type: dts2:incident-reviewer)`, model `sonnet`; `haiku` is allowed for a short list) with that JSON as the whole brief.
 3. Read its report and apply it in this order:
    - `## Incidents`: for each id run `resolve <id> --root-cause "<text>" --how "<text>"`. "none found" is a valid root cause. Keep the isolated or trend mark.

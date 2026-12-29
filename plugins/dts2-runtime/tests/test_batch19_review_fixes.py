@@ -146,12 +146,12 @@ class FrozenScopePlanTests(LaneCase):
 
 
 class SonContractTextTests(unittest.TestCase):
-    def test_the_contract_reports_pr_open_before_waiting_for_the_grant(self) -> None:
+    def test_the_son_reports_pr_open_and_stops_and_the_head_merges(self) -> None:
         text = (PLUGIN_ROOT / "skills" / "autopilot" / "son-contract.md").read_text(encoding="utf-8")
         self.assertNotIn("Before it reports `pr-open` as ready", text)
-        line = next(row for row in text.splitlines() if row.startswith("- **Merge needs the exact head.**"))
-        self.assertLess(line.index("reports `pr-open` first"), line.index("merge-go-check"))
-        self.assertIn("then waits for the grant", line)
+        line = next(row for row in text.splitlines() if row.startswith("- **The head merges.**"))
+        self.assertLess(line.index("reports `pr-open`"), line.index("merge-go-check"))
+        self.assertIn("waits for nothing", line)
 
 
 def load_guard() -> Any:
@@ -315,11 +315,6 @@ class PublishPrTests(PublishCase):
 
 
 class SonAllowlistTests(unittest.TestCase):
-    def test_a_son_may_run_only_the_plugins_own_scripts(self) -> None:
-        rules = son_launch.HARNESS_ALLOWED
-        self.assertNotIn("Bash(python3 -I *scripts/*)", rules)
-        self.assertIn(f"Bash(python3 -I {SCRIPTS}/*)", rules)
-
     def test_a_son_may_not_reach_head_publish(self) -> None:
         self.assertIn("Bash(*head_publish.py*)", son_launch.DISALLOWED)
 

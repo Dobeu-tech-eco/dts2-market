@@ -14,6 +14,7 @@ Read the file for a section only when you reach it; do not read ahead. All files
 
 | File | Read when |
 |---|---|
+| `full-auto.md` | Read `full-auto.md` (same folder) first when `approvals.py full-auto status` says `on`: what to do wherever another file says ask or wait. |
 | `phase-0-preflight.md` | Read `phase-0-preflight.md` (same folder) at the start of a run: section 0, pre-check, preflight, queue, base and merge target, voters, state. |
 | `phase-1-gate.md` | Read `phase-1-gate.md` (same folder) when a plan or build goes to the vote: section 1, the consensus gate, and section 1b, the council. |
 | `phase-2-step.md` | Read `phase-2-step.md` (same folder) for each step: section 2, plan, build, verify, vote, and section 3, PR, CI, merge. |
@@ -24,7 +25,7 @@ Read the file for a section only when you reach it; do not read ahead. All files
 
 ## Guardrails
 - The council is an escalation, not a shortcut: it sits only after three complete rounds of the normal vote on the same ballot have failed (`council.py eligible`), never earlier and never because one dispatch failed.
-- The panel is always three distinct providers at frontier; the latest frontier Claude Chairman only ever breaks a tie or heads the council. No consensus or council decision, no merge.
+- The panel is always three distinct providers at frontier (under full auto with fewer providers: three distinct models, see `full-auto.md`); the latest frontier Claude Chairman only ever breaks a tie or heads the council. No consensus or council decision, no merge.
 - Council seats are always five distinct provider/model pairs, as many providers as are usable; a provider holds a second seat only with a different model, and never with the latest frontier Claude Chairman.
 - Every council is written to `.harness/council.md`, `.harness/state.md` and `.harness/lessons.md`: the vote, each member's reasons, the decision and the head's brief.
 - The council and its head always get the full history: every round, every ballot, every note from every participant, start to finish. Nothing is summarised away.

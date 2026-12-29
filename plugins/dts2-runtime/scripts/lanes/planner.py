@@ -104,7 +104,7 @@ def son_prompt(manifest: dict[str, Any], lane_id: str, run_root: Path, cwd: Path
             f"Run dir: {lane_dir.as_posix()}\n"
             f"Plugin root: {PLUGIN_ROOT.as_posix()}\n"
             f"Builders dir: {builders_dir(cwd, lane_id).as_posix()}\n"
-            "Use these absolute paths. Never expand a shell variable in a command: the sandbox refuses any command that does.")
+            "Use these absolute paths. Never expand a shell variable in a command: a command that does can be refused.")
 
 
 def son_command(manifest: dict[str, Any], lane_id: str, worktree: Path, cwd: Path,
@@ -211,22 +211,30 @@ def reported_row(lane: dict[str, Any], reasons: list[str]) -> dict[str, Any]:
 
 
 def select_lanes(draft: dict[str, Any], candidates: list[dict[str, Any]], sources: list[tuple[str, set[str]]],
-                 cap: int, shared: tuple[str, ...] = ()) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Greedy --full selection: keep a lane only while the set stays conflict-free; never pad past the cap."""
-    selected: list[dict[str, Any]] = []
-    reported: list[dict[str, Any]] = []
-    for lane in candidates:
-        if len(selected) >= cap:
-            reported.append(reported_row(lane, [f"{KIND_MAX}: lane cap of {cap} reached"]))
-            continue
-        trial: dict[str, Any] = assess({**draft, "lanes": [*selected, lane]}, sources, True, shared)
-        blocking: list[dict[str, Any]] = [c for c in trial["conflicts"]
-                                          if lane.get("id") in (c["lane"], c["with"]) and not c.get("routed")]
-        if blocking:
-            reported.append(reported_row(lane, [f"{c['kind']}: {c['detail']}" for c in blocking]))
-        else:
-            selected.append(lane)
-    return selected, reported
+                 cap: int, cwd: Path, shared: tuple[str, ...] = ()) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Greedy --full selection: keep a lane only while the set stays conflict-free, by files and by the plan graph; never pad past the cap."""
+    from plan_graph import analyse  # local: plan_graph imports this package
+    selected: list[int] = []
+    why: dict[int, list[str]] = {}
+    waiting: list[int] = list(range(len(candidates)))
+    while waiting:  # again after each addition: a consumer may stand in front of its provider
+        before: int = len(selected)
+        for at in waiting:
+            lane: dict[str, Any] = candidates[at]
+            if len(selected) >= cap:
+                why[at] = [f"{KIND_MAX}: lane cap of {cap} reached"]
+                continue
+            trial: dict[str, Any] = {**draft, "lanes": [*(candidates[i] for i in selected), lane]}
+            blocking: list[dict[str, Any]] = [c for c in assess(trial, sources, True, shared)["conflicts"]
+                                              if lane.get("id") in (c["lane"], c["with"]) and not c.get("routed")]
+            blocking += [error for error in analyse(trial, cwd, shared)["errors"] if str(lane.get("id")) in (*error["lanes"], error.get("with"))]
+            if blocking:
+                why[at] = list(dict.fromkeys(f"{c['kind']}: {c['detail']}" for c in blocking))
+            else:
+                selected.append(at)
+        waiting = [at for at in waiting if at not in selected] if len(selected) > before else []
+    return ([candidates[at] for at in sorted(selected)],
+            [reported_row(lane, why[at]) for at, lane in enumerate(candidates) if at not in selected])
 
 
 def plan(draft: dict[str, Any], outstanding: set[str], outside: str, full: bool, cap: int, runs_dir: Path, cwd: Path,
@@ -250,7 +258,7 @@ def plan(draft: dict[str, Any], outstanding: set[str], outside: str, full: bool,
             continue
         kept, refusal = admit_lane(lane, outstanding, outside, full)
         candidates.append(kept) if kept is not None else refused.append(refusal)
-    selected, reported = select_lanes(draft, candidates, sources, cap, shared_patterns(cwd)) if full else (candidates, [])
+    selected, reported = select_lanes(draft, candidates, sources, cap, cwd, shared_patterns(cwd)) if full else (candidates, [])
     manifest: dict[str, Any] = {**draft, "lanes": selected}
     feasibility: dict[str, Any] = assess(manifest, sources, prs_checked, shared_patterns(cwd))
     result: dict[str, Any] = {"ok": bool(selected) and not refused and feasibility["ok"], "stamp": stamp,

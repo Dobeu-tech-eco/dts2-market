@@ -34,7 +34,7 @@ The first rung that applies wins.
 3. **Act on it.**
    - `blocked_on` is set: print `Stopped at rung <rung> (<state>): <blocked_on>` and stop. Do not look for another way forward.
    - `next_command` is `composio`: that skill starts only when the user types it. Print `Next: type /dts2:composio. <reason>` and stop.
-   - Before dispatching a work run (`run` or `dpp`), run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/unattended.py" ensure-run` from the run's repo. In a session that itself runs sandboxed (for example T3 Code), run it outside the session sandbox: it probes the OS sandbox, which cannot start inside another one. Stop if it fails. Include its changed paths in the first run status.
+   - Before dispatching a work run (`run` or `dpp`), run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/unattended.py" ensure-run` from the run's repo. Only when the repo opted in to the OS sandbox and the session itself runs sandboxed: run it outside the session sandbox, because one cannot start inside another. Stop if it fails. Include its changed paths in the first run status.
    - Otherwise print `Next: /dts2:<next_command>. <reason>` and run that skill now. Its own checkpoints and gates apply unchanged.
 4. **Repeat from step 1** when the command finishes. Stop when the script returns the same rung twice in a row, and report that rung as stalled with what the command left undone.
 

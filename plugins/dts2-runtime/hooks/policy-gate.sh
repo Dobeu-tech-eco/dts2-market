@@ -26,7 +26,7 @@ command -v python3 >/dev/null 2>&1 || exit 0
 payload="$(cat)"
 # Every rule in policy.json is about a tool in POLICY_WORDS (tests/test_hook_early_exits.py checks the list). A command made only of
 # plain characters runs exactly the words it shows, so without one of those names no rule can match and python is not started.
-POLICY_WORDS='(git|gh|vercel|wrangler|fly|netlify|ntl|supabase|env)'
+POLICY_WORDS='(git|gh|vercel|vc|wrangler|fly|netlify|ntl|supabase|env)'
 # The approvals and the guard switches live in two files of .claude; a command that names that folder or a `local.` file is judged too.
 OWN_FILES='[.][Cc][Ll][Aa][Uu][Dd][Ee]|[Ll][Oo][Cc][Aa][Ll][.]'
 PLAIN_COMMAND='"command"[[:space:]]*:[[:space:]]*"([A-Za-z0-9 _./:=@,+-]*)"'

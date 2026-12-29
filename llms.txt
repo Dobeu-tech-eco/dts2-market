@@ -1,21 +1,23 @@
-# dt: a Claude Code plugin for planned, reviewed pull requests
+# dts2
 
-> dts2 is an MIT-licensed Claude Code plugin from Dobeu Tech Solutions LLC. It turns one task into a planned, built, reviewed and verified pull request, and pauses for your approval at the plan and before shipping. It is for developers and small teams who already use Claude Code.
+> Claude Code plugin in marketplace `dts2-market`: plan, build, review and verify a task, then open a pull request. MIT licensed.
 
-Install, inside Claude Code:
+Install, typed inside Claude Code:
 
 ```
 /plugin marketplace add Dobeu-tech-eco/dts2-market
 /plugin install dts2@dts2-market
 ```
 
-Restart Claude Code, then run `/dts2:onboard`.
+Then restart Claude Code and run `/dts2:onboard`.
 
-- Names: the plugin is `dts2`, the marketplace is `dts2-market`, and the listing title is "DTS2: Init to Ship Auto Agent Orchestrator". Commands have the form `/dts2:<command>`.
-- Contents: 29 commands, plus `/dts2:ship` (the old name of `/dts2:deliver`, kept for one release), and 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and incident-reviewer.
-- Needs: Claude Code with plugin support, Python 3.10 or newer (standard library only), git 2.38 or newer, bash for the hooks, and the signed-in `gh` CLI for anything that opens pull requests.
-- Approvals: `/dts2:run` asks you to `approve`, `edit` or `stop`. `/dts2:autopilot` replaces your answer with a vote across three AI providers, so it needs three installed and signed in.
-- Source: `plugins/dts2-runtime` is the full plugin. `plugins/dts2-harness` (no hooks or scripts) and the Cursor package are generated from it.
+- Write commands as `/dts2:<command>`. There are 29, plus `/dts2:ship`, the old name of `/dts2:deliver`.
+- Roles: lead, builder, fixer, reviewer, verifier, scout, auditor, incident-reviewer.
+- Require: Claude Code with plugin support, Python 3.10+, git 2.38+, bash for hooks, signed-in `gh` for pull requests.
+- `/dts2:setup` once per repo, then `/dts2:fullauto`: plans, builds, reviews and merges unattended. Only a person can turn it on, by typing it.
+- `/dts2:run` waits for `approve`, `edit` or `stop`. `/dts2:autopilot` replaces that answer with a vote of three models, from three AI providers when they are signed in.
+- Edit only the source, `plugins/dts2-runtime`. Never hand-edit `plugins/dts2-harness`, `.cursor/`, `.cursor-plugin/` or the generated parts of `plugins/dt-cursor`.
+- Prove a change from the repository root: `(cd plugins/dts2-runtime && python3 -m pytest -n auto -q tests)`. Full list in AGENTS.md.
 
 ## Docs
 
