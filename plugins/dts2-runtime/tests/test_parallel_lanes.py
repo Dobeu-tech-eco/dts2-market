@@ -1,0 +1,82 @@
+"""Independent items get their own lanes."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, Final
+
+from helpers import PLUGIN_ROOT
+from test_lanes import lane, manifest
+
+LANES_CLI: Final[Path] = PLUGIN_ROOT / "scripts" / "lanes.py"
+PAGES: Final[tuple[str, ...]] = ("about", "contact", "pricing")
+
+
+class SameFolderTests(unittest.TestCase):
+    """Three items with their own files in one folder are three lanes, not one."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="dts2-parallel-"))
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+
+    def run_lanes(self, *args: str) -> dict[str, Any]:
+        done = subprocess.run([sys.executable, "-I", str(LANES_CLI), "--cwd", str(self.repo), "--no-prs", *args],
+                              capture_output=True, text=True, check=False)
+        return json.loads(done.stdout)
+
+    def write(self, name: str, data: Any) -> str:
+        path: Path = self.root / name
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return str(path)
+
+    def plan(self, lanes: list[dict[str, Any]], *flags: str) -> dict[str, Any]:
+        for one in lanes:
+            one["item"] = one["id"]
+        checkin: str = self.write("checkin.json", {"outstanding_items": [x["id"] for x in lanes]})
+        return self.run_lanes("plan", "--from-checkin", checkin, "--draft", self.write("draft.json", manifest(lanes)), *flags)
+
+    def pages(self) -> list[dict[str, Any]]:
+        return [lane(name, [f"src/pages/{name}.tsx"]) for name in PAGES]
+
+    def admitted(self, result: dict[str, Any]) -> list[str]:
+        return [x["id"] for x in result["manifest"]["lanes"]]
+
+    def test_plan_admits_every_independent_lane(self) -> None:
+        for flags in ((), ("--full",), ("--full", "--autopilot")):
+            result = self.plan(self.pages(), *flags)
+            self.assertTrue(result["ok"], (flags, result))
+            self.assertEqual(self.admitted(result), list(PAGES), flags)
+            self.assertEqual(result["reported"], [], flags)
+
+    def test_the_shared_folder_is_still_reported_for_the_merge(self) -> None:
+        found = [c for c in self.plan(self.pages())["feasibility"]["conflicts"] if c["kind"] == "area"]
+        self.assertEqual(len(found), 3)
+        self.assertEqual({c["routed"] for c in found}, {"merge-order"})
+
+    def test_every_independent_lane_leases(self) -> None:
+        path: str = self.write("m.json", manifest(self.pages()))
+        for name in PAGES:
+            result = self.run_lanes("lease", path, "--lane", name)
+            self.assertTrue(result["ok"], result)
+
+    def test_a_shared_file_and_a_dependency_still_keep_lanes_apart(self) -> None:
+        lanes = [lane("about", ["src/pages/about.tsx"]), lane("contact", ["src/pages/about.tsx"]),
+                 lane("pricing", ["src/pages/pricing.tsx"], depends_on=["about"])]
+        result = self.plan(lanes, "--full")
+        self.assertEqual(self.admitted(result), ["about"])
+        kinds = [r["reasons"][0].split(":")[0] for r in result["reported"]]
+        self.assertEqual(kinds, ["files", "depends_on"])
+
+    def test_the_lane_cap_still_holds(self) -> None:
+        result = self.plan(self.pages(), "--full", "--max", "2")
+        self.assertEqual(self.admitted(result), list(PAGES[:2]))
+        self.assertIn("lane cap of 2", result["reported"][0]["reasons"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()
