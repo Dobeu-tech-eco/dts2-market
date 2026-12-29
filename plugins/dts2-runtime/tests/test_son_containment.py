@@ -196,12 +196,20 @@ class SpawnGateTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(any("older" in p for p in result["problems"]))
 
-    def test_a_second_unattended_son_starts_with_the_sandbox_off(self) -> None:
+    def test_two_lanes_start_with_the_sandbox_off_and_no_flag(self) -> None:
+        self.assertTrue(self.lanes("preflight", "20261104-5")["ok"])
         (self.runs / "a" / "status.json").write_text(json.dumps({"lane": "a", "status": "starting", "son_pid": os.getpid(),
                                                                  "heartbeat": 2_000_000_000}), encoding="utf-8")
+        second = self.lanes("spawn", str(self.manifest), "--lane", "b", "--worktree", str(self.root))
+        self.assertNotEqual(second.get("reason"), "sandbox-required", second)
+        self.assertIn("exit", second, second)  # the son process ran, so nothing refused it before the launch
+
+    def test_the_old_no_sandbox_flag_is_still_accepted_and_does_nothing(self) -> None:
         self.assertTrue(self.lanes("preflight", "20261104-5")["ok"])
-        started = self.lanes("spawn", str(self.manifest), "--lane", "b", "--worktree", str(self.root))
-        self.assertNotEqual(started.get("reason"), "sandbox-required")
+        started = self.lanes("spawn", str(self.manifest), "--lane", "b", "--worktree", str(self.root), "--unsafe-no-sandbox")
+        self.assertIn("exit", started, started)
+        ledger = self.runs / "model-ledger.jsonl"
+        self.assertNotIn("unsafe-no-sandbox", ledger.read_text(encoding="utf-8") if ledger.exists() else "")
 
     def test_no_five_lane_cap_on_a_manifest(self) -> None:
         lanes = [{"id": f"l{i}", "item": "S", "files": [f"{i}.py"], "ids": {}, "depends_on": [], "tier": "standard"} for i in range(7)]
