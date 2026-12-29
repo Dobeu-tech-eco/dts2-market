@@ -228,7 +228,7 @@ def son_env(manifest: dict[str, Any], lane_id: str, cwd: Path, source: dict[str,
 
 
 def sandbox_config(cwd: Path) -> dict[str, Any]:
-    """The `sandbox:` block of .harness/config.yaml: enabled (default false, the sandbox is opt-in) and extra allowed domains."""
+    """The `sandbox:` block of .harness/config.yaml: enabled (`opt_in: true`; the default is off) and extra allowed domains."""
     raw: dict[str, str] = read_block(cwd, BLOCK_SANDBOX)
     extra: list[str] = [d.strip() for d in raw.get("extra_domains", "").split(",") if re.match(r"^[A-Za-z0-9.*-]+$", d.strip())]
     return {"enabled": sandbox_opted_in(cwd), "domains": [*ALLOWED_DOMAINS, *extra]}

@@ -42,7 +42,7 @@ A companion skill is used by installing it if missing, with the `the publisher's
 
 ## Preflight
 
-Before starting or resuming a work run, run `python3 "$PLUGIN/scripts/dt_gate.py" bridge unattended.py ensure-run` from the run's repo. If it says there is no harness in this folder, run `/dts2-setup` first, then run it again. In a session that itself runs sandboxed (for example T3 Code), run it outside the session sandbox: it probes the OS sandbox, which cannot start inside another one. Stop if it fails and report the changed paths in the first run status. This step applies to work runs; review-only and action-item commands use their normal pre-check.
+Before starting or resuming a work run, run `python3 "$PLUGIN/scripts/dt_gate.py" bridge unattended.py ensure-run` from the run's repo. If it says there is no harness in this folder, run `/dts2-setup` first, then run it again. Only when the repo opted in to the OS sandbox and the session itself runs sandboxed: run it outside the session sandbox, because one cannot start inside another. Stop if it fails and report the changed paths in the first run status. This step applies to work runs; review-only and action-item commands use their normal pre-check.
 
 ### Pre-check (every run command)
 Runs first, before anything else, on every entry: `run <task>`, `run resume`, `run review-pr`, `run add secret`, and the `deliver`, `feature` and `autopilot` skills. Run `python3 "$PLUGIN/scripts/dt_gate.py" bridge skills-check.py <repo> --fix` and read its JSON. It changes no repo code and never pushes.
@@ -83,7 +83,7 @@ The pre-check has two speeds, and it picks for itself (`skills.freshness` says w
 - Context guard: a spike before the plan checkpoint stops the run and re-runs setup; never push through it.
 - Both checkpoints need a human. Headless runs stop at each and write what a human would have seen.
 - One writer per file across all builders.
-- Never idle while a ready, non-conflicting section exists; never dispatch two builders onto overlapping files to avoid idling.
+- Never idle while a ready, non-conflicting section exists; never dispatch two builders onto overlapping files to avoid idling. Fan out as discipline.md Rule 9.10 says.
 - Never write `do_not_touch` paths. Never push, deploy, or merge to main.
 - Never ask for, print, or log a secret's value.
 - Fix rounds cap at 5 (see phase-4-ship.md); escalations go to `.harness/state.md`.

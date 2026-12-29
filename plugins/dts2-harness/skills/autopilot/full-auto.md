@@ -14,6 +14,7 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 |---|---|
 | Upfront confirmation (section 0 step 5), merge target is the default branch | Ask nothing. `merge-go` and `merge-go-step` accept the default branch without the recorded yes. |
 | Plan checkpoint, ship checkpoint, a new lane | The vote decides (section 1). |
+| The start, and each time a lane, step or review ends | Start every ready item at once: `${CLAUDE_PLUGIN_ROOT}/templates/discipline.md` Rule 9.10. |
 | Newer plugin version, newer or missing companion skill | Stay on the installed version and go on: with full auto on, `skills-check.py --fix` starts no upgrade. List it in the final report. |
 | Uncommitted changes at the start (`ensure-run` makes one itself, in `.harness/config.yaml`) | Leave them alone: never stash, commit, reset or edit them. Lanes build in their own worktrees from the fetched base. Name the files in the report. |
 | Fewer than three frontier providers | Keep three seats; the rule of three providers does not apply. Fill the empty seats with other models of the usable providers, each resolved to its full model id first. No two seats may resolve to one id, and none to the Chairman's (`chairman-resolution.json`) or an alias of it. Print `Panel: <seats> (<n> provider(s))`. |
@@ -27,7 +28,7 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 | No pull request can be opened (`gh` missing or signed out, or `origin` is not on GitHub) | Say it before the first build and file one action item. Build, vote and commit every item anyway, and end with the branches ready to merge. Never merge without a pull request. |
 | A value only the owner has | Section 4: wire it by name, mock it in tests, file the item, go on. |
 | A step would run a deploy command, delete data, spend money, force-push or touch `do_not_touch` | Park that step with an action item and go on with the rest. |
-| The OS sandbox cannot start | `ensure-run` turns it off for this repo and prints why. Go on, and put that line in the report. |
+| The repo opted in to the OS sandbox and it cannot start | `ensure-run` turns it off for this repo and prints why. Go on, and put that line in the report. Without the opt-in there is no sandbox. |
 | A tool, guard or merge is refused | Never route around it. Do it another allowed way, or park the step and go on. |
 
 The run ends only when every item is done or parked, `loop_guard.py` returns a stall or STOP, or the owner stops it. Then print the final report (section 5), parked items first, each with the one thing the owner has to do.

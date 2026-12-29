@@ -26,7 +26,7 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 | No pull request can be opened (`gh` missing or signed out, or `origin` is not on GitHub) | Say it before the first build and file one action item. Build, vote and commit every item anyway, and end with the branches ready to merge. Never merge without a pull request. |
 | A value only the owner has | Section 4: wire it by name, mock it in tests, file the item, go on. |
 | A step would run a deploy command, delete data, spend money, force-push or touch `do_not_touch` | Park that step with an action item and go on with the rest. |
-| The OS sandbox cannot start | `ensure-run` turns it off for this repo and prints why. Go on, and put that line in the report. |
+| The repo opted in to the OS sandbox and it cannot start | `ensure-run` turns it off for this repo and prints why. Go on, and put that line in the report. Without the opt-in there is no sandbox. |
 | A tool, guard or merge is refused | Never route around it. Do it another allowed way, or park the step and go on. |
 
 The run ends only when every item is done or parked, `loop_guard.py` returns a stall or STOP, or the owner stops it. Then print the final report (section 5), parked items first, each with the one thing the owner has to do.

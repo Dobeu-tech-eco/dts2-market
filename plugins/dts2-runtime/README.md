@@ -76,7 +76,7 @@ Both plugins can be installed. The commands do not clash: here they are `/dts2:<
 - Python 3.10 or newer (`python3`, `python`, or `py -3`). The scripts use only the standard library.
 - `git` (2.38 or newer) and bash for the hooks. On Windows, Git Bash works, and Claude Code already uses it.
 - The `gh` CLI, signed in, for anything that opens or sweeps pull requests (`deliver`, `pr-sweep`, `dpp`, `autopilot`).
-- Linux, macOS, native Windows, WSL2 or T3 Code for parallel runs. Unattended runs are not sandboxed by default: a command can reach anything your user account can. `enabled: true` under `sandbox:` in `.harness/config.yaml` turns the sandbox on. See [docs/RUNTIMES.md](docs/RUNTIMES.md).
+- Linux, macOS, native Windows, WSL2 or T3 Code for parallel runs. Unattended runs are not sandboxed by default: a command can reach anything your user account can. `opt_in: true` under `sandbox:` in `.harness/config.yaml` turns the sandbox on. See [docs/RUNTIMES.md](docs/RUNTIMES.md).
 - Only if you turn the sandbox on, on Linux, WSL and Docker: `bubblewrap` and `socat`. On Debian or Ubuntu: `sudo apt install bubblewrap socat`.
 - Optional: `claude-agent-sdk` for the headless runner. Optional: the command-line tools for other AI providers (`codex`, `gemini`, `grok`, `opencode`, `copilot`, `muse`, `droid`, `vibe`, `kiro-cli`, `pi`, `fx`) if you want them on the roster. `autopilot` votes across three providers, so it needs three installed and signed in.
 
@@ -327,7 +327,7 @@ Run `python3 scripts/doctor.py` first. It reports Python, git, the `claude` CLI,
 - **Settings changes do nothing.** Hooks read `.claude/dts2-harness.local.md` each time they run. If switching something off has no effect, check that git does not track the file: `git ls-files .claude`. A running `/dts2:run` keeps the settings it started with.
 - **A merge or push was denied.** The policy gate or the merge guard is working as designed. Read the reason in `.harness/policy-gate.log` or `.harness/merge-guard.log`. If you want the merge, add your approval under `dts2_approvals` in `.claude/settings.local.json`. Details: [docs/GUIDE.md](docs/GUIDE.md).
 - **The first push to a new, empty repo is refused.** If the remote has no default branch yet, do the first push yourself in your own terminal: `git push -u origin main`.
-- **`dpp` on native Windows asks for `unsafe_no_sandbox`.** That happens only with the sandbox turned on: Claude Code has no OS sandbox there. Set `enabled: false` under `sandbox:` in `.harness/config.yaml`, or give the approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env apply either way ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
+- **`dpp` on native Windows asks for `unsafe_no_sandbox`.** That happens only with the sandbox turned on: Claude Code has no OS sandbox there. Remove `opt_in: true` under `sandbox:` in `.harness/config.yaml`, or give the approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env apply either way ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 - **A run stopped midway, or a provider hit a usage limit.** `/dts2:check-in` shows what is outstanding, `/dts2:action-items` shows what waits on you, and `/dts2:run resume` continues from the handoff file. `/dts2:cooldown set <provider> <date or duration>` skips a limited provider everywhere until it resets.
 - **WSL cannot find your Claude settings.** If `claude` in WSL wraps `claude.exe`, the Windows home is the live one. `python3 scripts/env-detect.py` shows which.
 

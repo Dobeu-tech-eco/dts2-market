@@ -80,7 +80,7 @@ Ask once, for the chosen tier: apply the plugin change, apply and also walk thro
 ## 5. Apply
 Run `... machine-prep.py apply --tier <chosen>`. It backs up `settings.json` to `<claude home>/backups/` before writing. Report the backup path.
 
-During the approved apply, run `python3 "$PLUGIN/scripts/dt_gate.py" bridge doctor.py --prepare-sandbox` and report the sandbox row.
+Only for a person who wants unattended runs sandboxed: during the approved apply, run `python3 "$PLUGIN/scripts/dt_gate.py" bridge doctor.py --prepare-sandbox` and report the sandbox row.
 
 ## 6. Set up the slim startup
 - Confirm `dts2@dts2-market` is enabled and `harness@harness`, `dts2@dts2` and `dts2-harness@dts2` (the old names) are disabled, so agents are not duplicated. `dt@dts2` is the separate plugin of dts2-marketplace: leave it as it is, and say that the hooks of both run while both are enabled.

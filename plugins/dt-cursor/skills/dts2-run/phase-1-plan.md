@@ -10,6 +10,7 @@ A lead report whose first line is `PARTIAL: hit turn cap at <step>` is not a pla
 - Rate every `### Builder N` with `complexity: mechanical|normal|design`.
 - Give every task a `serves:` (a section, an acceptance criterion or `task`), do not plan work the `## Done` log in `.harness/state.md` lists from scratch (a repair is fine, and a section's `status` wins), and end Risks with a `Trap:` line.
 - Plan from the `## Sections` table and end the plan with `## Ready queue` for sections that are ready but beyond the builder cap.
+- One builder per independent item; the scout's builder count is not a ceiling. Beside every item that shares a builder or waits, write which reason of `.harness/discipline.md` Rule 9.10 applies.
 - Put a `## Foundation` section (`wave: 0`) before the builders: shared types, config, schema and skeleton built first, or `Foundation: none needed — <why>`.
 - Prefer vertical slices: one builder per feature across data, api and ui, tests with it, not one builder per layer. Where two builders share a contract, declare it on the sections: `provides:` on the builder that creates it, `consumes:` on the one that uses it, and `stubbed_on:` when the consumer can build against a stub and start at once (it still merges after its provider).
 - A parallel son's brief has six parts: Goal, Files owned, Files read-only, Interfaces, Order and timing, Done when; the dpp skill prints the skeleton with `plan_graph.py brief`.

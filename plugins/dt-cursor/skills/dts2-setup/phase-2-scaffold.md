@@ -41,7 +41,7 @@ Gate: `.harness/end-state.md` has `status: approved`, and `dt_gate.py scaffold` 
 End every setup (single, batch or workspace) by saying what to run, in this order:
 1. Review the new files and commit them. The harness does not commit for you.
 2. If the remote has no default branch yet (a brand-new repo), do the first push yourself in your own terminal: `git push -u origin main`. The merge guard refuses an agent's first push to `main`, because there is no `origin/main` to check an approval against.
-3. On Linux, WSL or Docker, install `bubblewrap` and `socat` before the first run. `/dts2-run` stops when its sandbox cannot start.
+3. Unattended runs are not sandboxed: a command can reach anything the user account can. Say so. To run them in Claude Code's OS sandbox, set `opt_in: true` under `sandbox:` in `.harness/config.yaml`; Linux, WSL and Docker then need `bubblewrap` and `socat`.
 4. `/dts2-fullauto` to finish everything in the end state unattended. Typing it once is the approval for this repo: runs then plan, build, review and merge green pull requests on their own, into the default branch too, which may deploy. `/dts2-fullauto off` ends it.
 5. `/dts2-run <task>` for one task you want to approve yourself, `/dts2-check-in` for progress, `/dts2-action-items` for what waits on you.
 

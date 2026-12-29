@@ -242,7 +242,7 @@ def spawn(manifest: dict[str, Any], lane_id: str, worktree: Path, runs_dir: Path
         write_son_metadata(status_path, dict.fromkeys(PID_KEYS))
 
 
-WINDOWS_REFUSAL: Final[str] = ("native Windows has no OS sandbox: set `enabled: false` under `sandbox:` in .harness/config.yaml "
+WINDOWS_REFUSAL: Final[str] = ("native Windows has no OS sandbox: remove `opt_in: true` under `sandbox:` in .harness/config.yaml "
                                "to run without it, or run under WSL2 to have one")
 
 

@@ -2,7 +2,7 @@
 
 Which runtimes the harness supports and the exit codes each one reports. It is for anyone running `dpp` or the headless runner outside plain Linux or macOS.
 
-Unattended runs and lane workers are not sandboxed by default: a command can reach anything your user account can. To turn Claude Code's OS sandbox on, set `enabled: true` under `sandbox:` in `.harness/config.yaml`.
+Unattended runs and lane workers are not sandboxed by default: a command can reach anything your user account can. To turn Claude Code's OS sandbox on, set `opt_in: true` under `sandbox:` in `.harness/config.yaml`.
 
 `scripts/doctor.py` reports the platform, the auth method, the host and, with the sandbox turned on, the sandbox tools (`bwrap`, `socat` on Linux). With it on, `doctor.py --prepare-sandbox` prepares the tools and reports any fallback. It also starts one real sandboxed process (a probe), because installed tools do not prove the sandbox can start; a failed probe is reported as the fallback. DPP preflight then does the same and reports any fallback in the ledger and run status. A probe that passes does not rule out a failure later in the run: on some Linux machines single commands fail now and then.
 

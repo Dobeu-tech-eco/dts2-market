@@ -103,7 +103,7 @@ REQUIREMENTS_FROM: Final[str] = """## Requirements
 - Python 3.10 or newer (`python3`, `python`, or `py -3`). The scripts use only the standard library.
 - `git` (2.38 or newer) and bash for the hooks. On Windows, Git Bash works, and Claude Code already uses it.
 - The `gh` CLI, signed in, for anything that opens or sweeps pull requests (`deliver`, `pr-sweep`, `dpp`, `autopilot`).
-- Linux, macOS, native Windows, WSL2 or T3 Code for parallel runs. Unattended runs are not sandboxed by default: a command can reach anything your user account can. `enabled: true` under `sandbox:` in `.harness/config.yaml` turns the sandbox on. See [docs/RUNTIMES.md](docs/RUNTIMES.md).
+- Linux, macOS, native Windows, WSL2 or T3 Code for parallel runs. Unattended runs are not sandboxed by default: a command can reach anything your user account can. `opt_in: true` under `sandbox:` in `.harness/config.yaml` turns the sandbox on. See [docs/RUNTIMES.md](docs/RUNTIMES.md).
 - Only if you turn the sandbox on, on Linux, WSL and Docker: `bubblewrap` and `socat`. On Debian or Ubuntu: `sudo apt install bubblewrap socat`.
 - Optional: `claude-agent-sdk` for the headless runner. Optional: the command-line tools for other AI providers (`codex`, `gemini`, `grok`, `opencode`, `copilot`, `muse`, `droid`, `vibe`, `kiro-cli`, `pi`, `fx`) if you want them on the roster. `autopilot` votes across three providers, so it needs three installed and signed in.
 

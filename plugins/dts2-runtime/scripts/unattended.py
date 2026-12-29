@@ -109,7 +109,7 @@ def sandbox_off_allowed(cwd: Path) -> bool:
 def sandbox_off_refusal(reason: str) -> str:
     """The opted-in sandbox cannot start and full auto is off: nothing was changed, and how to turn the opt-in off."""
     return (f"the OS sandbox is turned on for this repo but cannot start on this machine ({reason}), so nothing was changed. "
-            "Set `enabled: false` under `sandbox:` in .harness/config.yaml to run without it.")
+            "Remove `opt_in: true` under `sandbox:` in .harness/config.yaml to run without it.")
 
 
 def sandbox_nested_refusal(reason: str) -> str:
@@ -117,7 +117,7 @@ def sandbox_nested_refusal(reason: str) -> str:
     return (f"the sandbox probe ran inside this session's own sandbox ({reason}). macOS refuses a sandbox inside a sandbox, so "
             "this says nothing about the machine and the sandbox is NOT turned off. Nothing was changed.\n"
             "  Run this command outside the session sandbox (Claude retries it unsandboxed when sandbox.allowUnsandboxedCommands "
-            "is true, the default), or in a terminal that is not sandboxed, or set `enabled: false` under `sandbox:` in "
+            "is true, the default), or in a terminal that is not sandboxed, or remove `opt_in: true` under `sandbox:` in "
             ".harness/config.yaml to run without it.")
 
 
@@ -382,7 +382,7 @@ def relaxed_banner(relaxed: dict[str, Any]) -> str:
         "  Bash commands will run UNSANDBOXED on this machine until the sandbox can start again.",
         f"  Record: {relaxed.get('record') or SANDBOX_FALLBACK_REL}",
         "  The sandbox block returns on its own the next time a probe passes (re-run this command).",
-        "  To drop the sandbox for good, set `enabled: false` under `sandbox:` in .harness/config.yaml."])
+        "  To drop the sandbox for good, remove `opt_in: true` under `sandbox:` in .harness/config.yaml."])
 
 
 def was_set_up(cwd: Path) -> bool:

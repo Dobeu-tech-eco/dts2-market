@@ -21,9 +21,9 @@ loop:                      # read by scripts/loop_guard.py (the unattended fulla
   max_passes: 200          # most passes one loop may record before it stops
   max_hours: 24            # wall clock from the first recorded pass before the loop stops
 sandbox:
-  enabled: false           # opt-in. Off: unattended runs and sons are not sandboxed; a command reaches whatever your user account can
-  # enabled: true          # Claude Code's OS sandbox (Seatbelt on macOS, bubblewrap on Linux); sons also get default-deny egress
-  # extra_domains: example.internal,registry.example.com   # with enabled: true, added to the package registry, GitHub and model API allowlist
+  opt_in: false            # off: unattended runs and sons are not sandboxed; a command reaches whatever your user account can
+  # opt_in: true           # Claude Code's OS sandbox (Seatbelt on macOS, bubblewrap on Linux); sons also get default-deny egress
+  # extra_domains: example.internal,registry.example.com   # with opt_in: true, added to the package registry, GitHub and model API allowlist
 merge:
   target: dev              # the branch a run merges into; the default branch when the remote has no dev
   default_branch: main     # merging a run into this branch needs `lanes.py merge-target <stamp> --yes-default-branch` first

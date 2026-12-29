@@ -20,6 +20,8 @@ _Released 2026-12-29_
 
 ### Changed
 - An unattended run may use every built-in tool, so an ordinary command such as `npm install` is no longer refused. Workers get the same. Force-push, `--admin`, deploy commands, `gh secret` and environment dumps stay refused, and a worker still cannot push or use `gh`.
+- Unattended runs and lane workers no longer use Claude Code's OS sandbox, so a run cannot stop because of it. A command can then reach anything your user account can. `opt_in: true` under `sandbox:` in `.harness/config.yaml` turns it on. The older `enabled: true` no longer counts, because every setup wrote it.
+- Independent items run at the same time: two items in one folder get separate lanes when they share no file, a run looks for more to start after each one finishes, and the plan names the reason when something waits.
 - A worker commits only: it is refused every push and every `gh` command, in any spelling.
 - The policy gate also refuses `vercel` with no sub-command, `vercel promote`, `redeploy`, `rollback` and `alias set`, `vc`, `wrangler rollback`, `wrangler pages deploy`, `wrangler versions deploy`, `supabase functions deploy`, and a deploy tool started through `pnpm`, `yarn` or `a package launcher -p`. An unattended run leaves package publishing, GitHub releases, `terraform apply` and `kubectl apply` to the owner.
 - A cancelled check no longer blocks a merge when a newer run of the same workflow on the same commit replaced it.

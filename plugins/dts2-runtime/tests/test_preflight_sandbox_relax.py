@@ -74,7 +74,7 @@ class PreflightSandboxRelax(unittest.TestCase):
         self.assertFalse(self.record.exists())
         self.assertEqual(len(report["problems"]), 1)
         self.assertIn("uid_map", report["problems"][0])
-        self.assertIn("Set `enabled: false` under `sandbox:`", report["problems"][0])
+        self.assertIn("Remove `opt_in: true` under `sandbox:`", report["problems"][0])
         self.assertNotIn("relaxed (sandbox off)", stderr)
 
     def test_users_own_block_is_left_alone(self) -> None:

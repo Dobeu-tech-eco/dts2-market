@@ -1,4 +1,4 @@
-"""The OS sandbox is opt-in: off for the unattended profile and for workers unless `sandbox: enabled: true` is in
+"""The OS sandbox is opt-in: off for the unattended profile and for workers unless `sandbox: opt_in: true` is in
 .harness/config.yaml. Without the opt-in nothing probes, asks, warns or stops because of it."""
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Repo(unittest.TestCase):
         self.record = self.root / unattended.SANDBOX_FALLBACK_REL
 
     def opt_in(self, value: str = "true") -> None:
-        (self.root / ".harness" / "config.yaml").write_text(f"sandbox:\n  enabled: {value}   # a comment\n", encoding="utf-8")
+        (self.root / ".harness" / "config.yaml").write_text(f"sandbox:\n  opt_in: {value}   # a comment\n", encoding="utf-8")
 
     def write_local(self, settings: dict[str, Any]) -> None:
         self.local.write_text(json.dumps(settings), encoding="utf-8")
@@ -74,6 +74,15 @@ class HeadProfile(Repo):
             self.assertIsNone(result["sandbox_fallback"])
             self.assertFalse(self.record.exists())
             self.assertNotIn("dts2_approvals", self.saved())
+
+    def test_a_repo_set_up_before_the_opt_in_existed_loses_the_sandbox(self) -> None:
+        """Every setup before 7.1.0 wrote `enabled: true`, and the profile then wrote the strict block."""
+        (self.root / ".harness" / "config.yaml").write_text("sandbox:\n  enabled: true            # sons run in the Claude Code sandbox\n", encoding="utf-8")
+        self.local.parent.mkdir(exist_ok=True)
+        self.local.write_text(json.dumps({"sandbox": ON}), encoding="utf-8")
+        _, probe = self.ensure(BROKEN)
+        probe.assert_not_called()
+        self.assertEqual(self.saved()["sandbox"], OFF)
 
     def test_the_opt_in_writes_the_sandbox_block(self) -> None:
         self.opt_in()
@@ -128,7 +137,7 @@ class HeadProfile(Repo):
         self.opt_in()
         with mock.patch.object(unattended.portable, "IS_WINDOWS", False), self.assertRaises(unattended.ProfileError) as caught:
             self.ensure(BROKEN)
-        self.assertIn("Set `enabled: false` under `sandbox:` in .harness/config.yaml", str(caught.exception))
+        self.assertIn("Remove `opt_in: true` under `sandbox:` in .harness/config.yaml", str(caught.exception))
         self.assertNotIn("unsafe_no_sandbox", str(caught.exception))
 
     def test_full_auto_goes_on_when_the_probe_is_nested_and_keeps_the_sandbox(self) -> None:

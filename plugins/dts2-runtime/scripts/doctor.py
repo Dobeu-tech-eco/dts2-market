@@ -48,7 +48,7 @@ MACOS_LIBSYSTEM: Final[str] = "/usr/lib/libSystem.B.dylib"
 WINDOWS_PLATFORM: Final[str] = "win32"
 WINDOWS_WARN: Final[str] = ("native Windows: the sandbox is turned on but there is no OS sandbox here; DPP preflight records a sandbox "
                             "fallback. WSL2 has one (docs/RUNTIMES.md)")
-SANDBOX_OFF_NOTE: Final[str] = "not needed: the OS sandbox is off (opt-in: `enabled: true` under `sandbox:` in .harness/config.yaml)"
+SANDBOX_OFF_NOTE: Final[str] = "not needed: the OS sandbox is off (opt-in: `opt_in: true` under `sandbox:` in .harness/config.yaml)"
 OPT_IN_WORDS: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
 HOST_OVERRIDE: Final[str] = "DTS2_HOST"
 T3_ENV_PREFIXES: Final[tuple[str, ...]] = ("T3_CODE", "T3CODE")
@@ -139,10 +139,11 @@ def check_gh() -> dict[str, str]:
 
 
 def sandbox_opted_in(cwd: Path) -> bool:
-    """True only when `sandbox:` / `enabled: true` is in this repo's .harness/config.yaml. The OS sandbox is off otherwise."""
+    """True only when `sandbox:` / `opt_in: true` is in this repo's .harness/config.yaml. The OS sandbox is off otherwise. The older
+    `enabled: true` does not count: every setup before 7.1.0 wrote it, so it says nothing about what the person wants."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import model_call  # noqa: PLC0415 - only this needs it
-    return model_call.read_block(cwd, "sandbox").get("enabled", "").strip().lower() in OPT_IN_WORDS
+    return model_call.read_block(cwd, "sandbox").get("opt_in", "").strip().lower() in OPT_IN_WORDS
 
 
 def sandbox_checks() -> list[dict[str, str]]:
@@ -170,7 +171,7 @@ def check_helper_tools() -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for tool in ("bwrap", SOCAT_TOOL):
         found: str | None = shutil.which(tool)
-        missing: str = f"{tool} not found; the sandbox you turned on needs it on Linux. {SANDBOX_FIX}, or set `enabled: false` under `sandbox:`"
+        missing: str = f"{tool} not found; the sandbox you turned on needs it on Linux. {SANDBOX_FIX}, or remove `opt_in: true` under `sandbox:`"
         rows.append(check(tool, PASS, found) if found else check(tool, WARN, missing))
     return rows
 

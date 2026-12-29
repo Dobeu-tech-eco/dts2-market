@@ -99,7 +99,7 @@ def opt_in_sandbox(repo: Path) -> None:
     """Turn the OS sandbox on in the repo's config; it is off without this."""
     config: Path = repo / ".harness" / "config.yaml"
     config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text("sandbox:\n  enabled: true\n", encoding="utf-8")
+    config.write_text("sandbox:\n  opt_in: true\n", encoding="utf-8")
 
 
 def grant_sandbox_fallback(repo: Path) -> None:

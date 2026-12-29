@@ -133,7 +133,7 @@ class EnvAndFlagTests(unittest.TestCase):
         self.assertEqual(self.command("a")["env"]["CLAUDE_CODE_PROMPT_CACHE_TTL"], "1h")
 
     def test_flags_replace_bypass_with_allowlist_and_deny_list(self) -> None:
-        argv: list[str] = self.command("a", root_extra="sandbox:\n  enabled: true\n")["argv"]
+        argv: list[str] = self.command("a", root_extra="sandbox:\n  opt_in: true\n")["argv"]
         self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
         self.assertNotIn("bypassPermissions", argv)
         self.assertNotIn("--bare", argv)  # bare mode would ignore the deny hook passed with --settings

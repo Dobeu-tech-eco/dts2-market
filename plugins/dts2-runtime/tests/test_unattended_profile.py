@@ -235,7 +235,7 @@ class SandboxRelaxTests(unittest.TestCase):
         text = str(caught.exception)
         self.assertIn("CAP_SYS_ADMIN", text)
         self.assertIn("cannot start", text)
-        self.assertIn("Set `enabled: false` under `sandbox:` in .harness/config.yaml", text)
+        self.assertIn("Remove `opt_in: true` under `sandbox:` in .harness/config.yaml", text)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), before)
         self.assertFalse(self.record.exists())
         self.assertFalse(list(self.settings.parent.glob("*.bak*")))
@@ -279,7 +279,7 @@ class SandboxRelaxTests(unittest.TestCase):
                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(unattended.main(), 1)
         self.assertIn("CAP_SYS_ADMIN", err.getvalue())
-        self.assertIn("Set `enabled: false` under `sandbox:`", err.getvalue())
+        self.assertIn("Remove `opt_in: true` under `sandbox:`", err.getvalue())
         self.assertNotIn("sandbox", self.saved())
         self.assertFalse(self.record.exists())
 
