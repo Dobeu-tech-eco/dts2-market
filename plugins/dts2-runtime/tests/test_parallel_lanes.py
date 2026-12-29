@@ -47,7 +47,7 @@ class SameFolderTests(unittest.TestCase):
 
     def test_the_order_of_the_draft_does_not_decide_what_runs_together(self) -> None:
         provider = {**lane("api", ["src/api/users.py"]), "provides": ["Users"]}
-        consumer = {**lane("page", ["src/pages/users.tsx"]), "consumes": ["Users"], "stubbed_on": ["api"]}
+        consumer = {**lane("page", ["src/pages/users.tsx"]), "consumes": ["Users"], "stubbed_on": ["Users"]}
         for draft in ([provider, consumer], [consumer, provider]):
             result = self.plan([dict(one) for one in draft], "--full")
             self.assertEqual(self.admitted(result), [one["id"] for one in draft], result)
