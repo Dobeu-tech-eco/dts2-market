@@ -532,11 +532,13 @@ def required_check_names(base: str, repo: str, cwd: Path) -> list[str]:
 def head_checks(slug: str, head: str, cwd: Path) -> tuple[list[Any], list[Any]] | None:
     """(check runs, commit statuses) reported on `head`; None when gh cannot give the whole list."""
     runs: Any = gh_json(["api", f"repos/{slug}/commits/{head}/check-runs?per_page=100"], cwd)
-    status: Any = gh_json(["api", f"repos/{slug}/commits/{head}/status"], cwd)
+    status: Any = gh_json(["api", f"repos/{slug}/commits/{head}/status?per_page=100"], cwd)
     if not isinstance(runs, dict) or not isinstance(runs.get("check_runs"), list) or not isinstance(status, dict) \
             or not isinstance(status.get("statuses"), list):
         return None
-    return runs["check_runs"], status["statuses"]
+    listed: tuple[list[Any], list[Any]] = runs["check_runs"], status["statuses"]
+    whole: bool = all(answer.get("total_count", len(rows)) == len(rows) for answer, rows in zip((runs, status), listed, strict=True))
+    return listed if whole else None
 
 
 WORKFLOW_DIR: Final[str] = ".github/workflows/"

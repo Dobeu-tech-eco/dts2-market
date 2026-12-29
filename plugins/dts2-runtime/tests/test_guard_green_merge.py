@@ -33,7 +33,7 @@ elif args[:1] == ["api"] and args[1].startswith("repos/o/r/pulls/"):
     out = cfg.get("pull")
 elif args[:1] == ["api"] and "/check-runs" in args[1]:
     out = cfg.get("check_runs")
-elif args[:1] == ["api"] and args[1].endswith("/status"):
+elif args[:1] == ["api"] and args[1].split("?")[0].endswith("/status"):
     out = cfg.get("status")
 elif args[:1] == ["api"] and "/rules/branches/" in args[1]:
     out = cfg.get("rules")

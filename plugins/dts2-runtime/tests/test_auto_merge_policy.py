@@ -30,7 +30,7 @@ if args[:2] == ["pr", "view"]:
     out = cfg.get("view")
 elif args[:1] == ["api"] and "/check-runs" in args[1]:
     out = cfg.get("check_runs")
-elif args[:1] == ["api"] and args[1].endswith("/status"):
+elif args[:1] == ["api"] and args[1].split("?")[0].endswith("/status"):
     out = cfg.get("status")
 elif args[:1] == ["api"] and "required_status_checks" in args[1]:
     out = cfg.get("protection")
@@ -129,6 +129,8 @@ class AutoMergePolicyTests(unittest.TestCase):
             runs = {"check_runs": [{"name": "test", "conclusion": "success"}, {"name": "e2e", "conclusion": conclusion}]}
             self.assertIn("e2e is not green", str(self.full_auto(check_runs=runs)), str(conclusion))
         self.assertIn("ci/x is not green", str(self.full_auto(status={"statuses": [{"context": "ci/x", "state": "pending"}]})))
+        cut_off = {"total_count": 31, "statuses": [{"context": f"ci/{n}", "state": "success"} for n in range(30)]}
+        self.assertIn("fails closed", str(self.full_auto(status=cut_off)))
 
     def test_full_auto_without_any_check_needs_a_repo_without_ci(self) -> None:
         none: dict[str, Any] = {"check_runs": {"check_runs": []}}
