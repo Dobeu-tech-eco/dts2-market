@@ -124,10 +124,10 @@ When the user's answers show doubt about keeping a repo (it is old, unused, aban
 ## Tiers the run skill picks automatically
 | Tier | Typical size | Builders | Reviewers |
 |---|---|---|---|
-| S | under 20k LOC, single package | up to `max_builders` | 1 (all axes) |
-| M | under 150k LOC or a small monorepo | up to `max_builders` | correctness, security |
-| L | under 600k LOC | up to `max_builders` | + performance |
-| XL | larger | up to `max_builders` | + style |
+| S | under 20k LOC, single package | up to 4 | 1 (all axes) |
+| M | under 150k LOC or a small monorepo | up to 4 | correctness, security |
+| L | under 600k LOC | up to 4 | + performance |
+| XL | larger | up to 4 | + style |
 
 Each builder works in its own worktree in a git repo, unless `use_worktrees: never` is set.
 
