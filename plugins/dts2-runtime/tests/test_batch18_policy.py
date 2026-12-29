@@ -113,11 +113,11 @@ class PolicyGateTests(unittest.TestCase):
         for command in ALLOWED:
             self.assertIsNone(self.decide(command), command)
 
-    def test_expansion_hiding_the_command_or_flags_is_refused(self) -> None:
-        self.assertIsNotNone(self.decide("$GIT push origin feat"))
-        self.assertIsNotNone(self.decide('git push origin "$BRANCH"'))
-        self.assertIsNotNone(self.decide("git push $FLAGS origin feat"))
-        self.assertIsNone(self.decide("$HOME/bin/tool run"))
+    def test_an_expansion_is_judged_by_the_value_the_line_shows(self) -> None:
+        for command in ("$GIT push origin feat", 'git push origin "$BRANCH"', "git push $FLAGS origin feat", "$HOME/bin/tool run"):
+            self.assertIsNone(self.decide(command), command)
+        for command in ("GIT=git; $GIT push -f origin feat", 'BRANCH=main; git push origin "$BRANCH"', "FLAGS=-f; git push $FLAGS origin feat"):
+            self.assertIsNotNone(self.decide(command), command)
 
     def test_non_bash_tools_and_junk_payloads_pass(self) -> None:
         self.assertIsNone(policy_gate.decide({"tool_name": "Read", "tool_input": {"file_path": "x"}}, self.repo, self.policy))

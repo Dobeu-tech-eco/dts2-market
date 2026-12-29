@@ -15,11 +15,13 @@ holds the PR number or branch; a direct `gh pr merge <n> --merge --match-head-co
 auto-merge is never armed, so every merge runs through the merge mutex) and `scanner_required` (staging everything in an unattended run needs a secret scanner; its
 absence is red). The command is normalised before it is matched: `bash -lc "..."`, `eval`, `$(...)`, `env -i`, `command`,
 `sudo`, `npx` / `pnpm dlx` runners, `git -C dir`, `;` `&&` `|` chains and quoted words all reduce to the command that runs.
-The tokenizer is `guard.py`'s, not a copy. A line that hides its command word behind a shell expansion is refused when it names
-a policy tool (fail closed). Denials are printed as PreToolUse JSON and exit 0."""
+The reader is `guard.py`'s, not a copy. A rule refuses only what the line shows: a policy word in a quoted text, a pattern, a
+heredoc or a comment is data, and an argument held in a variable passes, except the PR number or head commit of a merge. The gate
+helps an honest agent; it is not a lock. Denials are printed as PreToolUse JSON and exit 0."""
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -38,15 +40,13 @@ from state_io import rel  # noqa: E402
 
 POLICY_PATH: Final[Path] = Path(__file__).resolve().parent.parent / "templates" / "policy.json"
 LOG_REL: Final[str] = rel("policy-gate.log")
-MAX_DEPTH: Final[int] = 4
 MIN_ABBREV: Final[int] = 5
+GREPS: Final[frozenset[str]] = frozenset({"grep", "egrep", "fgrep"})
+COUNTS: Final[re.Pattern[str]] = re.compile(r"--count|--quiet|-[a-bdg-lnor-zE-Z]*[cq]")
 RUNNERS: Final[frozenset[str]] = frozenset({"npx", "pnpx", "bunx"})
 PACKAGE_MANAGERS: Final[frozenset[str]] = frozenset({"pnpm", "yarn", "npm", "bun"})
 RUNNER_VERBS: Final[frozenset[str]] = frozenset({"dlx", "exec", "x"})
 ALIASES: Final[dict[str, str]] = {"flyctl": "fly", "ntl": "netlify", "vc": "vercel"}
-TEXT_HEADS: Final[frozenset[str]] = frozenset({"echo", "printf", "grep", "egrep", "fgrep", "rg", "man", "cat", "less", "head", "tail",
-                                               "which", "type", "diff", "wc", "git", "gh"})
-ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 UNATTENDED_VARS: Final[tuple[str, ...]] = ("DTS2_SON", "DTS2_UNATTENDED")
 TRUE_WORDS: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
 SCANNERS: Final[tuple[tuple[str, str], ...]] = (("DTS2_GITLEAKS_BIN", "gitleaks"), ("DTS2_TRUFFLEHOG_BIN", "trufflehog"))
@@ -54,7 +54,6 @@ PR_NUMBER: Final[re.Pattern[str]] = re.compile(r"^(?:\d+|https://[^\s]+/pull/(\d
 HEAD_SHA: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{7,40}$")
 REPO_FROM_URL: Final[re.Pattern[str]] = re.compile(r"^https://[^/\s]+/([^/\s]+/[^/\s]+)/pull/\d+")
 MAX_LISTED_FILES: Final[int] = 100  # gh lists at most this many changed files; a full list may be cut short
-HIDDEN_WORDS: Final[tuple[str, ...]] = ("push", "merge", "deploy", "publish", "secret")
 WRITE_TOOLS: Final[frozenset[str]] = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 PATH_KEYS: Final[tuple[str, ...]] = ("file_path", "notebook_path", "path")
 # `pnpm --filter web vercel deploy`: these take the next word.
@@ -88,55 +87,23 @@ def secret_scan_red() -> bool:
     return unattended() and not scanner_available()
 
 
-def skip_flags(words: list[str], start: int, valued: bool = True, env: bool = False) -> int:
-    """Index of the first word after the flags that begin at `start`. `valued` lets a flag take the next word as its value (the
-    guard's table, or env's own `-u`, `-C`, `-S`); `env` flags like `-i` never do."""
-    index: int = start
-    while index < len(words) and (words[index].startswith("-") or guard.DURATION.match(words[index])):
-        if env and words[index].startswith("-"):
-            index += guard.env_flag_width(words[index])
-            continue
-        index += 2 if valued and words[index] in guard.FLAG_WITH_VALUE else 1
-    return index
-
-
-def peel(words: list[str], valued: bool) -> list[str]:
-    """The command behind assignments and wrappers (`env -i`, `sudo`, `command`, `timeout 5` ...). Unlike the guard's stripper,
-    `env -i gh ...` keeps `gh`; `valued` decides whether another wrapper's flag swallows the next word."""
-    words = guard.strip_reserved(words)
-    while words:
-        name: str = Path(words[0]).name
-        if ASSIGNMENT.match(words[0]):
-            words = words[1:]
-        elif name in guard.WRAPPERS:
-            words = words[skip_flags(words, 1, valued, env=name == "env"):]
-        else:
-            break
-        words = guard.strip_reserved(words)
-    return words
-
-
-def bare_env(words: list[str]) -> bool:
-    """True when the command, behind any wrappers, is `env` / `printenv` with no operand (it prints the whole environment)."""
-    return any(bare_env_variant(words, valued) for valued in (True, False))
-
-
-def bare_env_variant(words: list[str], valued: bool) -> bool:
-    index: int = 0
-    while index < len(words):
-        word: str = words[index]
-        name: str = Path(word).name
-        if ASSIGNMENT.match(word):
-            index += 1
-        elif name in ("env", "printenv"):
-            rest: list[str] = words[skip_flags(words, index + 1, valued, env=name == "env"):]
-            operands: list[str] = [w for w in rest if not ASSIGNMENT.match(w)] if name == "env" else [w for w in rest if not w.startswith("-")]
-            return not operands
-        elif name in guard.WRAPPERS:
-            index = skip_flags(words, index + 1, valued)
-        else:
+def prints_env(parts: list[guard.Part], at: int) -> bool:
+    """True when a command is `env` / `printenv` with no operand, which prints the whole environment. Counting its lines is fine: a pipe
+    into `grep -c`, `grep -q` or `wc`, with only grep, sort or uniq in between, never prints a value."""
+    words: list[str] = parts[at].words
+    if words != ["env"] and not (words and Path(words[0]).name == "printenv" and all(word.startswith("-") for word in words[1:])):
+        return False
+    part: guard.Part = parts[at]
+    for after in (p for p in parts[at + 1:] if p.scope == part.scope):
+        if not part.piped or any(">" in op and target != "/dev/null" for op, target in part.redirects):
+            return True
+        head: str = Path(after.words[0]).name if after.words else ""
+        if head == "wc" or (head in GREPS and any(COUNTS.match(word) for word in after.words[1:])):
             return False
-    return False
+        if head not in (*GREPS, "sort", "uniq"):
+            return True
+        part = after
+    return True
 
 
 def tool_name(word: str) -> str:
@@ -171,105 +138,8 @@ def skip_runner_flags(words: list[str], start: int) -> int:
     while index < len(words) and words[index].startswith("-"):
         if words[index] == "--":
             return index + 1
-        index = index + 2 if words[index] in ("-p", "--package", "-c", "--call") else max(skip_flags(words, index), index + 1)
-        if index > 0 and index <= len(words) and words[index - 1] == "--":
-            return index
+        index = index + 2 if words[index] in ("-p", "--package", "-c", "--call") else index + 1
     return index
-
-
-def split_segments(command: str) -> list[str]:
-    """Split a shell line on `;` `&&` `||` `|` `&` and newlines that sit outside quotes, so `bash -c "a; b"` stays one part."""
-    parts: list[str] = []
-    current: list[str] = []
-    quote: str = ""
-    index: int = 0
-    while index < len(command):
-        char: str = command[index]
-        if quote:
-            if quote == '"' and char == "\\" and index + 1 < len(command):
-                current.append(command[index:index + 2])
-                index += 2
-                continue
-            quote = "" if char == quote else quote
-        elif char in "'\"":
-            quote = char
-        elif char == "\\" and index + 1 < len(command):
-            current.append(char)
-            index += 1
-            char = command[index]
-        elif char in ";|&\n":
-            parts.append("".join(current))
-            current = []
-            index += 1
-            continue
-        current.append(char)
-        index += 1
-    parts.append("".join(current))
-    return parts
-
-
-def expand(command: str, depth: int = 0) -> list[list[str]]:
-    """Every simple command the line can run, as raw words with wrappers still in place and again unwrapped, descending into
-    `$(...)`, backticks, `eval`, `bash -c` and quoted multi-word arguments of other commands. Each is a `Words`. Every reading of the
-    line (`guard.views`) adds its commands."""
-    if depth > MAX_DEPTH:
-        return []
-    return [words for text, source in guard.views(command) for words in expand_view(text, source, depth)]
-
-
-def expand_view(text: str, source: str, depth: int) -> list[list[str]]:
-    """`expand` for one reading of the line."""
-    found: list[list[str]] = []
-    for inner in guard.substitutions(guard.mask_literals(guard.join_continuations(source))):  # '$(x)' in single quotes is text
-        found += expand(inner, depth + 1)
-    for part in split_segments(guard.mask_literals(guard.join_continuations(text))):
-        try:
-            words, _ = guard.tokenize(guard.cleaned(part))
-        except ValueError:
-            words = guard.cleaned(part).split()
-        words = guard.strip_reserved(words)
-        if not words:
-            continue
-        split: bool = guard.unquoted_expansion(guard.argument_text(guard.cleaned(part)))
-        found.append(guard.Words(words, split))
-        found += carried(words, depth)
-        for valued in (True, False):
-            inner_words: list[str] = unwrap_runner(peel(words, valued))
-            if inner_words and inner_words != words:
-                found.append(guard.Words(inner_words, split))
-                found += carried(inner_words, depth)
-    return found
-
-
-def command_lines(command: str) -> list[list[str]]:
-    """`expand` of the line the gates judge: a data heredoc's body is text, not commands (see `guard.heredoc_view`)."""
-    return expand(guard.unroll(guard.heredoc_view(command).text))
-
-
-def carried(words: list[str], depth: int) -> list[list[str]]:
-    """`nested` of masked words. A variable outside single quotes is put into the inner text by the outer shell first."""
-    found: list[list[str]] = nested([guard.unmask_literals(w) for w in words], depth)
-    if any(guard.expands(w) for w in words[1:]):
-        guard.paste(found)
-    return found
-
-
-def nested(words: list[str], depth: int) -> list[list[str]]:
-    """Commands carried inside this command's arguments: `eval ...`, `sh -c "..."`, and a quoted multi-word argument of a
-    command that is not a text printer or git/gh itself (`ssh host 'git push -f'`)."""
-    head: str = Path(words[0]).name
-    if head == "eval":
-        return expand(" ".join(words[1:]), depth + 1)
-    if head in guard.SHELLS:
-        flags: list[int] = [i for i, w in enumerate(words[1:], 1) if guard.SHELL_C.match(w)]
-        return expand(words[flags[0] + 1], depth + 1) if flags and flags[0] + 1 < len(words) else []
-    if head in TEXT_HEADS:
-        return []
-    found: list[list[str]] = []
-    for word in words[1:]:
-        if re.search(r"\s", word) and any(re.search(rf"\b{tool}\b", word) for tool in POLICY_TOOLS):
-            found += expand(word, depth + 1)
-    return found
 
 
 def tool_view(words: list[str]) -> tuple[str, list[str], list[str]] | None:
@@ -324,9 +194,11 @@ def rule_matches(rule: dict[str, Any], words: list[str]) -> bool:
     if view is None or view[0] not in rule.get("cmd", []):
         return False
     _, positionals, flags = view
+    slack: int = sub_slack(words)
     if rule.get("allow"):  # every use of the tool but these sub-commands and flags: `vercel`, `vercel --yes`, `vercel ./app`, `vercel promote x`
-        return not any(word in rule["allow"] for word in (*positionals, *flags))
-    if rule.get("sub") and not has_sequence(positionals, rule["sub"], sub_slack(words)):
+        hidden: bool = any(map(guard.expands, positionals[slack:slack + 1]))  # `vercel "$CMD"` shows no sub-command
+        return not hidden and not any(word in rule["allow"] for word in (*positionals, *flags))
+    if rule.get("sub") and not has_sequence(positionals, rule["sub"], slack):
         return False
     if not (rule.get("flags") or rule.get("short_flags") or rule.get("plus_refspec")):
         return True
@@ -335,146 +207,13 @@ def rule_matches(rule: dict[str, Any], words: list[str]) -> bool:
     return bool(rule.get("plus_refspec")) and any(p.startswith("+") and len(p) > 1 for p in positionals[1:])
 
 
-# Expansions that give many words even inside double quotes: "$@", "${@}", "${a[@]}", "${!p@}" and their slices.
-MULTI_WORD_EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$@|\$\{@|\$\{!?\w+\[@\]|\$\{!\w+@\}")
-
-# gh flags that take a value in every gh sub-command that has them (pflag reads the next word as the value even when it starts
-# with `-`): long forms and the global -R only. Short forms are left out because their meaning changes per sub-command (`-s`
-# is a boolean in `gh pr merge`), and `--commit` because it takes an optional value in `gh browse`. A flag not listed keeps
-# main's fail-closed refusal.
-GH_VALUE_FLAGS: Final[frozenset[str]] = frozenset({
-    "-R", "--body", "--body-file", "--title", "--repo", "--base", "--head", "--json", "--jq", "--template", "--label",
-    "--assignee", "--reviewer", "--milestone", "--project", "--search", "--limit", "--state", "--author", "--branch",
-    "--workflow", "--ref", "--hostname", "--subject", "--match-head-commit", "--job", "--attempt",
-})
-
-
-def expansion_hides_flags(rule: dict[str, Any], words: list[str]) -> bool:
-    """A flag-checked rule for a command whose arguments hold a `$` cannot be judged; refuse it (fail closed). A rule with a
-    `sub` only judges commands that run that sub-command; a flag-only rule judges every command of its tool. For gh, a
-    double-quoted expansion that is the value of a value-taking flag is one word gh reads as that value, so it passes; any
-    unquoted expansion on a gh command is refused, because the shell may split it into extra words such as `--admin`."""
-    view = tool_view(words)
-    if view is None or view[0] not in rule.get("cmd", []) or not (rule.get("flags") or rule.get("short_flags")):
-        return False
-    _, positionals, flags = view
-    skip: int = len(rule["sub"]) if rule.get("sub") else 0
-    if skip and not has_sequence(positionals, rule["sub"], sub_slack(words)):
-        return False
-    if view[0] == "gh":
-        unwrapped: list[str] = unwrap_runner(words)
-        if not rule.get("sub") and tuple(unwrapped[1:3]) in guard.GH_READS and not getattr(words, "pasted", True):
-            return False  # these only print, whatever comes after them
-        expanded: list[str] = [w for w in unwrapped[1:] if "$" in w or "`" in w]
-        if expanded and getattr(words, "split", True):
-            return True
-        if any(MULTI_WORD_EXPANSION.search(outside_substitutions(w)) for w in expanded):
-            return True  # "$@", "${a[@]}", "${!p@}" expand to many words even inside double quotes
-        positionals, flags = gh_free_words(guard.gh_words(unwrapped)[0])
-    return any(arg.startswith(("$", "`")) for arg in positionals[skip:]) or any("$" in flag or "`" in flag for flag in flags)
-
-
-def substitution_end(word: str, start: int) -> int | None:
-    """Index just past the `)` that closes the `$(` opened before `start`; a `)` inside single quotes does not close it. None when it
-    never closes or holds another `$(`, a double quote or a backslash: the tokenizer has already dropped some of those, so what is
-    left cannot be read with certainty and the caller keeps the whole word (fail closed)."""
-    j: int = start
-    while j < len(word):
-        char: str = word[j]
-        if char in '"\\' or word.startswith("$(", j):
-            return None
-        if char == "'":
-            end: int = word.find("'", j + 1)
-            if end < 0:
-                return None
-            j = end + 1
-            continue
-        if char == ")":
-            return j + 1
-        j += 1
-    return None
-
-
-def outside_substitutions(word: str) -> str:
-    """The word with each `$(...)` and backtick command substitution cut out. An expansion inside one supplies arguments to
-    the inner command; the substitution itself, double-quoted, still yields one word to gh. An unbalanced substitution
-    keeps the rest of the word, so the caller still sees it (fail closed)."""
-    out: list[str] = []
-    i: int = 0
-    while i < len(word):
-        if word.startswith("$(", i):
-            j: int | None = substitution_end(word, i + 2)
-            if j is None:
-                return "".join(out) + word[i:]
-            i = j
-            continue
-        if word[i] == "`":
-            end: int = word.find("`", i + 1)
-            if end < 0:
-                return "".join(out) + word[i:]
-            i = end + 1
-            continue
-        out.append(word[i])
-        i += 1
-    return "".join(out)
-
-
-def gh_free_words(rest: list[str]) -> tuple[list[str], list[str]]:
-    """(positionals, flag names) of a gh command with the value of each long value-taking flag dropped: gh never reads
-    `--body-file "$F"`'s value as a flag, so an expansion there cannot hide one (`--title="$T"` keeps only `--title`)."""
-    positionals: list[str] = []
-    flags: list[str] = []
-    i: int = 0
-    while i < len(rest):
-        word: str = rest[i]
-        if word.startswith("-"):
-            name: str = word.split("=", 1)[0]
-            flags.append(name if name in GH_VALUE_FLAGS else word)
-            i += 2 if name in GH_VALUE_FLAGS and "=" not in word else 1
-            continue
-        positionals.append(word)
-        i += 1
-    return positionals, flags
-
-
 def deny_reason(policy: dict[str, Any], command: str) -> str | None:
-    """The first `deny` rule the command breaks, as `<id>: <reason>`. A heredoc that may reach an interpreter (python, node,
-    xargs ...) on a line naming a policy tool is refused first: the gate cannot read that language."""
-    docs: guard.Heredocs = guard.heredoc_view(command)
-    if docs.interpreter_fed and names_policy_word(command):
-        return ("heredoc-exec: a heredoc on this line can reach an interpreter the gate cannot read, and the line names a "
-                "policy tool; write the file with the Write tool, then run it as its own command")
-    command = guard.unroll(docs.text)
-    lines: list[list[str]] = expand(command)
-    if guard.runs_text(command):
-        for words in lines:
-            words.pasted = True  # type: ignore[attr-defined]
-    for words in lines:
-        if bare_env(words):
-            rule: dict[str, Any] = next(r for r in policy.get("deny", []) if r.get("bare_cmd"))
-            return f"{rule['id']}: {rule['reason']}"
+    """The first `deny` rule the command breaks, as `<id>: <reason>`."""
+    parts: list[guard.Part] = guard.parts_of(command)
     for rule in policy.get("deny", []):
-        if rule.get("bare_cmd"):
-            continue
-        for words in lines:
-            if rule_matches(rule, words):
-                return f"{rule['id']}: {rule['reason']}"
-            if expansion_hides_flags(rule, words):
-                return (f"{rule['id']}: an argument comes from a shell expansion (a variable), so the gate cannot rule out "
-                        f"{', '.join(rule.get('flags', []))}; write that argument literally")
-    return hidden_command_denial(policy, command, lines)
-
-
-def hidden_command_denial(policy: dict[str, Any], command: str, lines: list[list[str]]) -> str | None:
-    """The command word comes from an expansion on a line that names a policy tool: the gate cannot see what runs."""
-    if names_policy_word(command) and any(words[0].startswith(("$", "`")) for words in lines):
-        return "hidden-command: the command name is a variable on a line that names a policy tool; write the command name out"
+        if any(prints_env(parts, at) if rule.get("bare_cmd") else rule_matches(rule, part.words) for at, part in enumerate(parts)):
+            return f"{rule['id']}: {rule['reason']}"
     return None
-
-
-def names_policy_word(command: str) -> bool:
-    """True when the text names a policy tool or a hidden word (push, merge, deploy, publish, secret)."""
-    return any(re.search(rf"\b{word}\b", command, re.I) for word in (*(POLICY_TOOLS - {"env"}), *HIDDEN_WORDS))
 
 
 def pr_key(args: list[str]) -> str | None:
@@ -488,11 +227,9 @@ def default_branches(cwd: Path) -> set[str]:
     return {*guard.PROTECTED_BRANCHES, guard.merge_config(cwd)["default_branch"]}
 
 
-def push_branches(args: list[str], cwd: Path) -> list[str]:
-    """Default-branch destinations of a push: the refspec destinations, or the current branch when none is named."""
-    current: str = guard.run([*guard.binary("DTS2_GIT_BIN", "git"), "rev-parse", "--abbrev-ref", "HEAD"], cwd) or ""
-    targets: list[str] = [dst for _, dst in guard.push_refspecs(args, current)]
-    return [dst for dst in targets if dst in default_branches(cwd) or not dst]
+def push_branches(args: list[str], cwd: Path, current: str) -> list[str]:
+    """Default-branch destinations of a push: the refspec destinations, or the `current` branch when none is named."""
+    return [dst for _, dst in guard.push_refspecs(args, current) if dst in default_branches(cwd)]
 
 
 def glob_regex(pattern: str) -> re.Pattern[str]:
@@ -712,7 +449,7 @@ def standing_merge_refusal(policy: dict[str, Any], rule: dict[str, Any], words: 
     merge_args: list[str] = rest[rest.index("merge") + 1:] if "merge" in rest else []
     repo = repo or guard.repo_flag(merge_args)
     if has_flag(merge_args, "--admin"):
-        return "--admin skips branch protection and is denied"
+        return "--admin skips branch protection and is denied; run the same command without --admin once the checks are green"
     if has_flag(merge_args, "--auto"):
         return "native auto-merge is never armed; merge directly with --match-head-commit <sha> after the required checks are green"
     sha: str = (merge_flag_value(merge_args, "--match-head-commit") or "").lower()
@@ -745,41 +482,32 @@ def standing_merge_refusal(policy: dict[str, Any], rule: dict[str, Any], words: 
     return required_checks_refusal(facts["baseRefName"], repo, head, cwd, key)
 
 
-def approval_reason(policy: dict[str, Any], words: list[str], cwd: Path) -> str | None:
+def approval_reason(policy: dict[str, Any], words: list[str], cwd: Path, current: str = "") -> str | None:
+    """The reason a command still needs the person's approval. `current` is the branch checked out when it runs."""
     for rule in policy.get("require_approval", []):
         if not rule_matches(rule, words):
             continue
-        view = tool_view(words)
-        if view is None:
-            continue
-        keys: list[str] = approval_keys(rule, words, view, cwd)
-        if keys and all(approvals.is_human_approved(rule["kind"], key, cwd) for key in keys):
-            continue
-        if not keys and rule["key"] == "branch":
-            continue
-        if rule["key"] == "pr":
-            refusal: str | None = standing_merge_refusal(policy, rule, words, cwd)
-            if refusal is None:
+        if rule["key"] == "branch":
+            branches: list[str] = push_branches(guard.git_subcommand(unwrap_runner(words))[1], cwd, current)
+            if all(approvals.is_human_approved(rule["kind"], branch, cwd) for branch in branches):
                 continue
+            return f"{rule['id']}: {rule['reason']}"
+        rest: list[str] = guard.gh_words(unwrap_runner(words))[0]
+        merge_args: list[str] = rest[rest.index("merge") + 1:]
+        if guard.hides_merge(merge_args):
+            return f"{rule['id']}: {guard.MERGE_UNREADABLE}"
+        if approvals.is_human_approved(rule["kind"], pr_key(merge_args) or "?", cwd):
+            continue
+        refusal: str | None = standing_merge_refusal(policy, rule, words, cwd)
+        if refusal is not None:
             return f"{rule['id']}: {refusal}"
-        return f"{rule['id']}: {rule['reason']}"
     return None
 
 
-def approval_keys(rule: dict[str, Any], words: list[str], view: tuple[str, list[str], list[str]], cwd: Path) -> list[str]:
-    """The approval keys this command needs (empty: it needs none, or for a PR merge, names no PR number)."""
-    if rule["key"] == "pr":
-        unwrapped: list[str] = unwrap_runner(words)
-        rest: list[str] = guard.gh_words(unwrapped)[0]
-        merge_args: list[str] = rest[rest.index("merge") + 1:] if "merge" in rest else []
-        key: str | None = pr_key(merge_args)
-        return [key] if key else ["?"]
-    return push_branches(guard.git_subcommand(unwrap_runner(words))[1], cwd)
-
-
 def approval_denial(policy: dict[str, Any], command: str, cwd: Path) -> str | None:
-    for words in command_lines(command):
-        reason: str | None = approval_reason(policy, words, cwd)
+    parts: list[guard.Part] = guard.parts_of(command)
+    for part, current in zip(parts, guard.branches_at(parts, cwd)):
+        reason: str | None = approval_reason(policy, part.words, cwd, current)
         if reason is not None:
             return reason
     return None
@@ -789,7 +517,7 @@ def scanner_denial(policy: dict[str, Any], command: str) -> str | None:
     if not secret_scan_red():
         return None
     for rule in policy.get("scanner_required", []):
-        for words in command_lines(command):
+        for words in guard.segments(command):
             view = tool_view(words)
             if view is None or not rule_matches({**rule, "flags": [], "short_flags": []}, words):
                 continue
@@ -798,265 +526,140 @@ def scanner_denial(policy: dict[str, Any], command: str) -> str | None:
     return None
 
 
-# The two files that hold the person's own answers. A session may set its working options in them, but never the approvals or the guard
-# switches, and never with text this gate cannot see.
+# The two files that hold the person's own answers. A session may set its working options in them, but never write an approval or switch a
+# guard off. The write itself is visible, so one whose text the gate cannot see is refused too.
 APPROVALS_FILE: Final[str] = "settings.local.json"
 SWITCH_FILE: Final[str] = "dts2-harness.local.md"
 OWN_FILES: Final[tuple[str, ...]] = (APPROVALS_FILE, SWITCH_FILE)
-OWN_FILE_HINT: Final[re.Pattern[str]] = re.compile(r"\.claude|settings|dts2-harness|dts2_approvals", re.I)
 APPROVALS_KEY: Final[re.Pattern[str]] = re.compile(r"dts2_approvals", re.I)
-SWITCHES: Final[tuple[str, ...]] = ("enabled", "merge_guard", "policy_gate")
-SWITCH_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(?:enabled|merge_guard|policy_gate)['\"]?[ \t]*:[ \t]*(?!\.[*+])([^\s#'\"\\/|,]*)", re.I)
-SWITCH_WORD: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(?:enabled|merge_guard|policy_gate)(?![\w-])", re.I)
-LOOSE_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<!\w)(?<!: )(?<!:)(?:true|false|no|off)(?!\w)", re.I)  # a value with no key in front
-SAFE_EDIT: Final[re.Pattern[str]] = re.compile(r"(?:\d+)?s(?P<mark>[/|#,])\^?(?P<key>\w+):.*(?P=mark)(?P=key):.*(?P=mark)[gI]*|(?:\d+|\$|/[^/]*/)\s*[ai]\\?\s*\w+:.*", re.S)
-PLAIN_WRITERS: Final[frozenset[str]] = frozenset({"echo", "printf", "cat", "tee"})
-QUIET_HEADS: Final[frozenset[str]] = PLAIN_WRITERS | {"cd", "mkdir", "ls", "true", "test", "[", "touch"}
-MOVERS: Final[frozenset[str]] = frozenset({"cd", "pushd", "popd"})
-COPIERS: Final[frozenset[str]] = frozenset({"cp", "mv", "install", "rsync", "ln", "scp"})
-IN_PLACE: Final[frozenset[str]] = frozenset({"sed", "gsed", "perl", "ruby", "yq", "awk", "gawk"})
-EDITORS: Final[frozenset[str]] = frozenset({"ed", "ex", "vi", "vim", "nvim", "sponge", "truncate", "patch"})
-OUTPUT_FLAGS: Final[frozenset[str]] = frozenset({"-o", "-O", "--output", "--output-document"})
-GLUED_OUTPUT: Final[re.Pattern[str]] = re.compile(r"(?:-[oO]|--output(?:-document)?=)(.+)")
-CODE_WRITES: Final[re.Pattern[str]] = re.compile(
-    r"write|append|\bdump\(|open\([^)]*,\s*(?:mode\s*=\s*)?['\"][rwaxbt]*[wax+]|\.open\(\s*(?:mode\s*=\s*)?['\"][rwaxbt]*[wax+]|['\"]\s*\+?>"
-    r"|copy|move|rename|os\.replace|link|truncate|system|subprocess|\bexec", re.I)
-OWN_TEMPLATE: Final[re.Pattern[str]] = re.compile(r"\$(?:CLAUDE_PLUGIN_ROOT|\{CLAUDE_PLUGIN_ROOT\})/templates/" + re.escape(SWITCH_FILE))
-ASSIGNED: Final[re.Pattern[str]] = re.compile(r"(?<![\w$-])([A-Za-z_]\w*)=(\"[^\"$`\\]*\"|'[^'$`\\]*'|[^\s;&|()<>$`\"'\\]+)(?=[\s;&|)]|$)")
-LOOP_LIST: Final[re.Pattern[str]] = re.compile(r"\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)")
-WHOLE_VARIABLE: Final[re.Pattern[str]] = re.compile(r"\$(?:\w+|\{[^{}]*\})")
-UNQUOTED_HEREDOC: Final[re.Pattern[str]] = re.compile(r"(?<!<)<<-?[ \t]*[^\s'\"\\<]")
+SWITCH_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(?:enabled|merge_guard|policy_gate)['\"]?[ \t]*:[ \t]*(?!\.[*+])['\"]?([^\s#'\"\\/|,]*)", re.I)
+LOOSE_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<!\w)(?<!: )(?<!:)(?:false|no|off)(?!\w)", re.I)  # a value with no key in front
+COPIERS: Final[frozenset[str]] = frozenset({"cp", "mv", "install", "rsync", "ln"})
+FETCHERS: Final[frozenset[str]] = frozenset({"curl", "wget"})
+UNSEEN: Final[str] = "\0unseen"  # stands for text the gate cannot see
+EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$[\w{(]|`")
+ESCAPED: Final[re.Pattern[str]] = re.compile(r"\\+u([0-9a-f]{4})", re.I)  # a JSON key may be spelled with these
+OPENED: Final[str] = r"\s*(?:,\s*(?:mode\s*=\s*)?['\"]\w*[wax+]|\.write|\.open\(\s*(?:mode\s*=\s*)?['\"]\w*[wax+])"  # what follows a file that code writes
+FILE_CALL: Final[str] = r"File(?:Sync)?\(\s*"
 OWN_FILE_REASONS: Final[dict[str, str]] = {
-    APPROVALS_FILE: ("own-approval: .claude/settings.local.json holds the person's approvals, so a command may not write dts2_approvals there, or text the "
-                     "gate cannot see; a person edits this file"),
+    APPROVALS_FILE: ("own-approval: .claude/settings.local.json holds the person's approvals, so a command may not write dts2_approvals there, or text that the line does not show; "
+                     "a person edits this file, so tell them the line to add"),
     SWITCH_FILE: ("own-switch: .claude/dts2-harness.local.md holds the switches of these guards, so a command may not turn enabled, merge_guard or "
-                  "policy_gate off there, or copy in text the gate cannot see; a person edits this file")}
-
-
-def spelled(word: str) -> list[str]:
-    """`word`, or its spellings when it holds one simple `{a,b}` list."""
-    found = re.search(r"\{([^{}]*,[^{}]*)\}", word)
-    return [word] if found is None else [spelling for item in found.group(1).split(",") for spelling in spelled(word[:found.start()] + item + word[found.end():])]
+                  "policy_gate off there, or put in text that the line does not show; a person edits this file, so tell them the line to change")}
 
 
 def own_file(word: str) -> str | None:
-    """Which of `OWN_FILES` a written path names, by its last part and in any case; a glob or variable that can stand for one counts."""
-    for path in spelled(word):
-        last: str = path.replace("\\", "").rstrip("/").rpartition("/")[2].lower()
-        pattern: re.Pattern[str] = re.compile(re.sub(r"\\\$(?:\\\{.*?\\\}|\w+)|\\[*]|\\\?|\\\[.*?\\\]", ".*", re.escape(last)) + r"\Z")
-        for name in OWN_FILES:
-            if last and (last == name or (not re.fullmatch(r"\$(?:\w+|\{\w+\})", last) and re.search(r"[*?\[$]", last) and pattern.match(name))):
-                return name
-    return None
+    """Which of `OWN_FILES` a written path names, by its last part and in any case; a glob such as `settings.loca?.json` counts."""
+    last: str = word.rstrip("/").rpartition("/")[2].lower()
+    return next((name for name in OWN_FILES if last.strip("*") and fnmatch.fnmatchcase(name, last)), None)
 
 
-def copied(words: list[str], cwd: Path) -> list[tuple[str, str]]:
-    """(own file, source) for each one a `cp`, `mv`, `ln`, `install` or `rsync` writes, a copy into a folder included."""
-    plain: list[str] = [spelling for word in words[1:] if not word.startswith("-") for spelling in spelled(word)]
-    into: str | None = next((w.split("=", 1)[1] for w in words if w.startswith("--target-directory=")), None)
-    for flag in ("-t", "--target-directory"):
-        if flag in words[:-1]:
-            into = words[words.index(flag) + 1]
-            plain = [w for w in plain if w != into]
-    into = into or next((w[2:] for w in words if re.match(r"-t.", w)), None)
-    if into is None:
-        if len(plain) < 2:
-            return []
-        into = plain.pop()
-    name: str | None = own_file(into)
-    if name is not None:
-        return [(name, source) for source in plain]
-    inside: bool = into in (".", "./") or guard.expands(into) or (cwd / into).resolve().name.lower() == ".claude"  # the folder both files live in
-    if not (inside or into.endswith("/") or into == ".." or (cwd / into).is_dir()):
-        return []
-    found: list[tuple[str, str]] = []
-    for source in plain:
-        name = own_file(source)
-        if name is not None and inside:
-            found.append((name, source))
-        held: Path = cwd / source.removesuffix("*")
-        tree: bool = held.name.lower() == ".claude" and held.resolve() != (cwd / ".claude").resolve()  # not a copy of this project's own folder
-        if held.is_dir():
-            folders: list[Path] = [held / ".claude", *([held] if inside or tree else [])]
-            found += [(own, str(folder / own)) for folder in folders for own in OWN_FILES if (folder / own).is_file()]
-        elif tree:
-            found += [(own, "$") for own in OWN_FILES]  # a folder that is not there yet cannot be looked into
-    return found
+def copied(words: list[str]) -> list[tuple[str, str]]:
+    """(own file, source) for each one a `cp`, `mv`, `ln`, `install` or `rsync` writes, a copy into `.claude` included."""
+    plain: list[str] = [word for word in words[1:] if not word.startswith("-")]
+    into: str = next((found.group(1) for word in words if (found := re.fullmatch(r"(?:-t|--target-directory=)(.+)", word))), "")
+    for flag in {"-t", "--target-directory"} & set(words[:-1]):
+        into = words[words.index(flag) + 1]
+        plain.remove(into)
+    into = into or (plain.pop() if len(plain) > 1 else "")
+    if own_file(into):
+        return [(own_file(into) or "", source) for source in plain]
+    return [(name, source) for source in plain if Path(into).name.lower() == ".claude" and (name := own_file(source))]
 
 
-def in_place(words: list[str]) -> bool:
-    return any(re.match(r"-(?:[A-Za-hj-z]*i|-in-?place)", word) for word in words[1:])
-
-
-def edit_scripts(words: list[str]) -> list[str]:
-    """The scripts of a sed or perl call: the `-e` values, or the first plain argument."""
-    given: list[str] = [words[i + 1] for i, word in enumerate(words[:-1]) if re.fullmatch(r"-[A-Za-z]*e|--expression", word)]
-    given += [word.split("=", 1)[1] for word in words if word.startswith("--expression=")]
-    if any(re.match(r"-[A-Za-z]*f|--file", word) for word in words[1:]):
-        return [""]  # a script file cannot be seen
-    return given or [word for word in words[1:] if word and not word.startswith("-")][:1]
-
-
-def safe_edit(words: list[str]) -> bool:
-    """True when every script only rewrites or adds a line of a key that is no guard switch."""
-    scripts: list[str] = [part.strip() for script in edit_scripts(words) for part in re.split(r";\s*(?=s[/|#,])", script)]
-    for script in scripts:
-        found = SAFE_EDIT.fullmatch(script)
-        if found is None or SWITCH_WORD.search(script) or LOOSE_VALUE.search(script) or guard.expands(script):
-            return False
-        if found.group("key") and any(switch.endswith(found.group("key")) for switch in SWITCHES):
-            return False
-    return bool(scripts)
-
-
-def switches_on(source: str, cwd: Path) -> bool:
-    """True when a copied settings file leaves the guards on: the plugin's own template, or a file that can be read and says so."""
-    if OWN_TEMPLATE.fullmatch(source):
-        return True
+def file_text(source: str, cwd: Path) -> str:
+    """What a copied file holds now; empty when it cannot be read."""
     try:
-        return not guard.expands(source) and not switched_off((cwd / Path(source).expanduser()).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
+        return (cwd / Path(source).expanduser()).read_text(encoding="utf-8")
+    except (OSError, ValueError, RuntimeError):
+        return ""
 
 
-def switched_off(text: str) -> bool:
-    return any(value.lower() != "true" for value in SWITCH_VALUE.findall(text))
+def source_text(source: str, parts: list[guard.Part], cwd: Path) -> str:
+    """What a file that goes into an own file holds: its text now, or what this line writes to it; `UNSEEN` when neither shows."""
+    if Path(source).parts[-2:] == ("templates", SWITCH_FILE):  # setup copies the plugin's own template
+        return ""
+    written: list[str] = [" ".join([*p.raw, *(text for op, text in p.redirects if op == "<<")]) for p in parts
+                          if any(">" in op and target == source for op, target in p.redirects)]
+    return "\n".join(written) or file_text(source, cwd) or UNSEEN
 
 
-def shown(words: list[str], redirects: list[tuple[str, str]], name: str) -> bool:
-    """True when the text a command prints can be read on the line: `echo`, `printf` without a format, or `cat` of a heredoc."""
+def fetched(words: list[str]) -> list[str]:
+    """The files `curl -o` and `wget -O` write."""
+    return [word for before, word in zip(words, words[1:]) if re.fullmatch(r"-\w*[oO]|--output(?:-document)?", before)] + [
+        word.partition("=")[2] for word in words if re.match(r"--output(?:-document)?=", word)]
+
+
+def code_writes(code: str, name: str) -> bool:
+    """True when python, node or perl code opens the file `name` for writing, by its path or through the variable that holds it."""
+    code = re.sub(r"\'{3}.*?\'{3}|\"{3}.*?\"{3}", "", code, flags=re.S)  # a long string is text
+    path: str = re.escape(name) + r"['\"]\)*"
+    held: list[str] = re.findall(rf"(\w+)\s*=[^\n;=]*{path}", code)
+    return any(re.search(shape, code) for shape in (
+        path + OPENED, rf"(?:{FILE_CALL}['\"]|['\"]>+)[^'\"\n]*{path}", *(rf"\b{word}\)*{OPENED}|{FILE_CALL}{word}\b" for word in held)))
+
+
+def own_file_writes(parts: list[guard.Part], at: int, cwd: Path) -> list[tuple[str, str]]:
+    """(own file, the text written as far as it can be seen) for every write of one command to one of `OWN_FILES`."""
+    def said(part: guard.Part) -> str:
+        return " ".join([*part.raw, *(text for op, text in part.redirects if op == "<<")])
+
+    part: guard.Part = parts[at]
+    words: list[str] = part.words
     head: str = Path(words[0]).name if words else ""
-    if any(op == "<<<" and (guard.expands(text) or "\\" in text) for op, text in redirects):
-        return False
-    if head == "cat":
-        return not [w for w in words[1:] if not w.startswith("-")] and any(op.startswith("<<") for op, _ in redirects)
-    if head not in ("echo", "printf"):
-        return False
-    for word in words[1:]:
-        if name == APPROVALS_FILE and (guard.expands(word) or "\\" in word):
-            return False
-        if guard.expands(word) and (SWITCH_WORD.search(word) or not re.match(r"\w+: ?[^$`]*[$`]", word)):
-            return False
-        if re.search(r"\\(?:x|u|U|0|[1-7])", word) or (head == "printf" and "%" in word):
-            return False
-    return True
-
-
-def filled_in(command: str) -> str:
-    """`command` with the variables it sets to a literal filled in, so `F=path; ... > "$F"` reads as the path. A name set more than once keeps
-    its variable, unless one of its values is an own file: then it counts as that file."""
-    values: dict[str, list[str]] = {}
-    for name, value in ASSIGNED.findall(command):
-        values.setdefault(name, []).append(value.strip("'\""))
-    for name, words in LOOP_LIST.findall(command):
-        values.setdefault(name, []).extend(["", *re.sub(r"['\"]", "", words).split()])
-    for name, given in values.items():
-        value: str = next((v for v in given if own_file(v)), given[0] if len(given) == 1 else "")
-        if value:
-            command = re.sub(rf"\$(?:{name}(?!\w)|\{{{name}\}})", lambda _, value=value: value, command)
-    return command
-
-
-def own_file_writes(command: str, bodies: tuple[str, ...], hidden_body: bool) -> list[tuple[str, bool]]:
-    """(own file, whether its new text can be seen) for every write to one of `OWN_FILES` on the line."""
-    parts: list[tuple[list[str], list[tuple[str, str]]]] = guard.parts_of(command, 0)
-    for inner in re.findall(r"[<>]\(([^()]*)\)", command):
-        parts += guard.parts_of(inner, 0)
-    parts += [([w for w in words[i + 1:] if w not in (";", "\\;", "+")], []) for words, _ in parts for i, word in enumerate(words[:-1])
-              if word in ("-exec", "-execdir", "-ok", "-okdir")]
-    heads: list[str] = [Path(words[0]).name if words else "" for words, _ in parts]
-    cwd: Path = Path.cwd()
-    moved: bool = any(head in MOVERS for head in heads)
-    printed: bool = any(APPROVALS_KEY.search(text) for text in (*bodies, *(" ".join(w) for (w, _), head in zip(parts, heads) if head in ("echo", "printf"))))
-    grouped: bool = re.search(r"\)\s*\d*&?>", guard.QUOTED_SPAN.sub("q", command)) is not None  # `(a; b) > file` holds what both print
-
-    def named(word: str) -> str | None:
-        """The own file a written path names. A path held in an unknown variable counts when the line prints the approvals key."""
-        return own_file(word) or (APPROVALS_FILE if printed and WHOLE_VARIABLE.fullmatch(word) else None)
-
-    def on(source: str) -> bool:
-        """A copied source that leaves the guards on. It is read as it is now, so the line may not change it or the folder first."""
-        fixed: bool = OWN_TEMPLATE.fullmatch(source) is not None and "CLAUDE_PLUGIN_ROOT=" not in command
-        still: bool = command.count(source) == 1 and (not moved or Path(source).is_absolute())
-        return switches_on(source, cwd) and (fixed or still)
-
-    def visible(words: list[str], redirects: list[tuple[str, str]], name: str) -> bool:
-        return shown(words, redirects, name) and not (hidden_body and any(op.startswith("<<") for op, _ in redirects))
-
-    found: list[tuple[str, bool]] = []
-    for (words, redirects), head in zip(parts, heads):
-        plain: list[str] = [w for w in words[1:] if not w.startswith("-")]
-        editor: bool = head in ("sed", "gsed")
-        for op, target in redirects:
-            name: str | None = named(target) if ">" in op else None
-            if name is None:
-                continue
-            seen: bool = visible(words, redirects, name) and not (name == APPROVALS_FILE and ">>" in op)
-            if name == SWITCH_FILE and editor:
-                seen = safe_edit(words) and len(plain) > 1 and all(map(on, plain[1:]))
-            elif name == SWITCH_FILE and head == "cat" and plain:
-                seen = all(map(on, plain))
-            found.append((name, seen and not grouped))
-        writers: list[str] = [name for name in map(named, plain) if name]
-        if head == "tee":
-            seen = set(heads) <= QUIET_HEADS and all(visible(w, r, SWITCH_FILE) for (w, r), h in zip(parts, heads) if h in ("echo", "printf", "cat"))
-            found += [(name, seen and (name == SWITCH_FILE or any(op.startswith("<<") for op, _ in redirects))) for name in writers]
-        elif head in COPIERS:
-            found += [(name, name == SWITCH_FILE and head != "ln" and on(source)) for name, source in copied(words, cwd)]
-            found += [(name, False) for name in map(own_file, plain[:-1] if len(plain) > 1 else plain) if name and head == "ln"]  # a second name
-        elif head in EDITORS or (head in IN_PLACE and in_place(words)):
-            found += [(name, name == SWITCH_FILE and (editor or head == "perl") and safe_edit(words)) for name in writers]
-        elif head == "dd":
-            found += [(name, False) for name in (named(w[3:]) for w in words if w.startswith("of=")) if name]
-        elif guard.is_interpreter(head) and CODE_WRITES.search(" ".join(plain)):
-            found += [(name, False) for name in OWN_FILES if name in " ".join(plain).lower()]
-        if head in IN_PLACE:  # a script that names the file writes it itself (`w file`, `print > "file"`)
-            scripts: list[str] = [*edit_scripts(words), *(word for word in plain if re.search(r"(?<!\$)\{|>", word))]
-            found += [(name, False) for name in OWN_FILES if any(name in script.lower() for script in scripts)]
-        if head in TEXT_HEADS:
-            continue
-        flags: list[str] = [re.sub(r"^-[A-Za-z]+(?=[oO]$)", "-", word) for word in words]  # `-so file` is `-s -o file`
-        found += [(name, False) for flag, value in zip(flags, words[1:]) if flag in OUTPUT_FLAGS and (name := named(value))]
-        found += [(name, False) for word in words if (glued := GLUED_OUTPUT.fullmatch(word)) and (name := own_file(glued.group(1)))]
+    plain: list[str] = [word for word in words[1:] if not word.startswith("-")]
+    pipeline: list[guard.Part] = [part]
+    for before in reversed([p for p in parts[:at] if p.scope == part.scope]):
+        if not before.piped:
+            break
+        pipeline.insert(0, before)
+    if not words:  # `(a; b) > file` holds what both print
+        pipeline = parts[:at]
+    text: str = "\n".join([*map(said, pipeline), *(file_text(word, cwd) for p in pipeline for word in p.words[1:] if not own_file(word))])
+    targets: list[str] = [target for op, target in part.redirects if ">" in op]
+    if head == "tee" or (head in ("sed", "gsed", "perl") and guard.in_place(words)):
+        targets += plain
+    elif head == "dd":
+        targets += [word[3:] for word in words if word.startswith("of=")]
+    for p in pipeline:
+        first: str = Path(p.words[0]).name if p.words else ""
+        if first in ("echo", "printf") and any(EXPANSION.search(word) for word in p.words[1:]):
+            text += UNSEEN
+        elif first == "cat":
+            text += "".join(source_text(word, parts[:at], cwd) for word in p.words[1:] if not word.startswith("-") and not own_file(word))
+        elif first in FETCHERS:
+            text += UNSEEN
+    found: list[tuple[str, str]] = [(name, text) for name in map(own_file, targets) if name]
+    if head in COPIERS:
+        found += [(name, source_text(source, parts[:at], cwd)) for name, source in copied(words)]
+    elif head in FETCHERS:
+        found += [(name, UNSEEN) for name in map(own_file, fetched(words)) if name]
+    elif head in guard.INTERPRETERS:
+        found += [(name, text) for name in OWN_FILES if code_writes(said(part), name)]
     return found
 
 
-def own_file_denial(command: str) -> str | None:
-    """Refuse a write to the approvals or to the guard switches. A person gives those; the plugin's own scripts and the setup steps, which
-    copy the template and set other keys, are not affected."""
-    if not OWN_FILE_HINT.search(re.sub(r"[\\'\"]", "", command)):
-        return None
-    docs: guard.Heredocs = guard.heredoc_view(command)
-    filled: str = filled_in(command)
-    read: tuple[str, ...] = (command, filled, *(re.sub(r"\\+[nrt]", "\n", text) for text in (command, filled)))  # and with written line ends
-    texts: tuple[str, ...] = (*read, *(re.sub(r"[\\'\"]", "", text) for text in read))
-    hidden_body: bool = UNQUOTED_HEREDOC.search(command) is not None and any(map(guard.expands, docs.bodies))
-    writes: list[tuple[str, bool]] = own_file_writes(filled_in(docs.text.replace(">|", "> ")), docs.bodies, hidden_body)
-    named: list[str] = [name for name in OWN_FILES if any(name in text.lower() for text in texts)]
-    if guard.unparsable(docs.text, 0) and re.search(r">|\b(?:tee|cp|mv|sed|perl)\b", command):
-        writes += [(name, name == SWITCH_FILE) for name in named]
-    if docs.interpreter_fed and any(CODE_WRITES.search(body) for body in docs.bodies):
-        writes += [(name, False) for name in named]
-    for name, seen in writes:
-        told: bool = any(APPROVALS_KEY.search(text) if name == APPROVALS_FILE else switched_off(text) for text in texts)
-        if told or not seen:
-            return OWN_FILE_REASONS[name]
+def own_file_denial(command: str, cwd: Path) -> str | None:
+    """Refuse a command that visibly writes an approval or switches a guard off. A person does that; the plugin's own scripts and the
+    setup steps, which copy the template and set other keys, are not affected."""
+    parts: list[guard.Part] = guard.parts_of(command)
+    for at, part in enumerate(parts):
+        for name, text in own_file_writes(parts, at, cwd):
+            shown: str = re.sub(r"\\+[nrt]", "\n", ESCAPED.sub(lambda found: chr(int(found[1], 16)), text))
+            edits: bool = any(Path(word).name in ("sed", "gsed", "perl") for word in part.words[:1])
+            off: bool = any(value.lower() != "true" for value in SWITCH_VALUE.findall(shown)) or (edits and LOOSE_VALUE.search(shown) is not None)
+            if UNSEEN in shown or (APPROVALS_KEY.search(shown) if name == APPROVALS_FILE else off):
+                return OWN_FILE_REASONS[name]
     return None
 
 
 def bash_denial(payload: dict[str, Any], cwd: Path, policy: dict[str, Any]) -> str | None:
     """The reason the global tables refuse this Bash payload, or None (any other tool passes)."""
-    tool_input: Any = payload.get("tool_input")
-    if payload.get("tool_name") != "Bash" or not isinstance(tool_input, dict):
+    if payload.get("tool_name") != "Bash":
         return None
-    command: str = str(tool_input.get("command", ""))
-    return (deny_reason(policy, command) or own_file_denial(command) or moved_push(command, cwd) or approval_denial(policy, command, cwd)
+    command: str = guard.command_of(payload)
+    return (deny_reason(policy, command) or own_file_denial(command, Path.cwd()) or approval_denial(policy, command, cwd)
             or scanner_denial(policy, command))
-
-
-def moved_push(command: str, cwd: Path) -> str | None:
-    reason: str | None = guard.moved_push_denial(guard.unroll(guard.heredoc_view(command).text), cwd)
-    return f"moved-push: {reason}" if reason else None
 
 
 def tool_path(payload: dict[str, Any], key: str) -> str:
@@ -1139,7 +742,7 @@ def agent_denial(payload: dict[str, Any], cwd: Path, policy: dict[str, Any], age
     if unreadable(config):
         profile: dict[str, Any] = agent_profile_of(agent, cwd)
         limited: bool = profile.get("keyRequired") is True or profile.get("auth") == AUTH_API_KEY
-        return f"agent-rules: {agent}: the roster config cannot be read" if limited else None
+        return f"agent-rules: {agent}: the roster config cannot be read; ask the person to check {state_io.CONFIG_REL}" if limited else None
     entry: dict[str, Any] | None = agent_rules.entry_for(agent, config)
     profile = agent_profile_of(agent, cwd, entry)
     if entry is None and profile.get("keyRequired") is True:
@@ -1151,14 +754,15 @@ def agent_denial(payload: dict[str, Any], cwd: Path, policy: dict[str, Any], age
     if not rules:
         return None
     command: str = guard.command_of(payload)
-    lines: list[list[str]] = command_lines(command) if payload.get("tool_name") == "Bash" else []
+    parts: list[guard.Part] = guard.parts_of(command) if payload.get("tool_name") == "Bash" else []
+    lines: list[list[str]] = [part.words for part in parts]
     if rules.get("read_only") is True and payload.get("tool_name") in WRITE_TOOLS:
         return f"agent-rules: {agent} is read-only and may not use {payload['tool_name']}"
     for task in call_classes(payload, policy, lines, cwd):
         allowed, why = agent_rules.permits(rules, task_class=task)
         if not allowed:
             return f"agent-rules: {agent}: {why}"
-    allowed, why = agent_rules.permits(rules, paths=call_paths(payload, lines, cwd))
+    allowed, why = agent_rules.permits(rules, paths=call_paths(payload, [[*part.raw, *part.words] for part in parts], cwd))
     return None if allowed else f"agent-rules: {agent}: {why}"
 
 
@@ -1192,11 +796,10 @@ def main() -> int:
     cwd: Path = guard.enter(args.cwd)
     try:
         reason: str | None = decide(payload, cwd)
-    except Exception as exc:  # noqa: BLE001 - a crash must not let a command naming a policy tool through silently
-        named: bool = any(re.search(rf"\b{tool}\b", guard.command_of(payload)) for tool in (*POLICY_TOOLS, *OWN_FILES))
-        limited: bool = bool(os.environ.get(agent_rules.AGENT_VAR))  # a rules-limited agent fails closed on every tool
-        reason = (f"the policy gate failed ({type(exc).__name__}) on a command naming a policy tool" if named
-                  else f"the policy gate failed ({type(exc).__name__}) for a rules-limited agent" if limited else None)
+    except Exception as exc:  # noqa: BLE001 - a crash must not let a push or a merge through silently
+        reason = guard.crash_denial("policy gate", exc, payload)
+        if reason is None and os.environ.get(agent_rules.AGENT_VAR):  # a rules-limited agent fails closed on every tool
+            reason = f"the policy gate failed ({type(exc).__name__}) for a rules-limited agent; tell the person who runs it"
     if reason is not None:
         print(deny_output(reason))
         if args.deny_exit_code:

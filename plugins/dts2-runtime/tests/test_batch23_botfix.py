@@ -27,8 +27,8 @@ class ReviewFindings(unittest.TestCase):
         self.assertIsNotNone(denied("""echo "\\$(x)" && printenv"""))
         self.assertIsNone(denied("""printf '%s' "\\$HOME\""""))
 
-    def test_R3_mask_literals_leaves_inner_substitution_unmasked(self) -> None:
-        self.assertIn("$(printenv)", guard.mask_literals("""echo "\\$('$(printenv)')\""""))
+    def test_R3_a_substitution_inside_a_substitution_is_found(self) -> None:
+        self.assertIn(["printenv"], guard.segments("""echo "$(echo '$(x)' $(printenv))\""""))
 
 
 if __name__ == "__main__":

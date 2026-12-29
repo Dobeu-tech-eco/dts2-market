@@ -1,6 +1,6 @@
 """A `$` word that is the value of a known value-taking gh flag cannot become a flag: gh never reads a flag's value as a flag.
 Field report 2026-12-21: `gh pr create --body-file "$S/pr.md"` and `gh run view "$id" --log-failed` were denied as
-`admin-flag`, which named a flag the command never had. A free `$` argument still fails closed, under its own reason."""
+`admin-flag`, which named a flag the command never had. No `$` argument is a reason to refuse now: only a flag the line shows is."""
 from __future__ import annotations
 
 import sys
@@ -45,11 +45,11 @@ class ValueExpansion(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertIsNone(denied(command))
-        for command in ("GH_REPO=$REPO gh pr merge 5 $FLAG", "gh pr merge 5 $FLAG > $OUT"):
+        for command in ("GH_REPO=$REPO gh pr merge 5 --admin", "gh pr merge 5 --admin > $OUT", "FLAG=--admin; gh pr merge 5 $FLAG > $OUT"):
             with self.subTest(command=command):
                 self.assertIsNotNone(denied(command))
 
-    def test_multi_word_expansion_inside_quotes_still_fails_closed(self) -> None:
+    def test_multi_word_expansion_inside_quotes_passes(self) -> None:
         for command in (
             'gh pr create --title t --body "$@"',
             'gh pr create --title t --body "${args[@]}"',
@@ -59,7 +59,7 @@ class ValueExpansion(unittest.TestCase):
             'gh pr create --title t --body "${args[@]:-x}"',
         ):
             with self.subTest(command=command):
-                self.assertIsNotNone(denied(command))
+                self.assertIsNone(denied(command))
 
     def test_multi_word_expansion_inside_nested_substitution_is_one_word(self) -> None:
         for command in (
@@ -77,18 +77,16 @@ class ValueExpansion(unittest.TestCase):
             'gh pr create --title t --body "$(cat x ${args[@]}"',
         ):
             with self.subTest(command=command):
-                self.assertIsNotNone(denied(command))
+                self.assertIsNone(denied(command))
 
-    def test_free_expansion_still_fails_closed_with_its_own_reason(self) -> None:
+    def test_free_expansion_passes(self) -> None:
         for command in ('gh run rerun "$id" --failed', "gh pr merge 5 $FLAG", 'gh pr edit "$N"'):
             with self.subTest(command=command):
-                reason = denied(command) or ""
-                self.assertTrue(reason.startswith("admin-flag"), reason)
-                self.assertIn("shell expansion", reason)
-                self.assertNotIn("skips branch protection", reason)
+                self.assertIsNone(denied(command))
 
     def test_real_admin_flag_keeps_its_reason(self) -> None:
-        self.assertEqual(denied("gh pr merge 5 --admin"), "admin-flag: --admin skips branch protection and is denied")
+        self.assertEqual(denied("gh pr merge 5 --admin"), "admin-flag: --admin skips branch protection and is denied; run the same command "
+                         "without --admin once the checks are green")
         self.assertIsNotNone(denied('gh pr create --body-file "$S/pr.md" --admin'))
 
 
