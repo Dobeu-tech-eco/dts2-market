@@ -429,7 +429,7 @@ def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
 def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[int, str]:
     """(exit code, message) for `approvals.py full-auto on|off|status`. `on` needs the owner's typed yes at their own terminal."""
     here: Path = repo.resolve()
-    repo = next((folder for folder in (here, *here.parents) if (folder / ".harness").is_dir()), here)  # typed in a subfolder
+    repo = next((folder for folder in (here, *here.parents) if (folder / state_io.HARNESS).is_dir()), here)  # typed in a subfolder
     if action == "status":
         return 0, status_line(repo)
     if action == "off":
