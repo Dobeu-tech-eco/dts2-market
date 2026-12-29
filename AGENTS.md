@@ -36,7 +36,7 @@ flowchart TD
     IE --> BR
     CS --> BR
     BR --> PR["Pull request<br/>template + change receipt"]
-    PR --> CK{"CI checks<br/>test (3.12), lint, metadata"}
+    PR --> CK{"CI checks<br/>test (3.12), lint, metadata, release-gate"}
     CK -->|fail| BR
     CK -->|pass| OK{"Owner approval<br/>written by the owner"}
     OK -->|no| BR
@@ -86,7 +86,7 @@ python3 plugins/dts2-runtime/scripts/cursor_surface.py --check
 
 While you work, run one file: `(cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py)`. `make test` runs the suite with `unittest` when pytest is not installed.
 
-CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on both plugin folders, a few tests on Windows and macOS, and, on a pull request into `main`, `scripts/release-gate.py`. The release gate fails when shipped files under `plugins/dts2-runtime/` (docs included) change without a higher version in `plugin.json` and a matching `## [X.Y.Z]` heading in its `CHANGELOG.md`, or when the description lacks the Loop gate block from the pull request template.
+CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on both plugin folders, and a few tests on Windows and macOS. On a pull request into `main`, `.github/workflows/release-gate.yml` runs `scripts/release-gate.py`; it is a separate workflow so that an edit of the description reruns it alone. The release gate fails when shipped files under `plugins/dts2-runtime/` (docs included) change without a higher version in `plugin.json` and a matching `## [X.Y.Z]` heading in its `CHANGELOG.md`, or when the description lacks the Loop gate block from the pull request template.
 
 ### Plans and checks
 

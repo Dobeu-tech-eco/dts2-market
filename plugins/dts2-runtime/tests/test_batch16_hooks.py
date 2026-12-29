@@ -361,7 +361,8 @@ class WorkflowTests(unittest.TestCase):
     def test_actions_are_pinned_to_full_shas(self) -> None:
         if not WORKFLOW.is_file():
             self.skipTest("workflow lives outside the plugin checkout")
-        uses: list[str] = re.findall(r"uses:\s*(\S+)(.*)", WORKFLOW.read_text(encoding="utf-8"))
+        texts: list[str] = [p.read_text(encoding="utf-8") for p in sorted(WORKFLOW.parent.glob("*.yml"))]
+        uses: list[str] = re.findall(r"uses:\s*(\S+)(.*)", "".join(texts))
         self.assertTrue(uses)
         for ref, rest in uses:
             self.assertRegex(ref, r"@[0-9a-f]{40}$", ref)
