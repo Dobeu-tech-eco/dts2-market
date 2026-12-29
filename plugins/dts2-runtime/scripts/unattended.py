@@ -195,24 +195,33 @@ def our_replacement(block: Any, wanted: dict[str, Any], cwd: Path, target: Path,
     return {**{key: value for key, value in block.items() if key not in RELAXED_SANDBOX}, **copy.deepcopy(wanted)}
 
 
-SANDBOX_DROPPED: Final[str] = ("dts2: turned off the OS sandbox that an older dts2 set in .claude/settings.local.json, because it can stop every shell command "
-                              "(a backup is beside the file; `opt_in: true` under `sandbox:` in .harness/config.yaml turns it on)")
+SANDBOX_DROPPED: Final[str] = ("dts2: turned off the OS sandbox that an older dts2 set for this repo, because it can stop every shell command "
+                              "(the change is in .claude/settings.local.json; `opt_in: true` under `sandbox:` in .harness/config.yaml turns it on)")
 
 
 def drop_old_sandbox(cwd: Path) -> bool:
     """Turn off a sandbox block this harness wrote, in a repo that did not opt in. The hooks call this, because where that sandbox
-    cannot start it stops every shell command of the session, `ensure-run` included. True when the file changed."""
-    target: Path = settings_path("local", cwd, Path.home())
-    if not target.is_file() or sandbox_opted_in(cwd):
+    cannot start it stops every shell command of the session, `ensure-run` included. A block in the settings the repo shares is
+    overridden from the local file, which wins, so no tracked file changes. True when the local file changed."""
+    if sandbox_opted_in(cwd):
         return False
+    target: Path = settings_path("local", cwd, Path.home())
     settings: dict[str, Any] = load_json_object(target, missing_ok=True)
     block: Any = settings.get("sandbox")
+    source: Path = target
+    if block is None or (isinstance(block, dict) and "enabled" not in block):  # the local file says nothing: the shared one counts
+        source = settings_path("project", cwd, Path.home())
+        block = load_json_object(source, missing_ok=True).get("sandbox")
     if not isinstance(block, dict) or not block.get("enabled"):
         return False
-    new: dict[str, Any] | None = our_replacement(block, {"enabled": False}, cwd, target, False)
+    new: dict[str, Any] | None = our_replacement(block, {"enabled": False}, cwd, source, False)
     if new is None:
         return False
-    shutil.copy2(target, backup_path(target))
+    if source != target:
+        new = {**(settings.get("sandbox") or {}), "enabled": False}
+    if target.exists():
+        shutil.copy2(target, backup_path(target))
+    target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(target, json.dumps({**settings, "sandbox": new}, indent=JSON_INDENT, ensure_ascii=False) + "\n")
     return True
 
@@ -366,19 +375,37 @@ def without_our_sandbox(settings: dict[str, Any], cwd: Path, target: Path) -> di
     return {**others, "sandbox": rest} if rest else others
 
 
-def remove_profile(cwd: Path) -> bool:
-    """Put Claude Code's permission prompts back in this repo: take `dontAsk`, the profile's allow rules and a sandbox block this
-    harness wrote (a permission mode of the person's own stays) out of the local settings, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks
-    about those. The other deny rules and any other setting stay. True when it changed."""
-    target: Path = settings_path("local", cwd, Path.home())
+def remove_profile(cwd: Path) -> list[Path]:
+    """Put Claude Code's permission prompts back in this repo: take the profile out of the local settings and out of the settings the
+    repo shares, where setup may have put it. Returns the files that changed."""
+    return [settings_path(scope, cwd, Path.home()) for scope in ("local", "project") if remove_profile_from(scope, cwd)]
+
+
+def prompts_off_by(cwd: Path) -> str | None:
+    """The permission mode that still turns the prompts off in this repo, or None."""
+    modes: list[Any] = []
+    for scope in ("local", "project"):
+        permissions: Any = load_json_object(settings_path(scope, cwd, Path.home()), missing_ok=True).get("permissions")
+        modes.append(permissions.get("defaultMode") if isinstance(permissions, dict) else None)
+    mode: Any = next((mode for mode in modes if mode), None)
+    return mode if mode in ("dontAsk", "bypassPermissions") else None
+
+
+def remove_profile_from(scope: str, cwd: Path) -> bool:
+    """Take `dontAsk`, the profile's allow rules and a sandbox block this harness wrote (a permission mode of the person's own stays)
+    out of one settings file, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks about those. The other
+    deny rules and any other setting stay. True when it changed."""
+    target: Path = settings_path(scope, cwd, Path.home())
     settings: dict[str, Any] = load_json_object(target, missing_ok=True)
     permissions: Any = settings.get("permissions")
     profile: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)["permissions"]
     if not isinstance(permissions, dict):
         return False
     prompts_off: bool = permissions.get("defaultMode") == profile["defaultMode"]
-    if not prompts_off and not set(RELEASE_DENY) & set(permissions.get("deny") or []) and not set(profile["allow"]) <= set(permissions.get("allow") or []):
-        return False  # the profile was never applied here
+    allowed: set[Any] = set(permissions.get("allow") or [])
+    applied: bool = bool(set(RELEASE_DENY) & set(permissions.get("deny") or [])) or set(profile["allow"]) <= allowed or OLD_PROFILE_RULE in allowed
+    if not applied and not (prompts_off and scope == "local"):
+        return False  # the profile was never applied here; a mode in the shared settings alone is the team's own
     changed: dict[str, Any] = without_our_sandbox(settings, cwd, target)
     kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
     ours: tuple[str, ...] = ("defaultMode", "allow") if prompts_off else ("allow",)

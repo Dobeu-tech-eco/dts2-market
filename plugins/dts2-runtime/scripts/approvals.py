@@ -275,10 +275,11 @@ def turn_off_full_auto(repo: Path) -> str:
     places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo), *linked_checkouts(repo))) if human_marker_path(place).exists()]
     failed: list[Path] = [place for place in places if not revoke(place, MERGE_POLICY_KIND, FULL_AUTO)]
     import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
-    prompts: bool = False
+    changed: list[Path] = []
     for place in places:
         try:
-            prompts = unattended.remove_profile(place) or prompts
+            changed += unattended.remove_profile(place)
+            unattended.drop_old_sandbox(place)  # an old block in the shared settings counts again once the local one is gone
         except (OSError, ValueError, unattended.ProfileError):
             failed = [*failed, *([] if place in failed else [place])]
     by_hand: str = ", ".join(str(human_marker_path(place)) for place in failed)
@@ -286,7 +287,14 @@ def turn_off_full_auto(repo: Path) -> str:
         return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" by hand from {by_hand or MARKER_REL}"
     if failed:
         return f"dts2: full auto is off for this repo, but {by_hand} could not be changed; check `{APPROVALS_KEY}`, `permissions` and `sandbox` there by hand"
-    return "dts2: full auto is off for this repo" + (", and Claude Code asks for permission here again" if prompts else "")
+    line: str = "dts2: full auto is off for this repo"
+    if mode := unattended.prompts_off_by(repo):
+        return f"{line}. Its settings still have `defaultMode: {mode}`, which dts2 did not write, so Claude Code does not ask for permission here"
+    if changed:
+        line += ", and Claude Code asks for permission here again"
+    if any(path.name == "settings.json" for path in changed):
+        line += ". The unattended profile was also in .claude/settings.json, which the repo shares, so commit that change"
+    return line
 
 
 def main_checkout(repo: Path) -> Path:

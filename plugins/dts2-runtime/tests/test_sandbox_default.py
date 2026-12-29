@@ -196,6 +196,36 @@ class OldBlock(Repo):
                     self.ensure(reason)
                     self.assertEqual(self.saved()["sandbox"], own)
 
+    def test_a_block_in_the_shared_settings_is_overridden_and_the_shared_file_stays(self) -> None:
+        shared = self.local.with_name("settings.json")
+        for block in (ON, LEGACY):
+            with self.subTest(block=block):
+                shared.write_text(json.dumps({"sandbox": block}), encoding="utf-8")
+                self.local.unlink(missing_ok=True)
+                self.assertIn("sandbox", self.session_start())
+                self.assertEqual(self.saved(), {"sandbox": OFF})
+                self.assertEqual(json.loads(shared.read_text(encoding="utf-8")), {"sandbox": block})
+                self.assertNotIn("sandbox", self.session_start(), "once is enough")
+
+    def test_full_auto_off_keeps_a_shared_block_overridden(self) -> None:
+        self.local.with_name("settings.json").write_text(json.dumps({"sandbox": ON}), encoding="utf-8")
+        self.assertTrue(approvals.grant(self.root, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
+        self.ensure()
+        approvals.turn_off_full_auto(self.root)
+        self.assertEqual(self.saved()["sandbox"], OFF)
+
+    def test_a_shared_block_stays_under_the_opt_in_and_when_it_is_the_persons_own(self) -> None:
+        shared = self.local.with_name("settings.json")
+        shared.write_text(json.dumps({"sandbox": {**ON, "network": {"allowedDomains": ["example.com"]}}}), encoding="utf-8")
+        self.assertFalse(unattended.drop_old_sandbox(self.root))
+        shared.write_text(json.dumps({"sandbox": ON}), encoding="utf-8")
+        self.write_local({"sandbox": {"enabled": True}})  # the person's own answer for this checkout
+        self.assertFalse(unattended.drop_old_sandbox(self.root))
+        self.local.unlink()
+        self.opt_in()
+        self.assertFalse(unattended.drop_old_sandbox(self.root))
+        self.assertFalse(self.local.exists())
+
     def test_a_broken_settings_file_does_not_break_the_session(self) -> None:
         self.local.write_text('{"sandbox": ', encoding="utf-8")
         self.session_start()

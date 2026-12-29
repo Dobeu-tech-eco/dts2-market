@@ -248,6 +248,34 @@ class MergeTests(FullAutoCase):
         self.assertFalse(approvals.full_auto(self.repo))
         self.assertNotIn("defaultMode", json.loads((self.repo / ".claude" / "settings.local.json").read_text())["permissions"])
 
+    def test_off_takes_the_profile_out_of_the_shared_settings_too_and_says_so(self) -> None:
+        shared = self.repo / ".claude" / "settings.json"
+        shared.parent.mkdir(exist_ok=True)
+        shared.write_text(json.dumps({"permissions": {"allow": ["Bash(pytest*)"]}, "model": "x"}), encoding="utf-8")
+        self.assertTrue(approvals.grant(self.repo, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
+        for scope in ("project", "local"):
+            unattended.apply(scope, self.repo, self.repo.parent, False)
+        line = approvals.turn_off_full_auto(self.repo)
+        after = json.loads(shared.read_text(encoding="utf-8"))
+        self.assertNotIn("defaultMode", after["permissions"])
+        self.assertEqual(after["permissions"]["allow"], ["Bash(pytest*)"])
+        self.assertFalse(set(unattended.RELEASE_DENY) & set(after["permissions"].get("deny") or []))
+        self.assertEqual(after["model"], "x")
+        self.assertIn("asks for permission here again", line)
+        self.assertIn(".claude/settings.json", line, "the owner learns that a file the team shares changed")
+
+    def test_off_leaves_a_mode_the_team_chose_in_the_shared_settings(self) -> None:
+        shared = self.repo / ".claude" / "settings.json"
+        shared.parent.mkdir(exist_ok=True)
+        own = json.dumps({"permissions": {"defaultMode": "dontAsk", "allow": ["Bash(pytest*)"]}})
+        shared.write_text(own, encoding="utf-8")
+        self.assertTrue(approvals.grant(self.repo, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
+        unattended.apply("local", self.repo, self.repo.parent, False)
+        line = approvals.turn_off_full_auto(self.repo)
+        self.assertEqual(shared.read_text(encoding="utf-8"), own)
+        self.assertNotIn("asks for permission here again", line, "the shared mode still turns the prompts off")
+        self.assertIn("dontAsk", line)
+
     def test_the_terminal_command_works_from_a_subfolder(self) -> None:
         sub = self.repo / "apps" / "api"
         sub.mkdir(parents=True)
