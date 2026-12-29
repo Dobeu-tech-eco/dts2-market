@@ -620,17 +620,19 @@ def produced(parts: list[guard.Part], at: int, cwd: Path) -> str:
         elif head in FETCHERS or (head in ("echo", "printf") and any(EXPANSION.search(word) for word in part.words[1:])):
             out.append(UNSEEN)
         else:
-            out += [file_text(word, cwd) for word in (*operands, *inputs)]
+            out += [file_text(word, cwd) for word in (*operands, *inputs) if not own_file(word)]
     return "\n".join(out)
 
 
 def fetched(words: list[str]) -> list[str]:
     """The files `curl -o`, `curl --output-dir D -O`, `wget -O` and `wget -P D` write."""
-    named: list[str] = [word for before, word in zip(words, words[1:]) if re.fullmatch(r"-\w*[oO]|--output(?:-document)?", before)]
+    flag: str = r"-\w*O|--output-document" if Path(words[0]).name == "wget" else r"-\w*o|--output"  # curl's `-O` takes no name
+    named: list[str] = [word for before, word in zip(words, words[1:]) if re.fullmatch(flag, before)]
     named += [word.partition("=")[2] for word in words if re.match(r"--output(?:-document)?=", word)]
     folders: list[str] = [word for before, word in zip(words, words[1:]) if before in ("-P", "--directory-prefix", "--output-dir")]
     folders += [word.partition("=")[2] for word in words if re.match(r"--(?:directory-prefix|output-dir)=", word)]
-    return [*named, *(f"{folder}/{word.partition('?')[0].rpartition('/')[2]}" for folder in folders for word in words[1:] if "://" in word)]
+    return [*named, *(f"{folder}/{word.partition('?')[0].rpartition('/')[2]}" for folder in folders if Path(folder).name.lower() == ".claude"
+              for word in words[1:] if "://" in word)]
 
 
 def code_writes(code: str, name: str) -> bool:

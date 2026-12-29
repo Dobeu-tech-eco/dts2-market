@@ -234,6 +234,42 @@ class MergeTests(FullAutoCase):
         left = json.loads((two / ".claude" / "settings.local.json").read_text())
         self.assertNotIn("defaultMode", left["permissions"])
 
+    def test_a_damaged_settings_file_in_one_worktree_does_not_keep_the_others_on(self) -> None:
+        git = ["git", "-C", str(self.repo), "-c", "user.email=a@b", "-c", "user.name=t"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        bad = self.repo.parent / "bad"
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", str(bad)], check=True)
+        (bad / ".claude").mkdir()
+        (bad / ".claude" / "settings.local.json").write_text("{", encoding="utf-8")
+        self.assertTrue(approvals.grant(self.repo, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
+        unattended.apply("local", self.repo, self.repo.parent, False)
+        line = approvals.full_auto_from_prompt("/dts2:fullauto off", self.repo) or ""
+        self.assertIn(str(bad), line, "the owner is told which file to look at")
+        self.assertFalse(approvals.full_auto(self.repo))
+        self.assertNotIn("defaultMode", json.loads((self.repo / ".claude" / "settings.local.json").read_text())["permissions"])
+
+    def test_the_terminal_command_works_from_a_subfolder(self) -> None:
+        sub = self.repo / "apps" / "api"
+        sub.mkdir(parents=True)
+        terminal = io.StringIO()
+        terminal.readline = lambda: "yes\n"  # type: ignore[method-assign,misc]
+        self.assertEqual(approvals.full_auto_command(sub, "on", terminal)[0], 0)
+        self.assertTrue(approvals.full_auto(self.repo))
+        self.assertFalse((sub / ".claude").exists())
+        self.assertEqual(approvals.full_auto_command(sub, "off")[0], 0)
+        self.assertFalse(approvals.full_auto(self.repo))
+
+    def test_off_removes_the_allow_rules_when_one_deny_rule_is_gone(self) -> None:
+        path = self.repo / ".claude" / "settings.local.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"permissions": {"defaultMode": "acceptEdits", "allow": ["Bash(pytest*)"]}}), encoding="utf-8")
+        unattended.apply("local", self.repo, self.repo.parent, False)
+        settings = json.loads(path.read_text())
+        settings["permissions"]["deny"].remove(unattended.RELEASE_DENY[0])
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        self.assertTrue(unattended.remove_profile(self.repo))
+        self.assertEqual(json.loads(path.read_text())["permissions"]["allow"], ["Bash(pytest*)"])
+
     def test_off_removes_the_allow_rules_when_the_person_has_a_mode_of_their_own(self) -> None:
         path = self.repo / ".claude" / "settings.local.json"
         path.parent.mkdir(exist_ok=True)

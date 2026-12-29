@@ -273,13 +273,19 @@ FULL_AUTO_NESTED: Final[str] = (
 def turn_off_full_auto(repo: Path) -> str:
     """Take the approval back and put the permission prompts back; the line to show."""
     places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo), *linked_checkouts(repo))) if human_marker_path(place).exists()]
-    if not all([revoke(place, MERGE_POLICY_KIND, FULL_AUTO) for place in places]) or full_auto(repo):
-        return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" from {MARKER_REL} by hand"
+    failed: list[Path] = [place for place in places if not revoke(place, MERGE_POLICY_KIND, FULL_AUTO)]
     import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
-    try:
-        prompts: bool = any([unattended.remove_profile(place) for place in places])
-    except (OSError, ValueError, unattended.ProfileError):
-        return f"dts2: full auto is off for this repo; its settings could not be read, so check `permissions` and `sandbox` in {MARKER_REL} by hand"
+    prompts: bool = False
+    for place in places:
+        try:
+            prompts = unattended.remove_profile(place) or prompts
+        except (OSError, ValueError, unattended.ProfileError):
+            failed = [*failed, *([] if place in failed else [place])]
+    by_hand: str = ", ".join(str(human_marker_path(place)) for place in failed)
+    if full_auto(repo):
+        return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" by hand from {by_hand or MARKER_REL}"
+    if failed:
+        return f"dts2: full auto is off for this repo, but {by_hand} could not be changed; check `{APPROVALS_KEY}`, `permissions` and `sandbox` there by hand"
     return "dts2: full auto is off for this repo" + (", and Claude Code asks for permission here again" if prompts else "")
 
 
@@ -422,6 +428,8 @@ def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
 
 def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[int, str]:
     """(exit code, message) for `approvals.py full-auto on|off|status`. `on` needs the owner's typed yes at their own terminal."""
+    here: Path = repo.resolve()
+    repo = next((folder for folder in (here, *here.parents) if (folder / ".harness").is_dir()), here)  # typed in a subfolder
     if action == "status":
         return 0, status_line(repo)
     if action == "off":

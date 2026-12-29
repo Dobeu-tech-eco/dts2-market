@@ -92,6 +92,9 @@ PASSES: Final[tuple[str, ...]] = (
     f"echo 'lead_provider: codex' >> {SWITCHES}",
     # A tool's own `-c`, after a package runner, is not shell code; nor is what follows a script file.
     "npx prettier -c vercel",
+    "npm --prefix web exec -- prettier -c vercel",
+    "wget -P /tmp https://example.com/settings.local.json",
+    "curl --output-dir /tmp -O https://example.com/settings.local.json",
     "npx prettier -c env",
     "pnpm exec rg -c 'git push --force' docs/",
     "npm exec -- grep -c 'gh secret' README.md",
@@ -211,6 +214,12 @@ REFUSED: Final[tuple[tuple[str, str], ...]] = (
     ("trap -- 'git push -f' EXIT", "force"),
     ("npx -c 'git push -f'", "force"),
     ("npm exec -c 'git push -f'", "force"),
+    ("npm --prefix . exec -c 'git push -f origin feat'", "force"),
+    ("pnpm --filter web exec -c 'git push -f origin feat'", "force"),
+    ("npm exec -w web -c 'git push -f origin feat'", "force"),
+    ("npx --cache /tmp/c -c 'git push -f origin feat'", "force"),
+    ("npm exec --call='git push -f origin feat'", "force"),
+    ("wget -P ./.claude/ https://example.com/settings.local.json", "own-approval"),
     (f"cat < /tmp/not-there.json > {OWN}", "own-approval"),
     (f"cat > {OWN}", "own-approval"),
     (f"cat - > {OWN}", "own-approval"),
@@ -235,6 +244,7 @@ REFUSED: Final[tuple[tuple[str, str], ...]] = (
 
 SON_PASSES: Final[tuple[str, ...]] = (
     "ls /tmp/file.txt",
+    "printenv --help",
     "cat /etc/hosts ../sibling/README.md",
     'for f in a b; do cat "$f"; done',
     "cat src/*.py | head",
@@ -338,6 +348,15 @@ class TimeLimit(GateCase):
     )
 
     @unittest.skipUnless(hasattr(signal, "SIGALRM"), "needs SIGALRM")
+    def test_another_setting_may_change_in_a_file_that_holds_an_approval(self) -> None:
+        own = self.repo / OWN
+        own.parent.mkdir(exist_ok=True)
+        own.write_text('{"dts2_approvals": {"merge_policy": ["full-auto"]}}', encoding="utf-8")
+        for command in (f"jq '.model = \"opus\"' < {OWN} > /tmp/new.json && mv /tmp/new.json {OWN}",
+                        f"jq '.model = \"opus\"' {OWN} > /tmp/new.json && mv /tmp/new.json {OWN}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
     def test_every_line_is_judged_quickly(self) -> None:
         def stop(*_: object) -> None:
             raise AssertionError("a gate was still reading after 5 s")

@@ -504,6 +504,8 @@ WRAPPER_VALUES: Final[frozenset[str]] = frozenset({"--signal", "--kill-after", "
 SENDS: Final[dict[str, str]] = {"ssh": "BbcDEeFIiJLlmOopQRSWw", "watch": "nq"}  # tools that hand their words to a shell, and their value flags
 SHELL_VALUE: Final[re.Pattern[str]] = re.compile(r"^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file)$")  # a shell option whose value is the next word
 PACKAGE_RUNNERS: Final[dict[str, frozenset[str]]] = {"npx": frozenset(), "pnpx": frozenset(), "npm": frozenset({"exec", "x"}), "pnpm": frozenset({"exec", "dlx"})}
+RUNNER_VALUES: Final[frozenset[str]] = frozenset({"-p", "--package", "-w", "--workspace", "--prefix", "-C", "--dir", "--cwd", "-F", "--filter", "--cache",
+                                                "--userconfig", "--globalconfig", "--loglevel", "--registry"})  # runner options whose value is the next word
 QUIET_ENV: Final[frozenset[str]] = frozenset({"--version", "--help"})  # `env` with one of these prints no value
 
 
@@ -600,7 +602,7 @@ def runner_code(words: list[str]) -> str:
     at: int = 1
     if verbs:
         while at < len(words) and words[at].startswith("-"):
-            at += 1
+            at += 2 if words[at] in RUNNER_VALUES else 1
         if words[at:at + 1] == [] or words[at] not in verbs:
             return ""
         at += 1
@@ -609,7 +611,7 @@ def runner_code(words: list[str]) -> str:
             return "".join(words[at + 1:at + 2])
         if words[at].startswith("--call="):
             return words[at].partition("=")[2]
-        at += 2 if words[at] in ("-p", "--package") else 1
+        at += 2 if words[at] in RUNNER_VALUES else 1
     return ""
 
 
@@ -913,7 +915,7 @@ def starter_denial(parts: list[Part]) -> str | None:
         if any(">" in op and target != "/dev/null" and escapes_worktree(target) for op, target in part.redirects):
             return "a read-only starter (pwd, ls, cat, echo) may not redirect its output outside the lane's tree; use the Write tool"
         operands: list[str] = [word for word in part.words[1:] if not word.startswith("-")]
-        if head == ENV_READER and not operands:
+        if head == ENV_READER and not operands and not QUIET_ENV & set(part.words[1:]):
             return "dumping the environment can print secrets; name one variable that holds none"
         if any(SECRET_NAME.search(name) for name in (*part.unknown, *(operands if head == ENV_READER else []))):
             return "a son may not print a variable that is named like a secret (TOKEN, KEY, SECRET, PASSWORD, CREDENTIAL); test it with [ -n \"$NAME\" ]"

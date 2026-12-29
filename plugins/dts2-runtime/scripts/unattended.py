@@ -377,7 +377,7 @@ def remove_profile(cwd: Path) -> bool:
     if not isinstance(permissions, dict):
         return False
     prompts_off: bool = permissions.get("defaultMode") == profile["defaultMode"]
-    if not prompts_off and not set(RELEASE_DENY) <= set(permissions.get("deny") or []):
+    if not prompts_off and not set(RELEASE_DENY) & set(permissions.get("deny") or []) and not set(profile["allow"]) <= set(permissions.get("allow") or []):
         return False  # the profile was never applied here
     changed: dict[str, Any] = without_our_sandbox(settings, cwd, target)
     kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
