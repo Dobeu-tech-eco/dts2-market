@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 from typing import Any, Final
 
 import test_supervisor as base
@@ -22,9 +23,18 @@ class RunningSonTests(FixBase):
         data: dict[str, Any] = json.loads((self.lane_dir / "status.json").read_text(encoding="utf-8"))
         return data
 
+    @property
+    def release(self) -> Path:
+        return self.root / "release-son"
+
+    def finish(self, proc: subprocess.Popen[str]) -> None:
+        self.release.touch()
+        proc.communicate(timeout=60)
+
     def start_slow_son(self) -> subprocess.Popen[str]:
+        """Spawn a son that runs until `finish` releases it."""
         self.preflight()
-        env = {**os.environ, **self.env, **self.say({"sleep": 6, "stdout": result(0.5, "S1")})}
+        env = {**os.environ, **self.env, **self.say({"until": str(self.release), "stdout": result(0.5, "S1")})}
         proc = subprocess.Popen([sys.executable, "-I", str(base.LANES), "--cwd", str(self.repo), "--no-prs", "spawn",
                                  str(self.manifest), "--lane", "a", "--worktree", str(self.worktree)],
                                 env=env, stdout=subprocess.PIPE, text=True)
@@ -36,6 +46,7 @@ class RunningSonTests(FixBase):
             except (OSError, ValueError):
                 pass  # status.json is still being written by the son; poll again
             time.sleep(0.1)
+        self.release.touch()
         proc.kill()
         raise AssertionError("the son never recorded its pid")
 
@@ -61,7 +72,7 @@ class RunningSonTests(FixBase):
             self.assertNotEqual(self.status_file()["status"], "incomplete")
             self.assertEqual(len(self.son_calls()), 1, "no second son started")
         finally:
-            proc.communicate(timeout=60)
+            self.finish(proc)
         after = self.status_file()
         self.assertFalse(after.get("son_pid"))
         self.assertFalse(after.get("spawn_pid"))
@@ -73,7 +84,7 @@ class RunningSonTests(FixBase):
             self.assertEqual(data["spawn_pid"], proc.pid)
             self.assertNotEqual(data["son_pid"], proc.pid)
         finally:
-            proc.communicate(timeout=60)
+            self.finish(proc)
 
     def test_stale_lane_whose_process_is_gone_is_still_marked_incomplete(self) -> None:
         gone = subprocess.Popen([sys.executable, "-c", "pass"])

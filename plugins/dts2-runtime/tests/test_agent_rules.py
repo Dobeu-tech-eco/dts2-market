@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT, isolate_agent_status
+from helpers import DAY, PLUGIN_ROOT, PinnedDate, isolate_agent_status
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -28,6 +28,13 @@ from profiles import PROFILE_DIR, USER_AGENTS_ENV, Profiles  # noqa: E402
 ROSTER_CLI: Final[Path] = SCRIPTS / "roster.py"
 HOOK: Final[Path] = PLUGIN_ROOT / "hooks" / "policy-gate.sh"
 FAKE_KEY: Final[str] = "sk-test-FAKE" + "0123456789abcdefghij"
+def spend_for_a_cli(agent: str, usd: float, root: Path) -> None:
+    """Record for today and tomorrow: the command under test reads its own clock, maybe after midnight."""
+    today = date.today()
+    for day in (today, today + timedelta(days=1)):
+        agent_rules.record_spend(agent, usd, "r", root, day)
+
+
 CONFIG: Final[str] = """project: demo
 roster:
   - name: claude
@@ -401,25 +408,28 @@ class SpendLedgerTests(TempProject):
         self.assertFalse(agent_rules.record_spend("", 1.0, "r", self.root))
         self.assertFalse((self.root / state_io.SPEND_REL).exists())
 
+    @mock.patch.object(agent_rules, "date", PinnedDate)
     def test_a_damaged_ledger_line_is_skipped(self) -> None:
         path = self.root / state_io.SPEND_REL
         path.write_text("not json\n", encoding="utf-8")
         agent_rules.record_spend("a", 1.5, "r", self.root)
         self.assertEqual(agent_rules.spent_today("a", self.root), 1.5)
 
+    @mock.patch.object(agent_rules, "date", PinnedDate)
     def test_the_agent_is_exhausted_at_the_daily_cap(self) -> None:
         rules = agent_rules.effective_rules({"name": "grok-api"}, "api-key")  # $5 a day
         agent_rules.record_spend("grok-api", 4.99, "r1", self.root)
         self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root))
         agent_rules.record_spend("grok-api", 0.01, "r2", self.root)
         self.assertTrue(agent_rules.day_exhausted("grok-api", rules, self.root))
-        self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root, date.today() + timedelta(days=1)))
+        self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root, DAY + timedelta(days=1)))
         self.assertFalse(agent_rules.day_exhausted("grok-api", {}, self.root))  # no cap: never
 
     def synthetic_profile(self) -> dict[str, Any]:
         return {"name": "grok-api", "roles": ["builder"], "invocation": "live", "costTier": 1, "statusCommand": None,
                 "loginCommand": None, "command": ["x"], "models": {"frontier": None, "standard": "m", "economy": None}}
 
+    @mock.patch.object(agent_rules, "date", PinnedDate)
     def test_probe_drops_an_exhausted_agent_so_dispatch_skips_it(self) -> None:
         entries = [{"name": "grok-api", "auth": "api-key", "included": True}, {"name": "plain"}]
         profiles = {"grok-api": self.synthetic_profile(), "plain": {**self.synthetic_profile(), "name": "plain"}}
@@ -436,7 +446,7 @@ class SpendLedgerTests(TempProject):
         profile.parent.mkdir(parents=True)
         profile.write_text(json.dumps({"name": "grok-pay", "extends": "grok", "statusCommand": None, "loginCommand": None}), encoding="utf-8")
         self.write_config("roster:\n  - name: claude\n  - name: grok-pay\n    auth: api-key\n    included: true\n")
-        agent_rules.record_spend("grok-pay", 5.0, "r", self.root)
+        spend_for_a_cli("grok-pay", 5.0, self.root)
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         fake = bin_dir / "grok"
@@ -447,6 +457,7 @@ class SpendLedgerTests(TempProject):
         agents = json.loads(done.stdout)["agents"]
         self.assertEqual((agents["grok-pay"]["available"], agents["grok-pay"]["reason"]), (False, "budget exhausted"))
 
+    @mock.patch.object(agent_rules, "date", PinnedDate)
     def test_a_model_call_as_a_named_agent_lands_in_the_ledger(self) -> None:
         from lanes import supervisor
         fake = self.root / "fake_claude.py"
@@ -527,7 +538,7 @@ class RulesCliTests(TempProject):
 
     def test_list_shows_the_rules_summary_and_todays_spend(self) -> None:
         self.assertEqual(self.cli("rules", "grok", "--set", "allow_tasks=review", "--set", "max_cost_usd_per_run=1").returncode, 0)
-        agent_rules.record_spend("grok", 1.25, "r", self.root)
+        spend_for_a_cli("grok", 1.25, self.root)
         rows = {r["name"]: r for r in json.loads(self.cli("list", "--json", "--config", str(self.config)).stdout)}
         self.assertEqual(rows["grok"]["rules"], "ro review ≤standard no-secrets $1/$5")
         self.assertEqual(rows["grok"]["spent_today"], "$1.25")

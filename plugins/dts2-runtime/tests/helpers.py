@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest import mock
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Final
 
@@ -15,6 +15,16 @@ PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 RUN_SKILL_DIR: Final[Path] = PLUGIN_ROOT / "skills" / "run"
 # Claude Code sets this for every hook; the hook scripts spell each path as ${CLAUDE_PLUGIN_ROOT}/... and exit quietly without it.
 os.environ.setdefault("CLAUDE_PLUGIN_ROOT", str(PLUGIN_ROOT))
+
+
+DAY: Final[date] = date(2030, 1, 2)
+
+
+class PinnedDate(date):
+    """`agent_rules.date` with one "today" for a whole test, so midnight cannot fall between two calls."""
+    @classmethod
+    def today(cls) -> date:
+        return DAY
 
 
 def read_run_skill() -> str:

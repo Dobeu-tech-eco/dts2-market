@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import subprocess
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -118,12 +119,13 @@ class MutationTests(unittest.TestCase):
 
     def test_add_appends_with_next_id(self) -> None:
         repo: Path = make_repo()
+        start: date = date.today()
         _, data, _ = run(repo, "add", "Decisions", "choose theme")
         self.assertEqual(data["id"], "D2")
         rows = by_id(run(repo, "list")[1]["items"])
         self.assertEqual(rows["D2"]["item"], "choose theme")
         self.assertEqual(rows["D2"]["status"], "open")
-        self.assertEqual(rows["D2"]["age_days"], 0)
+        self.assertIn(rows["D2"]["age_days"], range((date.today() - start).days + 1))  # 0, or 1 when midnight fell in between
 
     def test_add_secret_uses_name_column(self) -> None:
         repo: Path = make_repo()

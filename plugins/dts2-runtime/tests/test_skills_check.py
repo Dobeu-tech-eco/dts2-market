@@ -93,6 +93,20 @@ MATT: Final[list[str]] = [f"skills/engineering/{n}/SKILL.md" for n in (
     "skills/productivity/grill-me/SKILL.md", "skills/productivity/writing-for-agents/SKILL.md",
     "skills/in-progress/loop-me/SKILL.md", "skills/misc/setup-pre-commit/SKILL.md"]
 WARP: Final[list[str]] = [".agents/skills/resolve-merge-conflicts/SKILL.md"]
+TODAY: Final[str] = "2030-01-02"  # the date the script under test reads, so midnight cannot fall inside a test
+PINNED_LAUNCH: Final[str] = r'''
+import datetime, os, runpy, sys
+
+class Pinned(datetime.date):
+    @classmethod
+    def today(cls):
+        return cls.fromisoformat(os.environ["FAKE_TODAY"])
+
+datetime.date = Pinned
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+runpy.run_path(sys.argv[0], run_name="__main__")
+'''
 
 
 class Fixture:
@@ -124,12 +138,12 @@ class Fixture:
         (self.fake / "trees.json").write_text(json.dumps(self.trees))
         (self.fake / "listed.json").write_text(json.dumps(self.listed))
         (self.fake / "find.txt").write_text(self.find, encoding="utf-8")
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "FAKE_DIR": str(self.fake), "FAKE_PUBLISHED": self.published, "FAKE_FAIL": self.fail, "FAKE_CLAUDE_FAIL": self.claude_fail, "FAKE_NO_CONTENTS": self.no_contents, "FAKE_TRUNCATED": self.truncated, "FAKE_NO_NPX": self.no_npx, "FAKE_UPDATE_CLOBBER": self.clobber,
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "FAKE_DIR": str(self.fake), "FAKE_PUBLISHED": self.published, "FAKE_FAIL": self.fail, "FAKE_CLAUDE_FAIL": self.claude_fail, "FAKE_NO_CONTENTS": self.no_contents, "FAKE_TRUNCATED": self.truncated, "FAKE_NO_NPX": self.no_npx, "FAKE_UPDATE_CLOBBER": self.clobber, "FAKE_TODAY": TODAY,
                "DTS2_NPX_BIN": str(self.fake / "npx.py"), "DTS2_GH_BIN": str(self.fake / "gh.py"),
                "DTS2_CLAUDE_BIN": str(self.fake / "claude.py"), "DTS2_MARKETPLACE_REPO": "example-org/example-marketplace"}  # G-77
         if self.git_bin:
             env["DTS2_GIT_BIN"] = self.git_bin
-        done = subprocess.run([sys.executable, str(SCRIPT), str(self.repo), "--home", str(self.home),
+        done = subprocess.run([sys.executable, "-c", PINNED_LAUNCH, str(SCRIPT), str(self.repo), "--home", str(self.home),
                                "--plugin-root", str(self.root), *flags],
                               capture_output=True, text=True, env=env, check=True)
         parsed: dict[str, Any] = json.loads(done.stdout)
@@ -153,9 +167,7 @@ class Fixture:
         subprocess.run([*git, "commit", "-q", "-m", "vendor skills"], check=True)
 
     def mark_today(self) -> None:
-        import datetime
-        (self.repo / ".harness" / ".skills-checked").write_text(
-            datetime.date.today().isoformat() + "\n", encoding="utf-8")
+        (self.repo / ".harness" / ".skills-checked").write_text(TODAY + "\n", encoding="utf-8")
 
 
 class DailyGateTests(unittest.TestCase):

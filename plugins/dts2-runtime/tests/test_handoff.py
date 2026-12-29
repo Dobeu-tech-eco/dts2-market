@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -85,9 +86,14 @@ class HandoffWriteTests(unittest.TestCase):
 
     def test_idempotent(self) -> None:
         repo: Path = make_repo()
-        write(repo)
-        first: str = latest(repo)
-        write(repo)
+        first: str = ""
+        for _ in range(2):  # the ages in it change at midnight: when the day changed in between, compare once more
+            start: date = date.today()
+            write(repo)
+            first = latest(repo)
+            write(repo)
+            if date.today() == start:
+                break
         self.assertEqual(first, latest(repo))
 
     def test_never_includes_secret_values(self) -> None:
