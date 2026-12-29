@@ -15,8 +15,10 @@ merges alike), and the command uses no `--auto`, `--admin` or `--delete-branch`.
 fall back to the REST API (`gh api repos/<o>/<r>/pulls/<n>`) when `gh pr view` (GraphQL) is unavailable. No agent ever deletes
 a ref through `gh api` or `git push`, and a force-push stays refused. DTS2_GREEN_MERGE=0 turns the green-merge path off.
 
-A denial is printed as the documented PreToolUse JSON and exits 0 (2 with --deny-exit-code 2, for Muse); anything the guard cannot parse is allowed through only
-when it is not a command the guard watches (fail closed for the watched commands)."""
+The guard helps an honest agent; it is no lock. It refuses only what the line shows: text in quotes, a heredoc or a comment is data, and
+an argument held in a variable passes. One value must be readable: the PR number and head commit of a merge.
+
+A denial is printed as the documented PreToolUse JSON and exits 0 (2 with --deny-exit-code 2, for Muse)."""
 from __future__ import annotations
 
 import argparse
@@ -24,10 +26,13 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import subprocess
 import sys
+from collections.abc import Iterator
+from itertools import count
 from pathlib import Path, PurePosixPath
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -41,48 +46,32 @@ MERGE_GO_NAME: Final[str] = "merge-go.md"
 HEAD_LINE: Final[re.Pattern[str]] = re.compile(r"^Verified head:\s*([0-9a-f]{7,40})\s*$", re.M)
 BASE_LINE: Final[re.Pattern[str]] = re.compile(r"^Base:\s*(\S+)\s+([0-9a-f]{7,40})\s*$", re.M)
 PROTECTED_BRANCHES: Final[frozenset[str]] = frozenset({"main", "master"})
-SEGMENT_SPLIT: Final[re.Pattern[str]] = re.compile(r"&&|\|\||(?<![&>])&(?![&>])|[;|\n]")  # unquoted operators; see split_segments
-WRAPPERS: Final[frozenset[str]] = frozenset({"env", "sudo", "command", "exec", "timeout", "time", "nice", "nohup", "stdbuf",
-                                             "builtin", "xargs"})
 SHELLS: Final[frozenset[str]] = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
-WATCHED: Final[re.Pattern[str]] = re.compile(r"\b(push|merge|mergePullRequest)\b")
-RESERVED: Final[frozenset[str]] = frozenset({"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in",
-                                             "case", "esac", "select", "!", "{", "}", "function"})  # `time` is a wrapper
-DEF_OPEN: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:+-]*\(\)\{?$")
-GLOB_CHARS: Final[frozenset[str]] = frozenset("{}*?[")
+RESERVED: Final[frozenset[str]] = frozenset({"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "!", "{", "}",
+                                             "function", "coproc"})  # `time` is a wrapper; `Reader` handles `for` and `case`
 GH_API_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"-f", "-F", "-H", "-X", "-q", "-t", "-p", "--field", "--raw-field", "--header",
                                                        "--method", "--jq", "--template", "--input", "--hostname", "--cache",
                                                        "--preview"})
 GH_API_SHORT: Final[dict[str, str]] = {"X": "--method", "f": "--raw-field", "F": "--field", "H": "--header", "q": "--jq",
                                        "t": "--template", "p": "--preview"}
-GIT_BUILTINS: Final[frozenset[str]] = frozenset("""add am annotate apply archive bisect blame branch bundle cat-file checkout
-cherry cherry-pick clean clone commit config count-objects describe diff difftool fetch filter-branch for-each-ref format-patch
-fsck gc grep hash-object help init log ls-files ls-remote ls-tree maintenance merge merge-base merge-file merge-tree mergetool
-mv name-rev notes pull push range-diff read-tree rebase reflog remote repack replace request-pull reset restore rev-list
-rev-parse revert rm send-email shortlog show show-branch show-ref sparse-checkout stash status submodule switch symbolic-ref tag
-update-index update-ref var verify-commit verify-tag version whatchanged worktree write-tree""".split())
 API_BODY: Final[tuple[str, ...]] = ("--field", "--raw-field", "--input")
 API_DECODES: Final[int] = 3  # an escape of an escape is decoded again by some proxies
+API_MERGE_MUTATION: Final[re.Pattern[str]] = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge)\b")
 # GraphQL mutations that move or unprotect a branch, or merge, without a pull request number the guard can check.
 API_BRANCH_MUTATION: Final[re.Pattern[str]] = re.compile(
     r"\b(?:updateRefs?|deleteRef|mergeBranch|createCommitOnBranch|enqueuePullRequest|(?:create|update|delete)BranchProtectionRule)\b")
-PROTECTED_API: Final[tuple[str, ...]] = ("/merges", "/git/refs", "/branches/", "/contents/")
 SHELL_C: Final[re.Pattern[str]] = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
-FLAG_WITH_VALUE: Final[frozenset[str]] = frozenset({"-s", "-k", "-n", "-o", "-e", "-i", "-u", "-g", "-C", "-I", "-L", "-P",
-                                                    "--signal", "--kill-after", "--adjustment", "--unset", "--chdir"})
-ENV_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"-u", "-C", "-S", "--unset", "--chdir", "--split-string"})  # env's own; `-i` takes none
 DURATION: Final[re.Pattern[str]] = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 MAX_DEPTH: Final[int] = 4
 GH_GLOBAL_VALUE: Final[frozenset[str]] = frozenset({"-R", "--repo", "--hostname"})
 MERGE_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email",
                                                       "--match-head-commit", "-R", "--repo"})
 PR_URL: Final[re.Pattern[str]] = re.compile(r"^https://[^\s]+/pull/\d+$")
-API_MERGE_PATH: Final[re.Pattern[str]] = re.compile(r"/pulls/(\d+)/merge/?(?:[?#].*)?$", re.I)
+API_MERGE_PATH: Final[re.Pattern[str]] = re.compile(r"/pulls/([^/]+)/merge/?$", re.I)
+API_OPEN_PATH: Final[re.Pattern[str]] = re.compile(r"/pulls/.*[$`*?{\[].*/merge/?$", re.I | re.S)  # the number is not written out
 API_REPO_PATH: Final[re.Pattern[str]] = re.compile(r"(?:^|/)repos/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pulls/")
-API_FILE_FIELD: Final[re.Pattern[str]] = re.compile(r"^[^=\s]+=@")
 GRANT_COMMANDS: Final[frozenset[str]] = frozenset({"merge-go", "merge-go-step", "merge-target", "gc-restore", "publish"})
 SWEEP_COMMANDS: Final[frozenset[str]] = frozenset({"archive", "backup", "delete"})
-BODY_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email"})
 STATUS_NAME: Final[str] = "status.json"
 PENDING_NAME: Final[str] = "merge-pending.txt"
 DONE_PHASE: Final[str] = "done"
@@ -96,23 +85,26 @@ SECRET_FILES: Final[frozenset[str]] = frozenset({".netrc", "credentials.json", "
 ENV_OK: Final[frozenset[str]] = frozenset({".env.example", ".env.sample", ".env.template", ".env.dist"})
 WRITE_COMMANDS: Final[frozenset[str]] = frozenset({"tee", "cp", "mv", "rm", "sed", "ln", "chmod", "install", "touch",
                                                    "truncate", "dd", "perl", "python", "python3", "node", "ruby"})
+PRINTERS: Final[frozenset[str]] = frozenset({"echo", "printf"})
+SEARCHERS: Final[frozenset[str]] = frozenset({"grep", "egrep", "fgrep", "rg", "sed", "gsed", "awk", "gawk", "jq"})  # their first argument is a pattern
+# The option values that are text, not a path, by the command that takes them.
+TEXT_VALUES: Final[dict[str, frozenset[str]]] = {
+    "git": frozenset({"-m", "--message", "--grep"}), "find": frozenset({"-name", "-iname", "-path", "-ipath"}),
+    **{name: frozenset({"-e", "--regexp", "--expression"}) for name in SEARCHERS}}
 WRITE_TOOLS: Final[frozenset[str]] = frozenset({"Edit", "Write", "NotebookEdit", "MultiEdit"})
 READ_TOOLS: Final[frozenset[str]] = frozenset({"Read", "Glob", "Grep"})
 PATH_KEYS: Final[tuple[str, ...]] = ("file_path", "path", "notebook_path")
-CONFIG_ESCAPES: Final[tuple[str, ...]] = ("core.hookspath", "git_external_diff")
+CONFIG_ESCAPE: Final[re.Pattern[str]] = re.compile(r"GIT_EXTERNAL_DIFF=|core\.hookspath\b", re.I)
 INTERPRETERS: Final[frozenset[str]] = frozenset({"python", "python3", "node", "ruby", "perl"})
 INLINE_CODE_FLAGS: Final[frozenset[str]] = frozenset({"-c", "-m", "-e", "--eval", "-E"})
 PLUGIN_ROOT_SPELLINGS: Final[tuple[str, ...]] = ("${CLAUDE_PLUGIN_ROOT}", "$CLAUDE_PLUGIN_ROOT")
 ENV_READER: Final[str] = "print" + "env"
+SECRET_NAME: Final[re.Pattern[str]] = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL")
+READ_DENIAL: Final[str] = ("reading credentials (ssh keys, .env files, cloud credential paths) is denied for a son; write what you need in "
+                           "report.md and the head reads it")
+WRITE_DENIAL: Final[str] = ("writing .claude/, .mcp.json, merge-go.md or .git/hooks is denied for a son; write what you need in report.md and "
+                            "the head does it")
 STARTERS: Final[frozenset[str]] = frozenset({"pwd", "ls", "cat", "echo", ENV_READER})  # the read-only words son_launch.STARTER_ALLOWED lists
-SAFE_ENV_NAME: Final[re.Pattern[str]] = re.compile(
-    r"^(?:CLAUDE_PLUGIN_ROOT|DTS2_(?!PR_)(?![A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL))[A-Z0-9_]+|HOME|PWD|USER|PATH)$")
-# A `$` in a starter's words: `$(` is left to the substitution check; anything else must be `$NAME` or `${NAME}` with a
-# non-secret name, so an expanded token, `${!PREFIX*}` and `${X:-y}` are refused.
-EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$(?!\()(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))?")
-# The shell expands a glob after the hook has seen the text, so `cat ~/.s?h/id_r[sv]a` would read a key the deny rules name.
-PATH_STARTERS: Final[frozenset[str]] = frozenset({"cat", "ls"})
-SUBSTITUTION_OK: Final[frozenset[str]] = frozenset({"date", "git"})  # allowed inside a starter's `$(...)`
 HARNESS_SCRIPTS: Final[Path] = Path(__file__).resolve().parent  # the installed plugin's own scripts/ (lives under ~/.claude/)
 SAFE_REF: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._/@-]+$")
 SLUG: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -136,90 +128,54 @@ def run(cmd: list[str], cwd: Path) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def join_continuations(text: str) -> str:
-    """Remove backslash-newline pairs outside single quotes, the way the shell joins a continued line."""
-    out: list[str] = []
-    quote: str = ""
-    i: int = 0
-    while i < len(text):
-        c: str = text[i]
-        if quote == "'":
-            quote = "" if c == "'" else quote
-        elif c == "\\" and i + 1 < len(text):
-            if text[i + 1] == "\n":
-                i += 2
-                continue
-            out.append(c)
-            i += 1
-            c = text[i]
-        elif c in "'\"":
-            quote = c if quote != c else ""
-        out.append(c)
-        i += 1
-    return "".join(out)
-
-
-def watched(command: str) -> bool:
-    """True when a line names push / merge, also through a continuation, quote or backslash split (`pu""sh`, `mer\\ge`)."""
-    joined: str = join_continuations(command)
-    return WATCHED.search(joined) is not None or WATCHED.search(re.sub(r"[\\'\"]", "", joined)) is not None
-
-
-LITERAL_DOLLAR: Final[str] = "\ue000"  # stands for a `$` or backtick the shell leaves alone inside single quotes
-LITERAL_TICK: Final[str] = "\ue001"
-
-
-def mask_literals(text: str) -> str:
-    """Swap each `$` and backtick inside single quotes for an inert stand-in, so `git commit -m '$(env)'` holds no expansion.
-    Double quotes and bare text are left alone (the shell expands there); `unmask_literals` undoes it. The scan keeps a stack,
-    so a quote inside a nested `$(...)` belongs to that substitution and a `'` inside double quotes stays literal.
-    Only an unescaped `$(` opens a substitution; an escaped `\\$(` and the PID `$$` (as in `$$(`) do not."""
-    out: list[str] = []
-    stack: list[str] = []  # open contexts, innermost last: `'`, `"` or `(` (command text of a substitution or subshell)
-    i: int = 0
-    while i < len(text):
-        c: str = text[i]
-        top: str = stack[-1] if stack else "("
-        if top == "'":
-            stack = stack[:-1] if c == "'" else stack
-            c = LITERAL_DOLLAR if c == "$" else LITERAL_TICK if c == "`" else c
-        elif c == "\\" and i + 1 < len(text):
-            out.append(c)
-            i += 1
-            c = text[i]
-        elif top == '"' and c == '"':
-            stack = stack[:-1]
-        elif c == "$" and top in ('"', "(") and text[i + 1:i + 2] in ("(", "$"):
-            stack = stack + ["("] if text[i + 1] == "(" else stack  # `$(` opens a substitution; `$$` is the PID
-            out.append(c)
-            i += 1
-            c = text[i]
-        elif top == "(" and c in "'\"":
-            stack.append(c)
-        elif top == "(" and c == "(":
-            stack.append("(")
-        elif top == "(" and c == ")" and stack:
-            stack = stack[:-1]
-        out.append(c)
-        i += 1
-    return "".join(out)
-
-
-def unmask_literals(text: str) -> str:
-    return text.replace(LITERAL_DOLLAR, "$").replace(LITERAL_TICK, "`")
-
-
-# The shell reader. The quick readers above and below treat a line as flat text; the shell nests quotes, substitutions and comments.
-# `views` gives the gates both: the line as written, and the line as the shell reads it. A command is refused when either is.
+# The shell reader. One pass over a line, the way the shell reads it: quotes, `$'...'`, comments, substitutions, heredocs, `case` arms,
+# `for` loops over written-out words, and variables the line itself sets to plain text. What it cannot know (`$X`, `$(cmd)`) stays in the
+# word as written, and a rule that needs that value does not apply.
+BLANK: Final[str] = " \t\r\f\v"
+PLAIN_TEXT: Final[re.Pattern[str]] = re.compile(r"[^ \t\r\f\v\n;|&<>()'\"\\$`]+")
+QUOTED_TEXT: Final[re.Pattern[str]] = re.compile(r"[^\"\\$`]+")
+OPERATOR: Final[re.Pattern[str]] = re.compile(r"&&|\|\||\|&|;;&|;;|;&|[;|&]")
+REDIRECT: Final[re.Pattern[str]] = re.compile(r"&>>|&>|<<<|<<-?|<>|>>|>\||>&|<&|[<>](?!\()")
+DELIMITER: Final[re.Pattern[str]] = re.compile(r"(?:'[^']*'|\"[^\"]*\"|\\.|[^\s;|&<>()'\"\\])+")
+CASE_ARM: Final[re.Pattern[str]] = re.compile(r"\s*(?:(?=esac\b)|\(?[^()]*\))")
+BACKTICKS: Final[re.Pattern[str]] = re.compile(r"`((?:\\.|[^`\\])*)`?", re.S)
+VARIABLE: Final[re.Pattern[str]] = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}|[0-9@*#?$!-])")
+BRACED_NAME: Final[re.Pattern[str]] = re.compile(r"!?([A-Za-z_]\w*)(?!:?\+|\w)")  # `${#X}` and `${X:+set}` do not print X
+ASSIGNED: Final[re.Pattern[str]] = re.compile(r"([A-Za-z_]\w*)(\+?)=(.*)", re.S)
+BRACE_LIST: Final[re.Pattern[str]] = re.compile(r"\{([^{}]*,[^{}]*)\}")
+DECLARES: Final[frozenset[str]] = frozenset({"export", "declare", "typeset", "local", "readonly"})
+READS_INTO: Final[frozenset[str]] = frozenset({"read", "mapfile", "readarray", "getopts", "printf"})
+MAX_ROUNDS: Final[int] = 100  # loop bodies read again for a further word, per line
+MAX_BRACES: Final[int] = 4
 ANSI_ESCAPES: Final[dict[str, str]] = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "v": "\v"}
 ANSI_CODE: Final[re.Pattern[str]] = re.compile(r"x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([0-7]{1,3})")
-CASE_WORD: Final[re.Pattern[str]] = re.compile(r"case(?=[ \t\n])")
-CASE_BEFORE: Final[re.Pattern[str]] = re.compile(r"(?:^|[;&|({\n`]|\b(?:do|then|else|elif|if|while|until|time|!))[ \t]*$")
-NEEDS_READER: Final[re.Pattern[str]] = re.compile(r"#|\$['\"]|\\\n|\$\(|`|\$\{[^}]*['\"]")
 
 
-def ansi_word(text: str, i: int) -> tuple[str, int] | None:
-    """(`$'...'` as a plain single-quoted word, position after it), with `i` just past the opening quote; None when it never closes."""
+class Part(NamedTuple):
+    """One simple command. `words`: the command behind reserved words and wrappers; `raw`: with its wrappers and assignments.
+    `redirects`: (operator, target), where a heredoc or here-string is ("<<", its text). `piped`: its output goes to the next command
+    of the same `scope`, the chain of subshells it runs in. `unknown`: the variables whose value the line does not show."""
+
+    words: list[str]
+    raw: list[str]
+    redirects: list[tuple[str, str]]
+    piped: bool
+    scope: tuple[int, ...]
+    unknown: list[str]
+
+
+def expands(word: str) -> bool:
+    return "$" in word or "`" in word
+
+
+def spelled(word: str) -> list[str]:
+    """The words `{a,b}` lists in a bare word stand for."""
+    found = BRACE_LIST.search(word) if word.count("{") <= MAX_BRACES else None
+    return [word] if found is None else [text for item in found.group(1).split(",") for text in spelled(word[:found.start()] + item + word[found.end():])]
+
+
+def ansi_word(text: str, i: int) -> tuple[str, int]:
+    """(the text of a `$'...'` word, position after it), with `i` just past the opening quote."""
     out: list[str] = []
     ended: bool = False  # the shell drops what follows a NUL
     while i < len(text) and text[i] != "'":
@@ -237,1018 +193,448 @@ def ansi_word(text: str, i: int) -> tuple[str, int] | None:
                 i += 1
         if not ended:
             out.append(char)
-    return ("'" + "".join(out).replace("'", "'\\''") + "'", i + 1) if i < len(text) else None
-
-
-def read_shell(text: str, start: int = 0, inside: bool = False) -> tuple[str, int | None]:
-    """(the text from `start` with comments dropped, continued lines joined and `$'...'` written as a plain quoted word, where it ends).
-    With `inside` the reading starts just past a `$(` and ends just past the `)` that closes it; None when that never comes."""
-    out: list[str] = []
-    stack: list[str] = ["("] if inside else []  # "'", '"', "(", "`", "{" (a `${`), "A" (arithmetic) and "c" (a case, whose arms end in `)`)
-    pending: list[dict[str, Any]] = []
-    fresh: bool = True  # a word may start here, so a `#` opens a comment
-    i: int = start
-    while i < len(text):
-        char: str = text[i]
-        top: str = stack[-1] if stack else ""
-        was, fresh = fresh, False
-        if top == "'":
-            if char == "'":
-                stack.pop()
-        elif char == "\\":
-            if text[i + 1:i + 2] == "\n":
-                i, fresh = i + 2, was
-                continue
-            out.append(text[i:i + 2])
-            i += 2
-            continue
-        elif char == '"':
-            stack.pop() if top == '"' else stack.append('"')
-        elif text.startswith("$((", i):
-            stack.append("A")
-            out.append("$((")
-            i += 3
-            continue
-        elif text.startswith(("$(", "${"), i):
-            stack.append(text[i + 1])
-            out.append(text[i:i + 2])
-            i, fresh = i + 2, text[i + 1] == "("
-            continue
-        elif char == "`":
-            stack.pop() if top == "`" else stack.append("`")
-            fresh = True
-        elif top == "{" and char == "}":
-            stack.pop()
-        elif top == '"' or (top == "{" and '"' in stack[-2:-1]):
-            pass
-        elif text.startswith("$'", i):
-            word = ansi_word(text, i + 2)
-            if word is None:
-                return "".join(out) + text[i:], None
-            out.append(word[0])
-            i = word[1]
-            continue
-        elif text.startswith('$"', i):
-            i += 1
-            continue
-        elif char == "'":
-            stack.append(char)
-        elif top == "{":
-            pass
-        elif char == "#" and was and "A" not in stack:
-            newline: int = text.find("\n", i)
-            i = len(text) if newline < 0 else newline
-            if "`" in stack and 0 <= (tick := text.find("`", i - 1 if newline < 0 else start)) < i:
-                i = text.find("`", len(text) if tick < 0 else tick)
-            fresh = True
-            continue
-        elif top == "A" and char == ")":
-            stack.pop()
-            if text.startswith("))", i):
-                out.append("))")
-                i += 2
-                continue
-            stack.append("(")  # `((a); b)`: a group in a group, and the inner one ends here
-            stack.pop()
-        elif char == "(":
-            stack.append("A" if text.startswith("((", i) else "(")
-            if stack[-1] == "A":
-                out.append("((")
-                i += 2
-                continue
-            fresh = True
-        elif char == ")" and top == "(":
-            stack.pop()
-            if inside and not stack:
-                return "".join(out), i + 1
-            fresh = True
-        elif top == "c" and text.startswith("esac", i) and was:
-            stack.pop()
-        elif char == "c" and was and CASE_WORD.match(text, i) and CASE_BEFORE.search("".join(out[-12:])):
-            stack.append("c")
-        elif text.startswith("<<<", i):
-            out.append("<<<")
-            i += 3
-            continue
-        elif text.startswith("<<", i) and "A" not in stack:
-            operator = heredoc_operator(text, i)
-            if operator is None:
-                return "".join(out) + text[i:], None
-            pending.append({"delimiter": operator[0], "quoted": operator[1], "strip_tabs": operator[2]})
-            out.append(text[i:operator[3]])
-            i = operator[3]
-            continue
-        elif char == "\n" and pending:
-            after: int | None = read_bodies(text, i + 1, pending)
-            if after is None:
-                return "".join(out) + text[i:], None
-            out.append(text[i:after])
-            i, pending, fresh = after, [], True
-            continue
-        else:
-            fresh = char in " \t\n;|&)<>"
-        out.append(char)
-        i += 1
-    return "".join(out), None
-
-
-def flatten(text: str) -> str:
-    """`text` with every substitution, and every `${...}` that holds a quote, cut down to a stand-in, so the quotes inside cannot be
-    taken for quotes of the line. The commands inside are judged on their own (`substitutions`)."""
-    out: list[str] = []
-    quote: str = ""
-    i: int = 0
-    while i < len(text):
-        char: str = text[i]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            out.append(text[i:i + 2])
-            i += 2
-            continue
-        elif char == '"' or (char == "'" and not quote):
-            quote = "" if quote == char else char
-        elif text.startswith("$(", i):
-            end: int | None = read_shell(text, i + 2, True)[1]
-            if end is None:
-                return "".join(out) + text[i:]
-            out.append("$(:)")
-            i = end
-            continue
-        elif char == "`":
-            tick = re.compile(r"(?:\\.|[^`\\])*`", re.S).match(text, i + 1)
-            if tick is None:
-                return "".join(out) + text[i:]
-            out.append("$(:)")
-            i = tick.end()
-            continue
-        elif text.startswith("${", i):
-            close: int = brace_end(text, i + 2, quote == '"')
-            whole: str = text[i:close]
-            out.append("${_}" if re.search(r"['\"\\`(]", whole) else whole)
-            i = close
-            continue
-        out.append(char)
-        i += 1
-    return "".join(out)
-
-
-def brace_end(text: str, i: int, quoted: bool) -> int:
-    """The position after the `}` that closes the `${` opened before `i`; the end of the text when it never closes."""
-    in_quotes: bool = False
-    while i < len(text):
-        char: str = text[i]
-        if char == "\\":
-            i += 2
-            continue
-        if char == '"':
-            in_quotes = not in_quotes
-        elif char == "'" and not quoted and not in_quotes:
-            close: int = text.find("'", i + 1)
-            if close < 0:
-                return len(text)
-            i = close
-        elif text.startswith("$(", i):
-            i = read_shell(text, i + 2, True)[1] or len(text)
-            continue
-        elif text.startswith("${", i):
-            i = brace_end(text, i + 2, quoted or in_quotes)
-            continue
-        elif char == "}" and not in_quotes:
-            return i + 1
-        i += 1
-    return len(text)
-
-
-def views(command: str) -> list[tuple[str, str]]:
-    """The readings of a line to judge, each as (the text to split into commands, the text to look for substitutions in)."""
-    if not NEEDS_READER.search(command):
-        return [(command, command)]
-    read: str = read_shell(command)[0]
-    flat: str = flatten(read)
-    return [(command, command)] if flat == command else [(command, command), (flat, read)]
-
-
-def substitutions(text: str) -> list[str]:
-    """Inner texts of `$(...)` and backtick pairs, so commands hidden in them are checked too: up to the first `)` that balances
-    the brackets, and up to the `)` that closes it for the shell when a quote or comment makes that another one."""
-    found: list[str] = []
-    pos: int = 0
-    while (start := text.find("$(", pos)) != -1:
-        depth, k = 1, start + 2
-        while k < len(text) and depth:
-            depth += {"(": 1, ")": -1}.get(text[k], 0)
-            k += 1
-        found.append(text[start + 2:k - 1 if depth == 0 else k])
-        end: int | None = read_shell(text, start + 2, True)[1]
-        if text[start + 2:len(text) if end is None else end - 1] != found[-1]:
-            found.append(text[start + 2:len(text) if end is None else end - 1])
-        pos = start + 2
-    found += re.findall(r"`([^`]*)`", text)
-    return found
-
-
-ENV_VALUE_LETTERS: Final[str] = "uCS"  # env's short flags that take a value (`-u NAME`, `-C DIR`, `-S STR`)
-
-
-def env_flag_width(flag: str) -> int:
-    """Words an `env` flag consumes: 2 when its value is the next word (`-u`, `-iu`, `--unset`), else 1 (`-i`, `-uNAME`, `--unset=X`)."""
-    if flag.startswith("--"):
-        return 2 if flag in ENV_VALUE_FLAGS else 1
-    letters: str = flag[1:]
-    hit: list[int] = [i for i, ch in enumerate(letters) if ch in ENV_VALUE_LETTERS]
-    return 2 if hit and hit[0] == len(letters) - 1 else 1
-
-
-def strip_wrappers(words: list[str], seen: list[str] | None = None) -> list[str]:
-    """Drop env assignments and the wrappers Claude Code strips (`timeout N`, `time`, `nice`, `nohup`, `stdbuf`, `builtin`,
-    bare `xargs`) and their flags, leaving the command that actually runs. The wrapper names dropped are appended to `seen`."""
-    while words:
-        head: str = Path(words[0]).name
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
-            words = words[1:]
-        elif head in WRAPPERS:
-            if seen is not None:
-                seen.append(head)
-            words = words[1:]
-            while words and (words[0].startswith("-") or (head in ("timeout", "nice") and DURATION.match(words[0]))
-                             or (head == "env" and "=" in words[0])):
-                width: int = env_flag_width(words[0]) if head == "env" else (2 if words[0] in FLAG_WITH_VALUE else 1)
-                words = words[width:]
-        else:
-            break
-    return words
+    return "".join(out), i + 1
 
 
 def strip_reserved(words: list[str]) -> list[str]:
-    """Drop shell reserved words, function definitions (`f()`, `f(){`, `function f`) and case-arm patterns (`x)`) from the front
-    of a simple command, so `then git push` and `! git push` are seen as `git push`."""
-    while words:
-        head: str = words[0]
-        if head in ("for", "select", "case"):
-            if head == "case" and "in" in words[2:3]:
-                words = words[3:]
-                continue
-            return []  # a loop header or a case subject: a word list, not a command
-        if head == "function":
-            words = words[2:]
-        elif head in RESERVED:
-            words = words[1:]
-        elif DEF_OPEN.match(head):
-            words = words[1:]
-        elif len(words) > 1 and words[1].startswith("()"):
-            words = words[2:] if words[1] == "()" or words[1] == "(){" else words[1:]
-        elif ")" in head and not head.startswith(("$", "`")):
-            rest: str = head.split(")", 1)[1]
-            words = ([rest] if rest else []) + words[1:]
-        else:
-            break
+    """Drop shell reserved words from the front of a simple command, so `then git push` and `! git push` are seen as `git push`."""
+    while words and words[0] in RESERVED:
+        words = words[2:] if words[0] == "function" else words[1:]
     return words
 
 
-def strip_leading(words: list[str], seen: list[str] | None = None) -> list[str]:
-    """Reserved words, definitions and wrappers, repeated until the command word is stable."""
-    while True:
-        after: list[str] = strip_wrappers(strip_reserved(words), seen)
-        if after == words:
-            return after
-        words = after
+class Reader:
+    """Reads `text` into `found`, one `Part` per simple command in the order they run. A quote, bracket or heredoc that never closes
+    runs to the end of the text."""
 
+    def __init__(self, text: str, parent: Reader | None = None) -> None:
+        self.text: str = text
+        self.i: int = 0
+        self.found: list[Part] = parent.found if parent else []
+        self.values: dict[str, str] = parent.values if parent else {}  # variables the line set to plain text
+        self.scope: tuple[int, ...] = parent.scope if parent else ()
+        self.ids: Iterator[int] = parent.ids if parent else count()
+        self.rounds: Iterator[int] = parent.rounds if parent else iter(range(MAX_ROUNDS))
+        self.unknown: list[str] = []
+        self.pending: list[tuple[list[tuple[str, str]], int, str, bool, bool]] = []  # heredocs whose body starts on the next line
 
-def read_word(text: str, start: int) -> tuple[str, int]:
-    """One shell word from `start`, honouring quotes and backslashes; stops at unquoted whitespace, `<` or `>`.
-    Raises ValueError on an unbalanced quote."""
-    chars: list[str] = []
-    quote: str = ""
-    i: int = start
-    while i < len(text):
-        c: str = text[i]
-        if quote:
-            if c == quote:
-                quote = ""
-            elif quote == '"' and c == "\\" and i + 1 < len(text) and text[i + 1] in '"\\$`':
-                i += 1
-                chars.append(text[i])
-            else:
-                chars.append(c)
-        elif c in "'\"":
-            quote = c
-        elif c == "\\" and i + 1 < len(text):
-            i += 1
-            chars.append(text[i])
-        elif c.isspace() or c in "<>":
-            break
-        else:
-            chars.append(c)
-        i += 1
-    if quote:
-        raise ValueError("unbalanced quote")
-    return "".join(chars), i
-
-
-def tokenize(part: str) -> tuple[list[str], list[tuple[str, str]]]:
-    """(words, redirects) of one simple command. A redirect operator (`>`, `>>`, `2>`, `&>`, `>&`, `<`, `<<`) and its target
-    are not words, even when glued to the neighbouring word (`git push origin main>/dev/null`); they come back as
-    (operator, target) so a caller can still check what is written or read. Raises ValueError on an unbalanced quote."""
-    words: list[str] = []
-    redirects: list[tuple[str, str]] = []
-    i: int = 0
-    while i < len(part):
-        if part[i].isspace():
-            i += 1
-        elif part[i] in "<>":
-            j: int = i
-            while j < len(part) and part[j] in "<>&":
-                j += 1
-            op: str = part[i:j]
-            while j < len(part) and part[j].isspace():
-                j += 1
-            target, i = read_word(part, j)
-            redirects.append((op, target))
-        else:
-            word, i = read_word(part, i)
-            if i < len(part) and part[i] in "<>" and (word.isdigit() or word == "&"):
-                continue  # an fd number or `&` glued to its operator (`2>`, `&>`) belongs to the redirect
-            words.append(word)
-    return words, redirects
-
-
-def split_segments(command: str) -> list[str]:
-    """Split a shell line at `&&`, `||`, `|`, `&`, `;` and newlines that sit outside quotes and are not backslash-escaped, so a
-    quoted `\\|` or `;` (a grep pattern) stays inside its word. An unbalanced quote swallows the rest of the line into one
-    part, which then fails to tokenize (the fail-closed case `parse_failed` reports)."""
-    parts: list[str] = []
-    start: int = 0
-    quote: str = ""
-    i: int = 0
-    while i < len(command):
-        c: str = command[i]
-        if c == "\\" and quote != "'":
-            i += 2
-            continue
-        if quote:
-            quote = "" if c == quote else quote
-            i += 1
-            continue
-        if c in "'\"":
-            quote = c
-            i += 1
-            continue
-        if c == "#" and (i == 0 or command[i - 1].isspace() or command[i - 1] in ";|&("):
-            # A shell comment runs to the newline; its quotes must not swallow the commands on the next lines.
-            parts.append(command[start:i])
-            newline: int = command.find("\n", i)
-            i = start = len(command) if newline < 0 else newline
-            continue
-        match = SEGMENT_SPLIT.match(command, i)
-        if match is None:
-            i += 1
-            continue
-        parts.append(command[start:i])
-        i = start = match.end()
-    parts.append(command[start:])
-    return parts
-
-
-def cleaned(part: str) -> str:
-    return part.strip().lstrip("({ \t").rstrip(")} \t")
-
-
-class Words(list):  # type: ignore[type-arg]
-    """The words of one simple command. `split`: its text holds an unquoted `$` or backtick, which the shell splits into any
-    number of words (so it can add a flag). `braces`: it holds an unquoted `{a,b}`, which the shell also turns into more words.
-    `masked`: the same words with every `$` and backtick that single quotes keep literal swapped for a stand-in. `pasted`: an outer
-    shell put a variable into this text before the inner one read it, so the quotes seen here protect nothing."""
-
-    def __init__(self, words: list[str], split: bool, masked: list[str] | None = None, braces: bool = False) -> None:
-        super().__init__(words)
-        self.split: bool = split
-        self.masked: list[str] = words if masked is None else masked
-        self.braces: bool = braces
-        self.pasted: bool = False
-
-
-def paste(commands: list[Any]) -> None:
-    """Mark commands whose text an outer shell expanded first (`sh -c "gh api \"$x\""`): nothing in them is protected by quotes."""
-    for words in commands:
-        if isinstance(words, Words):
-            words.split = words.pasted = True
-            words.masked = list(words)
-
-
-QUOTED_SPAN: Final[re.Pattern[str]] = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"|\\.", re.S)
-BRACE_LIST: Final[re.Pattern[str]] = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")
-
-
-def described(text: str, words: list[str]) -> Words:
-    """`words`, the last ones of the simple command `text`, with what its quoting says about them."""
-    masked: str = mask_literals(text)
-    try:
-        inert: list[str] = tokenize(masked)[0][-len(words):]
-    except ValueError:
-        return Words(words, True, words, True)
-    return Words(words, unquoted_expansion(argument_text(masked)), inert, BRACE_LIST.search(QUOTED_SPAN.sub("q", text)) is not None)
-
-
-def unquoted_expansion(part: str) -> bool:
-    """True when `part` holds a `$` or backtick outside double quotes (single-quoted ones are already masked). An expansion
-    inside double quotes stays one word; one outside is split by the shell. `$(...)` inside double quotes is skipped, read the way
-    the shell reads it. A quote or a substitution that never closes counts as True: what follows it cannot be told apart."""
-    quote: bool = False
-    i: int = 0
-    while i < len(part):
-        c: str = part[i]
-        if c == "\\":
-            i += 2
-            continue
-        if quote:
-            if c == '"':
-                quote = False
-            elif part.startswith("$(", i):
-                end: int | None = read_shell(part, i + 2, True)[1]
-                if end is None:
-                    return True
-                i = end
+    def commands(self, close: str = "") -> None:
+        """Read simple commands up to the bracket `close`, or to the end of the text."""
+        outer, self.unknown = self.unknown, []
+        words: list[str] = []
+        redirects: list[tuple[str, str]] = []
+        loops: list[tuple[str, list[str], int]] = []  # (variable, words still to try, where the body starts)
+        cases: int = 0
+        while self.i < len(self.text):
+            char: str = self.text[self.i]
+            start: int = self.i
+            if char in BLANK:
+                self.i += 1
                 continue
-            elif c == "`":
-                close: int = part.find("`", i + 1)
-                if close < 0:
-                    return True
-                i = close
-        elif c == '"':
-            quote = True
-        elif c == "'":
-            close = part.find("'", i + 1)
-            if close < 0:
-                return True
-            i = close
-        elif c in "$`":
-            return True
-        i += 1
-    return quote
+            if self.text.startswith("\\\n", start):
+                self.i += 2
+                continue
+            if char == "#":
+                newline: int = self.text.find("\n", start)
+                self.i = len(self.text) if newline < 0 else newline
+                continue
+            if char in "()<>|&;" and "[[" in words and "]]" not in words:
+                words.append(char)
+                self.i += 1
+                continue
+            if char in "<>&" and (operator := REDIRECT.match(self.text, start)):
+                if words and words[-1].isdigit() and self.text[start - 1].isdigit():
+                    words.pop()  # the fd number of `2>`
+                self.i = operator.end()
+                self.redirect(operator.group(), redirects)
+                continue
+            if char in "<>":  # `<(cmd)`
+                words.append(self.subshell(start + 2))
+                continue
+            if char == "(":
+                definition = re.compile(r"\([ \t]*\)").match(self.text, start)
+                if words and definition:
+                    words, self.i = [], definition.end()
+                elif strip_reserved(words):
+                    words[-1] += "$()"  # an array or a pattern: a value, not commands
+                    self.group()
+                elif self.text.startswith("((", start) and (stop := self.arithmetic(start)):
+                    self.i = stop
+                else:
+                    words = []
+                    self.subshell(start + 1)
+                continue
+            if char in "\n;|&)":
+                mark: str = char if char in "\n)" else OPERATOR.match(self.text, start).group()  # type: ignore[union-attr]
+                self.i += len(mark)
+                loops += self.finish(words, redirects, mark in ("|", "|&"))
+                words, redirects = [], []
+                if mark == ")" and close:
+                    break
+                if mark == "\n":
+                    self.bodies()
+                elif cases and mark in (";;", ";&", ";;&"):
+                    self.arm()
+                continue
+            fields: list[str] = self.word()
+            if len(words) < 6 and fields and not strip_reserved(words):  # a keyword counts only where a command starts
+                if fields == ["done"] and loops:
+                    name, left, body = loops.pop()
+                    if left and next(self.rounds, None) is not None:
+                        self.values[name] = left[0]
+                        loops.append((name, left[1:], body))
+                        words, self.i = [], body
+                        continue
+                loops += [("", [], 0)] if fields[0] in ("while", "until") else []
+                cases -= fields == ["esac"] and cases > 0
+            words += fields
+            if fields == ["in"] and strip_reserved(words)[:1] == ["case"] and len(strip_reserved(words)) == 3:
+                cases, words = cases + 1, []
+                self.arm()
+        else:
+            self.finish(words, redirects, False)
+        self.unknown = outer
 
-
-LEADING_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_]\w*\+?=")
-
-
-def argument_text(part: str) -> str:
-    """The raw text of a simple command's words, without its redirects and leading assignments: an unquoted expansion in
-    `X=$Y` or `> $OUT` cannot add arguments to the command, so it must not mark the command's arguments as split."""
-    raw: list[str] = []
-    i: int = 0
-    try:
-        while i < len(part):
-            if part[i].isspace():
-                i += 1
-            elif part[i] in "<>":
-                j: int = i
-                while j < len(part) and part[j] in "<>&":
-                    j += 1
-                while j < len(part) and part[j].isspace():
-                    j += 1
-                _, i = read_word(part, j)
-            else:
-                start: int = i
-                word, i = read_word(part, i)
-                if i < len(part) and part[i] in "<>" and (word.isdigit() or word == "&"):
-                    continue
-                raw.append(part[start:i])
-    except ValueError:
-        return part
-    while raw and LEADING_ASSIGNMENT.match(raw[0]):
-        raw.pop(0)
-    return " ".join(raw)
-
-
-# gh sub-commands that only read. They count only when both words are written out right after `gh`.
-GH_READS: Final[frozenset[tuple[str, str]]] = frozenset((noun, verb) for noun, verbs in {
-    "pr": ("view", "list", "status", "checks", "diff"), "issue": ("view", "list", "status"), "run": ("view", "list", "watch"),
-    "release": ("view", "list"), "repo": ("view", "list"), "workflow": ("view", "list"), "label": ("list",),
-    "search": ("prs", "issues", "repos", "code", "commits")}.items() for verb in verbs)
-LOOP_TEXT_HEADS: Final[frozenset[str]] = frozenset({"echo", "printf", "jq", "grep", "head", "tail", "wc", "sort", "cut", "tr", "sleep", "true"})
-# A `for` loop over plain words is judged once per word, with the word in place of the variable. That is done only when the line holds
-# one loop and nothing the reader below could take for something else (LOOP_PLAIN, LOOP_WORDS), the body just reads (GH_READS, a gh api
-# GET, text tools) and nothing on the line can set the variable another way or split its value. Otherwise the `$` stays and the gates
-# refuse it.
-LOOP_HEAD: Final[re.Pattern[str]] = re.compile(
-    r"(?:^|(?<=[;&|\n]))[ \t\n]*for[ \t]+([A-Za-z_]\w*)[ \t]+in((?:[ \t]+[A-Za-z0-9][\w./@:+-]*)+)[ \t]*[;\n][ \t\n]*do(?=[ \t\n])")
-LOOP_END: Final[re.Pattern[str]] = re.compile(r"(?<=[;\n])[ \t\n]*done(?=[ \t\n;&|]|$)")
-LOOP_WORDS: Final[re.Pattern[str]] = re.compile(r"\b(?:for|do|done)\b")
-LOOP_NESTED: Final[re.Pattern[str]] = re.compile(r"\b(?:while|until|select(?!\()|case|esac|if|fi|then|elif|else)\b")
-# Text whose quotes all close and that holds, outside single quotes, no escape, substitution, parenthesis, comment or special `$`.
-LOOP_PLAIN: Final[re.Pattern[str]] = re.compile(
-    r"(?:'[^']*'|\"(?:[^\"\\`$]|\$(?=[A-Za-z_])|\$\{\w+\})*\"|[^'\"\\`$()#]|\$(?=[A-Za-z_])|\$\{\w+\})*")
-LOOP_UNSAFE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:IFS|eval|source|read|readarray|mapfile|declare|typeset|local|export|readonly|printf|let|getopts|set|unset|shift|select(?!\()|"
-    r"function|wait|trap|alias|enable|exec|coproc|shopt)\b|(?:^|[;&|(\n])\s*\.\s")
-MAX_LOOP_WORDS: Final[int] = 50
-
-
-def runs_text(command: str) -> bool:
-    """True when a line starts a shell, an interpreter or a script, which could run what another command on it prints."""
-    return any(name == "./script" or name in HEREDOC_EXECUTORS for name in line_heads(command))
-
-
-def unroll(command: str) -> str:
-    """The line with its one simple `for NAME in word word; do ...; done` written out, one copy of the body per word; any other line
-    comes back as it is."""
-    bare: str = re.sub(r"[\\'\"]", "", command)
-    if "<<" in command or "#" in command or runs_text(command) or any(
-            LOOP_UNSAFE.search(text) or LOOP_NESTED.search(text) for text in (command, bare)):
-        return command
-    if any(sorted(LOOP_WORDS.findall(text)) != ["do", "done", "for"] for text in (command, bare)):
-        return command
-    return unroll_loop(command) or command
-
-
-def only_reads(words: list[str]) -> bool:
-    head: str = words[0]
-    return head in LOOP_TEXT_HEADS or (head == "gh" and (tuple(words[1:3]) in GH_READS or (words[1:2] == ["api"] and not api_writes(words[2:]))))
-
-
-def unroll_loop(command: str) -> str | None:
-    head = LOOP_HEAD.search(command)
-    if head is None or re.search(r"['\"$<]", command[:head.start()]):
-        return None
-    done = LOOP_END.search(command, head.end())
-    name, values = head.group(1), head.group(2).split()
-    if done is None or len(values) > MAX_LOOP_WORDS:
-        return None
-    body: str = command[head.end():done.start()]
-    # Each stretch must be plain on its own: a quote opened in one and closed in the next would change what the others mean.
-    if not all(LOOP_PLAIN.fullmatch(text) for text in (command[:head.start()], body, command[done.end():])):
-        return None
-    rest: str = command[:head.start()] + "\n" + command[done.end():]
-    use: str = rf"\$(?:{name}(?![\w\[:])|\{{{name}\}})"
-    if re.search(rf"\$\{{?[!#]?{name}\b", rest) or re.search(rf"(?<![\w.$/{{-]){name}\b", body + rest) \
-            or re.search(rf"\$\{{[!#]?{name}\b(?!\}})", body):
-        return None
-    pieces: list[str] = re.split(r"('[^']*'|\"(?:\\.|[^\"\\])*\"|\\.)", body, flags=re.S)
-
-    def fill(piece: str, value: str) -> str:
-        if piece.startswith(("'", "\\")):
-            return piece
-        return re.sub(r"(\\.)|" + use, lambda m: m.group(1) or value, piece, flags=re.S)
-
-    copies: str = "\n".join("".join(fill(piece, value) for piece in pieces) for value in values)
-    if not all(only_reads(words) for words in segments(copies)):
-        return None
-    return command[:head.start()] + "\n" + copies + " " + command[done.end():]
-
-
-def parts_of(command: str, depth: int, notes: list[str] | None = None) -> list[tuple[list[str], list[tuple[str, str]]]]:
-    """Each simple command of a shell line as (words, redirects), with reserved words and wrappers stripped and the text of
-    `bash -c`, `sh -c`, `eval`, `$(...)` and backticks checked too. A part that does not tokenize falls back to a plain
-    whitespace split. A part that is only redirects comes back with no words. Wrapper names dropped go into `notes`. Every reading of
-    the line (`views`) adds its commands."""
-    if depth > MAX_DEPTH:
+    def finish(self, words: list[str], redirects: list[tuple[str, str]], piped: bool) -> list[tuple[str, list[str], int]]:
+        """Note a simple command that has ended. The head of a `for` loop is no command: it comes back as the loop to run."""
+        words = strip_reserved(words)
+        unknown, self.unknown = self.unknown, []
+        if words and words[0] in ("for", "select"):
+            name: str = "".join(words[1:2])
+            known: list[str] = [word for word in words[3:] if not expands(word)]
+            self.values.pop(name, None)
+            self.values.update({name: known[0]} if known else {})
+            return [(name, known[1:], self.i)]
+        self.assign(words)
+        if words or redirects:
+            self.found.append(Part(words, words, redirects, piped, self.scope, unknown))
         return []
-    return [part for text, source in views(command) for part in parts_in(text, source, depth, notes)]
+
+    def assign(self, words: list[str]) -> None:
+        given = [ASSIGNED.fullmatch(word) for word in words]
+        plain: list[str] = [word for word, found in zip(words, given) if not found]
+        if not plain or plain[0] in DECLARES:
+            for name, add, value in (found.groups() for found in given if found):
+                value = self.values.get(name, "$") + value if add else value
+                self.values.pop(name, None)
+                self.values.update({} if expands(value) else {name: value})
+        elif plain[0] in READS_INTO:
+            for word in plain[1:]:
+                self.values.pop(word.removeprefix("-v"), None)
+        elif plain[0] == "unset":
+            self.values.update({word: "" for word in plain[1:]})
+
+    def child(self, text: str) -> Reader:
+        return Reader(text, self)
+
+    def subshell(self, start: int) -> str:
+        """Read the commands from `start` to their `)`; the text of the whole construct, from where the reader stands."""
+        begin, scope = self.i, self.scope
+        self.i, self.scope = start, (*scope, next(self.ids))
+        self.commands(")")
+        self.scope = scope
+        return self.text[begin:self.i]
+
+    def group(self) -> None:
+        """Skip the words of an array or a pattern. A substitution in them still runs, so it is read."""
+        self.i += 1
+        while self.i < len(self.text) and self.text[self.i] != ")":
+            if not self.word():
+                self.i += 1
+        self.i += 1
+
+    def arm(self) -> None:
+        found = CASE_ARM.match(self.text, self.i)
+        self.i = found.end() if found else self.i
+
+    def arithmetic(self, start: int) -> int:
+        """The position after the `))` that closes the `((` at `start`; 0 when that is a subshell in a subshell."""
+        depth: int = 0
+        for bracket in re.compile(r"[()]").finditer(self.text, start):
+            depth += 1 if bracket.group() == "(" else -1
+            if depth == 0:
+                return bracket.end() if self.text[bracket.start() - 1] == ")" else 0
+        return 0
+
+    def redirect(self, operator: str, redirects: list[tuple[str, str]]) -> None:
+        while self.i < len(self.text) and self.text[self.i] in BLANK:
+            self.i += 1
+        if operator in ("<<", "<<-"):
+            found = DELIMITER.match(self.text, self.i)
+            if found:
+                quoted: bool = re.search(r"['\"\\]", found.group()) is not None
+                self.pending.append((redirects, len(redirects), re.sub(r"\\(.)|['\"]", r"\1", found.group()), quoted, operator == "<<-"))
+                redirects.append(("<<", ""))
+                self.i = found.end()
+        elif self.text.startswith(("<(", ">("), self.i):
+            redirects.append((operator, self.subshell(self.i + 2)))
+        else:
+            redirects.append(("<<" if operator == "<<<" else operator, " ".join(self.word())))
+
+    def bodies(self) -> None:
+        """Read the bodies of the heredocs of the line that just ended. The shell expands a body whose delimiter has no quotes."""
+        for redirects, at, delimiter, quoted, tabs in self.pending:
+            lines: list[str] = []
+            while self.i < len(self.text):
+                newline: int = self.text.find("\n", self.i)
+                line: str = self.text[self.i:len(self.text) if newline < 0 else newline]
+                self.i += len(line) + 1
+                line = line.lstrip("\t") if tabs else line
+                if line == delimiter and (quoted or not lines or not lines[-1].endswith("\\")):
+                    break
+                lines.append(line)
+            body: str = "\n".join(lines)
+            redirects[at] = ("<<", body if quoted else self.child(body).quoted(""))
+        self.pending = []
+
+    def word(self) -> list[str]:
+        """The word the reader stands at, as the shell passes it on: a known variable or a `{a,b}` list can make several, or none."""
+        fields: list[str] = [""]
+        bare: bool = True
+        begin: int = self.i
+        while self.i < len(self.text):
+            char: str = self.text[self.i]
+            if plain := PLAIN_TEXT.match(self.text, self.i):
+                fields[-1] += plain.group()
+                self.i = plain.end()
+                continue
+            if char == "\\":
+                fields[-1] += self.text[self.i + 1:self.i + 2].replace("\n", "")
+                self.i += 2
+            elif char == "'":
+                stop: int = self.text.find("'", self.i + 1)
+                stop = len(self.text) if stop < 0 else stop
+                fields[-1] += self.text[self.i + 1:stop]
+                self.i = stop + 1
+            elif char == '"' or self.text.startswith('$"', self.i):
+                self.i += 1 if char == '"' else 2
+                fields[-1] += self.quoted('"')
+            elif self.text.startswith("$'", self.i):
+                text, self.i = ansi_word(self.text, self.i + 2)
+                fields[-1] += text
+            elif char in "$`":
+                start: int = self.i
+                value: str = self.expansion(False)
+                if value == self.text[start:self.i] or ASSIGNED.match(fields[0]):
+                    fields[-1] += value
+                else:  # a known value outside quotes is split at its blanks
+                    first, *more = value.split() or [""]
+                    fields[-1] += first
+                    fields += more
+                    if not value.strip() and fields == [""] and self.text[self.i:self.i + 1] in ("", *BLANK, *"\n;|&<>()"):
+                        return []
+            else:
+                break
+            bare = False
+        return spelled(fields[0]) if bare and self.i > begin else fields if self.i > begin else []
+
+    def quoted(self, stop: str) -> str:
+        """The text up to the double quote `stop`, or all of a heredoc body, with known variables filled in."""
+        out: list[str] = []
+        while self.i < len(self.text):
+            char: str = self.text[self.i]
+            if char == stop:
+                self.i += 1
+                break
+            if plain := QUOTED_TEXT.match(self.text, self.i):
+                out.append(plain.group())
+                self.i = plain.end()
+            elif char == "\\":
+                after: str = self.text[self.i + 1:self.i + 2]
+                out.append("" if after == "\n" else after if after and after in '"\\$`' else char + after)
+                self.i += 2
+            elif char == '"':
+                out.append(char)
+                self.i += 1
+            else:
+                out.append(self.expansion(True))
+        return "".join(out)
+
+    def expansion(self, in_quotes: bool) -> str:
+        """The value of the expansion the reader stands at when the line shows it, else its text. Commands in it are read."""
+        start: int = self.i
+        if self.text[start] == "`":
+            ticks = BACKTICKS.match(self.text, start)
+            assert ticks is not None
+            self.i = ticks.end()
+            inner: Reader = self.child(re.sub(r"\\([`\\$])", r"\1", ticks.group(1)))
+            inner.scope = (*self.scope, next(self.ids))
+            inner.commands()
+        elif self.text.startswith("$((", start) and (stop := self.arithmetic(start + 1)):
+            self.child(self.text[start + 3:stop - 2]).quoted("")
+            self.i = stop
+        elif self.text.startswith("$(", start):
+            return self.subshell(start + 2)
+        elif found := VARIABLE.match(self.text, start):
+            self.i = found.end()
+            name: str = found.group(1) or found.group(2) or ""
+            if name in self.values:
+                return self.values[name]
+            self.unknown.append(name)
+        elif self.text.startswith("${", start):
+            self.braces(in_quotes)
+        else:
+            self.i += 1
+        return self.text[start:self.i]
+
+    def braces(self, in_quotes: bool) -> None:
+        """Pass over a `${...}` that is more than a name."""
+        self.i += 2
+        if named := BRACED_NAME.match(self.text, self.i):
+            self.unknown.append(named.group(1))
+        while self.i < len(self.text) and self.text[self.i] != "}":
+            char: str = self.text[self.i]
+            if char in "$`":
+                self.expansion(in_quotes)
+                continue
+            self.i += 2 if char == "\\" else 1
+            if char == '"':
+                self.quoted('"')
+            elif char == "'" and not in_quotes:
+                close: int = self.text.find("'", self.i)
+                self.i = len(self.text) if close < 0 else close + 1
+        self.i += 1
 
 
-def parts_in(text: str, source: str, depth: int, notes: list[str] | None) -> list[tuple[list[str], list[tuple[str, str]]]]:
-    """`parts_of` for one reading of the line."""
-    found: list[tuple[list[str], list[tuple[str, str]]]] = []
-    for hidden in substitutions(join_continuations(source)):
-        found += parts_of(hidden, depth + 1, notes)
-    for part in split_segments(join_continuations(text)):
-        try:
-            words, redirects = tokenize(cleaned(part))
-        except ValueError:
-            words, redirects = cleaned(part).split(), []
-        words = strip_leading(words, notes)
-        if not words:
-            if redirects:
-                found.append(([], redirects))
-            continue
-        command_words: Words = described(cleaned(part), words)
-        found.append((command_words, redirects))
+# The short flags of each wrapper that take a value, and the long ones of all of them.
+WRAPPERS: Final[dict[str, str]] = {"env": "uCS", "sudo": "ugphCTrtUDR", "command": "", "exec": "a", "timeout": "sk", "time": "fo", "nice": "n",
+                                   "nohup": "", "stdbuf": "ioe", "builtin": "", "xargs": "nPILsadE", "flock": "wE"}
+WRAPPER_VALUES: Final[frozenset[str]] = frozenset({"--signal", "--kill-after", "--adjustment", "--unset", "--chdir", "--split-string", "--user",
+                                                   "--group", "--max-args", "--max-procs", "--max-lines", "--delimiter", "--arg-file", "--wait"})
+SENDS: Final[dict[str, str]] = {"ssh": "BbcDEeFIiJLlmOopQRSWw", "watch": "nq"}  # tools that hand their words to a shell, and their value flags
+RUNS_C: Final[frozenset[str]] = frozenset({*SHELLS, "npx", "npm", "pnpm", "su"})
+
+
+def flag_width(flag: str, letters: str) -> int:
+    """Words a flag takes up: 2 when its value is the next word (`-u`, `-iu`, `--unset`), else 1 (`-i`, `-uNAME`, `--unset=X`)."""
+    if flag.startswith("--"):
+        return 2 if flag in WRAPPER_VALUES else 1
+    hit: int = next((i for i, letter in enumerate(flag) if i and letter in letters), 0)
+    return 2 if hit and hit == len(flag) - 1 else 1
+
+
+def strip_wrappers(words: list[str]) -> list[str]:
+    """Drop assignments and the wrappers in front of the command that runs (`env -i`, `sudo -u x`, `timeout 5`, `nohup`, `xargs -n1`).
+    `env` with no command behind it stays, because it prints the environment, and so does `command -v`, which runs nothing."""
+    while words:
         head: str = Path(words[0]).name
-        inner: list[tuple[list[str], list[tuple[str, str]]]] = []
-        if head == "eval":
-            inner = parts_of(" ".join(words[1:]), depth + 1, notes)
-        elif head in SHELLS:
-            flags = [i for i, w in enumerate(words[1:], 1) if SHELL_C.match(w)]
-            if flags and flags[0] + 1 < len(words):
-                inner = parts_of(words[flags[0] + 1], depth + 1, notes)
-        if any(expands(word) for word in command_words.masked[1:]):
-            paste([part_words for part_words, _ in inner])
-        found += inner
+        if ASSIGNED.match(words[0]):
+            words = words[1:]
+            continue
+        if head not in WRAPPERS or (head == "command" and words[1:2] in (["-v"], ["-V"])):
+            break
+        words = words[1:]
+        while words and words[0].startswith("-"):
+            width: int = flag_width(words[0], WRAPPERS[head])
+            if head == "env" and (words[0].startswith(("-S", "--split-string"))):
+                glued: str = words[0].removeprefix("--split-string").removeprefix("-S").removeprefix("=")
+                words = [*(glued or "".join(words[1:2])).split(), *words[1 if glued else 2:]]
+                break
+            if head == "flock" and words[0] == "-c":
+                break
+            words = words[width:]
+        if head in ("timeout", "nice") and words and DURATION.match(words[0]):
+            words = words[1:]
+        elif head == "flock":
+            words = words[1:]
+            words = ["sh", *words] if words[:1] == ["-c"] else words
+        elif head == "env":
+            while words and ("=" in words[0] or words[0] == "--"):
+                words = words[1:]
+            if not words:
+                return ["env"]
+    return words
+
+
+def git_config(words: list[str]) -> list[tuple[str, str]]:
+    """The `-c key=value` settings in front of a git subcommand."""
+    given: list[str] = [words[i + 1] if word == "-c" else word[2:] for i, word in enumerate(words[:-1]) if re.match(r"-c(?!-)", word)]
+    return [(key.lower(), value) for key, _, value in (setting.partition("=") for setting in given)]
+
+
+def plain_git(words: list[str]) -> list[str]:
+    """A git call with an alias or a push destination it sets itself (`-c alias.p=push p`) written out."""
+    if not words or Path(words[0]).name != "git":
+        return words
+    sub, args, config = git_subcommand(words)
+    if sub is None or not config:
+        return words
+    front: list[str] = words[:len(words) - len(args) - 1]
+    for key, value in git_config(front + ["-"]):
+        if key == f"alias.{sub.lower()}":
+            return [*value[1:].split(), *args] if value.startswith("!") else [*front, *value.split(), *args]
+        if sub == "push" and re.fullmatch(r"remote\..*\.push", key) and push_specs(args) == [""]:
+            return [*words, *([] if args else ["origin"]), value]
+    return words
+
+
+def fed_text(part: Part, feeder: Part | None) -> str:
+    """What a command reads on its input, as far as the line shows it: its heredoc, or what `cat <<EOF` or `echo` pipes into it."""
+    for source in (part, feeder):
+        texts: list[str] = [text for operator, text in source.redirects if operator == "<<"] if source else []
+        if texts:
+            return "\n".join(texts)
+    if feeder and feeder.words and Path(feeder.words[0]).name in ("echo", "printf"):
+        return " ".join(word for word in feeder.words[1:] if not re.fullmatch(r"-[neE]+", word)).replace("\\n", "\n")
+    return ""
+
+
+def carried(part: Part, feeder: Part | None) -> str:
+    """The shell text a command runs: of `eval`, `trap`, `sh -c` (also behind `docker exec c`), `npx -c`, a shell that reads its input,
+    `ssh host cmd` and `find -exec`. The text of any other argument is data."""
+    words: list[str] = part.words
+    head: str = Path(words[0]).name if words else ""
+    if head in PRINTERS | SEARCHERS:
+        return ""
+    if head == "eval":
+        return " ".join(words[1:])
+    if head == "trap":
+        return "".join(words[1:2])
+    shell: int = next((i for i, word in enumerate(words) if Path(word).name in RUNS_C), len(words))
+    at: int = next((i for i in range(shell + 1, len(words)) if SHELL_C.match(words[i]) or words[i] == "--call"), 0)
+    if at:
+        return "".join(words[at + 1:at + 2])
+    if head in SHELLS:
+        runs_file: bool = "-s" not in words and any(not word.startswith("-") for word in words[1:])
+        return "" if runs_file else fed_text(part, feeder)
+    if head in ("source", ".") and words[1:] == ["/dev/stdin"]:
+        return fed_text(part, feeder)
+    if head in SENDS:
+        rest: list[str] = words[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[flag_width(rest[0], SENDS[head]):]
+        return " ".join(rest[head == "ssh":]) or fed_text(part, feeder)
+    if head == "find":
+        runs: list[str] = re.split(r"(?:^|\0)-(?:exec|execdir|ok|okdir)\0", "\0".join(words))[1:]
+        return "\n".join(shlex.join(re.split(r"\0(?:;|\+)(?:\0|$)", run)[0].split("\0")) for run in runs)
+    return ""
+
+
+def parts_of(command: str, depth: int = 0) -> list[Part]:
+    """Every simple command a shell line shows, in the order they run, with the ones inside `$(...)`, `sh -c`, `eval` and the like."""
+    reader: Reader = Reader(command)
+    try:
+        reader.commands()
+    except RecursionError:  # nested too deep: judge what was read
+        pass
+    found: list[Part] = []
+    before: dict[tuple[int, ...], Part] = {}  # the last command of each scope
+    for index, read in enumerate(reader.found):
+        last: Part | None = before.get(read.scope)
+        feeder: Part | None = last if last and last.piped else None
+        given: list[str] = fed_text(read, feeder).split() if "xargs" in read.words[:1] else []
+        part: Part = read._replace(words=plain_git([*strip_wrappers(read.words), *given]))
+        before[part.scope] = part
+        found.append(part)
+        text: str = carried(part, feeder)
+        if text and depth < MAX_DEPTH:
+            found += [inner._replace(scope=(*part.scope, -1 - index, *inner.scope)) for inner in parts_of(text, depth + 1)]
     return found
 
 
 def segments(command: str) -> list[list[str]]:
-    """The words of each simple command of a shell line (redirects removed): split on `;`, `&&`, `||`, `|`, `&` and
-    newlines, with leading `(` / `{` and wrappers stripped. See `parse_failed` for the fail-closed case."""
-    return [words for words, _ in parts_of(command, 0) if words]
-
-
-def parse_failed(command: str) -> bool:
-    """True when a line names a watched word (push, merge) but a part of it cannot be parsed, or nesting runs too deep."""
-    if not watched(command):
-        return False
-    return unparsable(command, 0)
-
-
-def unparsable(command: str, depth: int) -> bool:
-    if depth > MAX_DEPTH:
-        return True
-    for text, source in views(command):
-        if any(unparsable(inner, depth + 1) for inner in substitutions(join_continuations(source))):
-            return True
-        for part in split_segments(join_continuations(text)):
-            try:
-                tokenize(cleaned(part))
-            except ValueError:
-                return True
-    return False
-
-
-# Heredocs. A heredoc body is input to its command, not shell lines. The gates only treat it as text when every command on
-# the line matches the allowlist (`heredoc_allowlisted`, below `Heredocs`) and none of the checks here sees a way to run the
-# body (a shell, an interpreter, eval, source, xargs, ssh, a script path, a pipe after the operator), and every operator on
-# the line parses; otherwise the line is judged as written. The denylists stay as a second layer under the allowlist.
-HEREDOC_DATA_HEADS: Final[frozenset[str]] = frozenset({"cat", "tee", "grep", "egrep", "fgrep", "rg", "wc", "head", "tail", "sort",
-                                                       "uniq", "jq", "base64", "tr", "cut", "diff", "column", "less", "more"})
-HEREDOC_GIT_SUBS: Final[frozenset[str]] = frozenset({"commit", "hash-object", "notes", "tag"})  # no apply/am: a patch can write a hook
-HEREDOC_GH_SUBS: Final[frozenset[tuple[str, ...]]] = frozenset({
-    ("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("pr", "review"), ("pr", "merge"), ("issue", "create"),
-    ("issue", "edit"), ("issue", "comment"), ("release", "create"), ("release", "edit"), ("api",)})
-HEREDOC_INTERPRETERS: Final[frozenset[str]] = frozenset({
-    "python", "python3", "python2", "py", "node", "nodejs", "deno", "bun", "perl", "ruby", "php", "lua", "pwsh", "powershell",
-    "osascript", "awk", "gawk", "mawk", "sed", "Rscript", "tclsh", "expect", "irb", "xargs", "parallel"})
-# Alternate and versioned interpreters: a trailing version or variant (`3.12`, `18`, `-4`, `_64`) is cut before the match.
-HEREDOC_INTERPRETER_STEMS: Final[frozenset[str]] = frozenset({
-    "python", "py", "pypy", "ipython", "jython", "micropython", "node", "nodejs", "deno", "bun", "tsx", "ts-node", "jshell",
-    "perl", "ruby", "jruby", "php", "lua", "luajit", "julia", "r", "rscript", "groovy", "kotlin", "kotlinc", "scala", "swift",
-    "guile", "racket", "ocaml", "ghci", "runghc", "elixir", "iex", "erl", "escript", "clojure", "bb", "nu", "fish", "tcsh",
-    "csh", "mksh", "yash", "xonsh", "elvish", "pwsh", "powershell", "osascript", "awk", "gawk", "mawk", "nawk", "sed", "gsed",
-    "tclsh", "wish", "expect", "irb", "xargs", "parallel", "busybox"})
-INTERPRETER_VERSION: Final[re.Pattern[str]] = re.compile(r"[-_.]?[\d][\d._-]*$")
-HEREDOC_EXECUTORS: Final[frozenset[str]] = SHELLS | HEREDOC_INTERPRETERS | frozenset({
-    "eval", "source", ".", "exec", "ssh", "su", "doas", "make", "npx", "pnpx", "bunx", "watch", "script"})
-# Outside the bodies, a process substitution (`> >(bash)`, `<(...)`) can hand a body to a program the tokenizer reports only as a
-# redirect target, and anything under the git dir (a hook) can be written now and run by a later git command.
-# A function definition, alias, hash or PATH change on the line can make `cat` mean something else.
-# An editor, pager or startup-file variable, or an export/declare of one, can make a reader run the body.
-HEREDOC_RUNS_LATER: Final[re.Pattern[str]] = re.compile(
-    r"[<>]\(|\.git\b|\bgit[_-](?:dir|path|common-dir)\b|\bhooks?\b|hookspath"
-    r"|\(\s*\)|\bfunction\b|\b(?:alias|hash|enable|export|declare|typeset)\b|\bPATH\+?="
-    r"|\b(?:\w*EDITOR|VISUAL|GIT_\w+|BASH_ENV|ENV|LESSOPEN|LESSCLOSE|\w*PAGER)\+?=|core\.(?:editor|pager)"
-    r"|(?<![\w-])--(?:pre|pre-glob|compress-program)\b", re.I)
-# Reader options that hand the input to another program, and a git option that opens the editor on the body.
-HEREDOC_READER_RUNS: Final[re.Pattern[str]] = re.compile(r"^--(?:pre|pre-glob|compress-program)(?:=|$)")
-HEREDOC_GIT_EDIT: Final[re.Pattern[str]] = re.compile(r"^(?:--edit|-[A-Za-z]*e[A-Za-z]*)$")
-# In an unquoted body, bash 5.3 `${ cmd; }` / `${| cmd; }` and arithmetic (`$((a[$(...)]))`, `$[...]`) can also run commands.
-HEREDOC_BODY_RUNS: Final[re.Pattern[str]] = re.compile(r"\$\{[\s|]|\$\(\(|\$\[")
-SCRIPT_SUFFIXES: Final[tuple[str, ...]] = (".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".pl", ".rb", ".php")
-
-
-class Heredocs:
-    """What a line's heredocs mean for the gates. `text` is the line to judge: with every body and delimiter line removed when
-    all bodies are data (`stripped`), plus each `$(...)` / backtick of an unquoted body as a line of its own (the shell runs
-    those); otherwise the line as written. `bodies` are the body texts, `receivers` the command names fed by them and `heads`
-    every command name on the line outside the bodies (wrappers such as xargs included)."""
-
-    def __init__(self, text: str, stripped: bool = False, bodies: tuple[str, ...] = (), receivers: tuple[str, ...] = (),
-                 heads: frozenset[str] = frozenset()) -> None:
-        self.text, self.stripped, self.bodies, self.receivers, self.heads = text, stripped, bodies, receivers, heads
-
-    @property
-    def interpreter_fed(self) -> bool:
-        """True when a body may reach a non-shell interpreter (or xargs), whose language the gates cannot parse."""
-        return bool(self.bodies) and any(is_interpreter(name) for name in (*self.receivers, *self.heads))
-
-
-def is_interpreter(name: str) -> bool:
-    """True for a heredoc interpreter by name, also by path or with a version or variant suffix (`/usr/bin/python3.12`,
-    `node18`, `Rscript-4`), and for the alternates in `HEREDOC_INTERPRETER_STEMS` (`pypy3`, `ipython`, `tsx`)."""
-    base: str = name.replace("\\", "/").rsplit("/", 1)[-1]
-    if base.lower().endswith(".exe"):
-        base = base[:-4]
-    stem: str = INTERPRETER_VERSION.sub("", base)
-    return base in HEREDOC_INTERPRETERS or stem in HEREDOC_INTERPRETERS or stem.lower() in HEREDOC_INTERPRETER_STEMS
-
-
-def heredoc_operator(text: str, i: int) -> tuple[str, bool, bool, int] | None:
-    """(delimiter, quoted, strip_tabs, end) of the `<<` operator at `i`; None when its delimiter is missing or unbalanced. The
-    delimiter of `<<''` is empty: an empty line ends that body."""
-    j: int = i + 2
-    strip_tabs: bool = text.startswith("-", j)
-    j += strip_tabs
-    while j < len(text) and text[j] in " \t":
-        j += 1
-    chars: list[str] = []
-    quoted: bool = False
-    while j < len(text) and text[j] not in " \t\n;|&<>()":
-        if text[j] in "'\"":
-            close: int = text.find(text[j], j + 1)
-            if close < 0:
-                return None
-            chars.append(text[j + 1:close])
-            quoted, j = True, close + 1
-        elif text[j] == "\\":
-            chars.append(text[j + 1:j + 2])
-            quoted, j = True, j + 2
-        else:
-            chars.append(text[j])
-            j += 1
-    delimiter: str = "".join(chars)
-    return (delimiter, quoted, strip_tabs, j) if (delimiter or quoted) and "\n" not in delimiter else None
-
-
-def read_bodies(text: str, pos: int, pending: list[dict[str, Any]]) -> int | None:
-    """Fill each pending heredoc's body span, reading lines from `pos`; the position after the last delimiter line, or None
-    when a delimiter line never comes."""
-    for doc in pending:
-        doc["body_start"] = pos
-        while True:
-            if pos >= len(text) and (doc["delimiter"] or pos > len(text)):
-                return None
-            newline: int = text.find("\n", pos)
-            end: int = len(text) if newline < 0 else newline
-            line: str = text[pos:end]
-            if (line.lstrip("\t") if doc["strip_tabs"] else line) == doc["delimiter"]:
-                doc["body_end"], doc["end"] = pos, end
-                pos = end
-                break
-            if newline < 0 or (not doc["quoted"] and line.endswith("\\")):
-                return None  # bash joins `\`-newline in an unquoted body before it looks for the delimiter; do not guess
-            pos = end + 1
-    return pos
-
-
-def scan_heredocs(text: str) -> list[dict[str, Any]] | None:
-    """Every heredoc of a line with its receiver text and body span, read the way the shell reads it: quotes, `$'...'`,
-    comments, `$(...)`, backticks and arithmetic `((...))` are tracked, so a `<<` there is not an operator. None when any part
-    cannot be read with certainty (an unbalanced quote or delimiter, a body that never ends, a newline inside quotes)."""
-    found: list[dict[str, Any]] = []
-    pending: list[dict[str, Any]] = []
-    stack: list[str] = []  # "'", '"', "(" (substitution or subshell), "`", "A"/"a" (arithmetic and its inner parens)
-    starts: list[int] = [0]  # where the current simple command begins, per command context
-    i: int = 0
-    while i < len(text):
-        c: str = text[i]
-        top: str = stack[-1] if stack else ""
-        if top == "'":
-            if c == "\n" and pending:
-                return None
-            stack.pop() if c == "'" else None
-            i += 1
-            continue
-        if c == "\\":
-            i += 2
-            continue
-        if top == '"':
-            if c == "\n" and pending:
-                return None
-            if c == '"':
-                stack.pop()
-            elif text.startswith("$((", i):
-                stack.append("A")
-                i += 3
-                continue
-            elif text.startswith("$(", i):
-                stack.append("(")
-                starts.append(i + 2)
-                i += 2
-                continue
-            elif c == "`":
-                stack.append("`")
-                starts.append(i + 1)
-            i += 1
-            continue
-        if top in ("A", "a"):
-            if c == "\n" and pending:
-                return None
-            if c == "(":
-                stack.append("a")
-            elif c == ")" and top == "a":
-                stack.pop()
-            elif text.startswith("))", i):
-                stack.pop()
-                i += 2
-                continue
-            i += 1
-            continue
-        if text.startswith("$'", i):
-            k: int = i + 2
-            while k < len(text) and text[k] != "'":
-                k += 2 if text[k] == "\\" else 1
-            if k >= len(text):
-                return None
-            i = k + 1
-            continue
-        if c in "'\"":
-            stack.append(c)
-        elif c == "#" and (i == 0 or text[i - 1] in " \t\n;|&("):
-            newline: int = text.find("\n", i)
-            i = len(text) if newline < 0 else newline
-            continue
-        elif text.startswith("$((", i) or (text.startswith("((", i) and not text[starts[-1]:i].strip()):
-            stack.append("A")
-            i += 3 if c == "$" else 2
-            continue
-        elif text.startswith("$(", i) or c == "(":
-            stack.append("(")
-            i += 2 if c == "$" else 1
-            starts.append(i)
-            continue
-        elif c == ")" and top == "(":
-            stack.pop()
-            starts.pop()
-        elif c == "`":
-            if top == "`":
-                stack.pop()
-                starts.pop()
-            else:
-                stack.append("`")
-                starts.append(i + 1)
-        elif text.startswith("<<", i) and not text.startswith("<<<", i):
-            operator = heredoc_operator(text, i)
-            if operator is None or not operator[0]:
-                return None
-            delimiter, quoted, strip_tabs, end = operator
-            pending.append({"receiver": text[starts[-1]:i], "delimiter": delimiter, "quoted": quoted, "strip_tabs": strip_tabs,
-                            "piped": False, "operator": (i, end)})
-            i = end
-            continue
-        elif c == "|" and not text.startswith("||", i) and text[i - 1:i] != "|":
-            for doc in pending:
-                doc["piped"] = True
-            starts[-1] = i + 1
-        elif c in ";&|" and not (c == "&" and (text[i - 1:i] in ("<", ">") or text.startswith(">", i + 1))):
-            starts[-1] = i + 1
-        elif c == "\n":
-            if pending:
-                after: int | None = read_bodies(text, i + 1, pending)
-                if after is None:
-                    return None
-                found += pending
-                pending = []
-                i = after
-                starts[-1] = i
-                continue
-            starts[-1] = i + 1
-        i += 1
-    return None if pending or stack else found
-
-
-def heredoc_receiver(receiver: str) -> tuple[str, bool]:
-    """(the command name a heredoc feeds, whether it only reads the body as data). xargs in front turns the body into
-    arguments, so it reports xargs and never data."""
-    seen: list[str] = []
-    try:
-        words: list[str] = strip_leading(tokenize(cleaned(receiver))[0], seen)
-    except ValueError:
-        return "", False
-    if "xargs" in seen:
-        return "xargs", False
-    if not words:
-        return "", False
-    head: str = Path(words[0]).name
-    if head in HEREDOC_DATA_HEADS:
-        return head, not any(HEREDOC_READER_RUNS.match(w) for w in words[1:])
-    if head == "git":
-        sub, _, config = git_subcommand(words)
-        edits: bool = any(HEREDOC_GIT_EDIT.match(w) for w in words[1:])
-        return head, not config and not edits and sub in HEREDOC_GIT_SUBS
-    if head == "gh":
-        positionals: list[str] = [w for w in gh_words(words)[0] if not w.startswith("-")]
-        return head, tuple(positionals[:2]) in HEREDOC_GH_SUBS or tuple(positionals[:1]) in HEREDOC_GH_SUBS
-    return head, False
-
-
-def line_heads(text: str) -> frozenset[str]:
-    """Every command name a line runs (its nested `bash -c`, `eval` and substitutions too), plus the wrappers in front of
-    them; a path or a script file name is reported as `./script`, which counts as an executor."""
-    notes: list[str] = []
-    heads: set[str] = set()
-    for words, _ in parts_of(text, 0, notes):
-        if words:
-            raw: str = words[0]
-            hidden: bool = raw.startswith(("$", "`")) or "/" in raw or "\\" in raw or raw.endswith(SCRIPT_SUFFIXES)
-            # A path, a script or an expanded command word may run anything; `.` has no Path name, so keep it as written.
-            heads.add("./script" if hidden else Path(raw).name or raw)
-    return frozenset(heads | set(notes))
-
-
-# The allowlist. A heredoc body is read as text only when every command on the line (outside the bodies) has one of these
-# shapes; anything else, including a command that can run or move a file, a wrapper or an assignment, keeps the whole line judged
-# as written.
-HEREDOC_SAFE_GH: Final[frozenset[tuple[str, ...]]] = frozenset({
-    ("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("pr", "review"), ("issue", "create"), ("issue", "edit"),
-    ("issue", "comment"), ("release", "create"), ("release", "edit")})
-HEREDOC_GH_NO: Final[frozenset[str]] = frozenset({"-e", "--editor", "-w", "--web"})
-HEREDOC_COMMIT_FLAGS: Final[frozenset[str]] = frozenset({
-    "-F", "--file", "-", "--file=-", "-m", "--message", "-s", "--signoff", "-q", "--quiet", "-a", "--all", "--allow-empty"})
-HEREDOC_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"(?:^|[\s;&|(`])[A-Za-z_]\w*\+?=")
-
-
-# The client-side hook names git runs (githooks(5)); a file with one of these names can become a hook through core.hooksPath.
-GIT_HOOK_NAMES: Final[frozenset[str]] = frozenset({
-    "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit", "prepare-commit-msg",
-    "commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive", "update",
-    "proc-receive", "post-receive", "post-update", "reference-transaction", "push-to-checkout", "pre-auto-gc",
-    "post-rewrite", "sendemail-validate", "fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist",
-    "p4-post-changelist", "p4-pre-submit", "post-index-change",
-})
-
-
-def heredoc_safe_path(raw: str, base: str = "") -> bool:
-    """A literal file path, read from `base`, that does not resolve into a git dir or a hooks-like folder (symlinks followed) and is not
-    named like a git hook."""
-    if not raw or any(c in raw for c in "$`*?[{~") or raw.startswith("-"):
-        return False
-    target: Path = Path(os.path.realpath(os.path.join(base, raw)))
-    root: Path = git_root(Path.cwd())
-    if (root / ".git").exists() and target.is_relative_to(root):
-        target = target.relative_to(root)  # the folders above the repo say nothing about what the file is
-    real: list[str] = norm_path(str(target))
-    if Path(raw).name in GIT_HOOK_NAMES or any(part == ".git" or "hook" in part.lower() or part == ".husky" for part in real):
-        return False  # core.hooksPath can name any folder, so a hook-named file is never plain text
-    return not is_protected_write(raw) and not is_protected_write(str(target))
-
-
-# Commands that may share a line with a heredoc: they print, list, count or make a folder, and never run or move a file.
-HEREDOC_COMPANIONS: Final[frozenset[str]] = frozenset({"echo", "mkdir", "ls", "wc", "head", "tail", "grep", "true", "pwd"})
-MAX_HEREDOC_BASES: Final[int] = 8
-
-
-def heredoc_safe_part(words: list[str], redirects: list[tuple[str, str]], bases: list[str]) -> bool:
-    """True when one simple command has an allowlisted shape (see the comment above `HEREDOC_SAFE_GH`). `bases` are the folders
-    the line can be in at this point; a `cd` to a plain path adds to them."""
-    if not words or Path(words[0]).name != words[0]:
-        return False
-    head, args = words[0], words[1:]
-    outs: list[str] = [target for op, target in redirects if "<<" not in op]
-
-    def safe(path: str) -> bool:
-        return all(heredoc_safe_path(path, base) for base in bases)
-
-    if head == "cat":
-        return not args and all(safe(t) for t in outs)
-    if head == "tee":
-        return all(a == "-a" or safe(a) for a in args) and all(t == "/dev/null" for t in outs)
-    if outs:
-        return False
-    feeds: bool = bool(redirects)  # the heredoc goes to this command itself
-    if head == "cd" and not feeds:
-        if len(args) != 1 or args[0].startswith("-") or not safe(os.path.join(args[0], "x")):
-            return False
-        bases += [os.path.join(base, args[0]) for base in bases]
-        return len(bases) <= MAX_HEREDOC_BASES
-    if head in HEREDOC_COMPANIONS and not feeds:
-        return not any(expands(a) for a in args)
-    if head == "git" and args[:1] in (["add"], ["status"]):
-        return not any(expands(a) or a.startswith("-") for a in args[1:])
-    if head == "git":
-        values: list[str] = [a for i, a in enumerate(args[1:], 1) if args[i - 1] in ("-m", "--message")]
-        return bool(args) and args[0] == "commit" and all(a in HEREDOC_COMMIT_FLAGS or a in values for a in args[1:])
-    if head == "gh":
-        return tuple(args[:2]) in HEREDOC_SAFE_GH and not any(a in HEREDOC_GH_NO for a in args)
-    return False
-
-
-def heredoc_allowlisted(outside: str, docs: list[dict[str, Any]]) -> bool:
-    """True when every heredoc is quoted and unpiped and every command on the line is an allowlisted shape."""
-    if not all(doc["quoted"] and not doc["piped"] for doc in docs) or HEREDOC_ASSIGNMENT.search(outside):
-        return False
-    notes: list[str] = []
-    parts = parts_of(outside, 0, notes)
-    bases: list[str] = [""]
-    return bool(parts) and not notes and all(heredoc_safe_part(words, redirects, bases) for words, redirects in parts)
-
-
-def heredoc_view(command: str) -> Heredocs:
-    """The line the gates should judge, given its heredocs (see `Heredocs`)."""
-    if "<<" not in command:
-        return Heredocs(command)
-    docs: list[dict[str, Any]] | None = scan_heredocs(command)
-    if not docs:
-        return Heredocs(command)
-    # Each body goes and an empty line stays, so its operator becomes `<<''`: the line can still be read as a whole (`read_shell`).
-    pieces: list[str] = []
-    last: int = 0
-    for start, end, text in sorted([(*doc["operator"], "<<''") for doc in docs] + [(doc["body_start"], doc["end"], "") for doc in docs]):
-        pieces += [command[last:start], text]
-        last = end
-    runs: list[str] = []
-    for doc in docs:
-        if not doc["quoted"]:
-            runs += substitutions(join_continuations(command[doc["body_start"]:doc["body_end"]]))
-    outside: str = "".join(pieces) + command[last:]
-    receivers: list[tuple[str, bool]] = [heredoc_receiver(doc["receiver"]) for doc in docs]
-    heads: frozenset[str] = line_heads(outside)
-    bodies: tuple[str, ...] = tuple(command[doc["body_start"]:doc["body_end"]] for doc in docs)
-    names: tuple[str, ...] = tuple(name for name, _ in receivers)
-    body_runs: bool = any(not doc["quoted"] and HEREDOC_BODY_RUNS.search(body) for doc, body in zip(docs, bodies))
-    data: bool = all(ok for _, ok in receivers) and not any(doc["piped"] for doc in docs) and not body_runs \
-        and not any(h in HEREDOC_EXECUTORS or h == "./script" for h in heads) and not HEREDOC_RUNS_LATER.search(outside) \
-        and heredoc_allowlisted(outside, docs)
-    if not data:
-        return Heredocs(command, False, bodies, names, heads)
-    return Heredocs(outside + "".join("\n" + run for run in runs), True, bodies, names, heads)
+    """The words of each simple command of a shell line, without wrappers and redirects. See `parts_of`."""
+    return [part.words for part in parts_of(command) if part.words]
 
 
 def norm_path(raw: str) -> list[str]:
@@ -1273,19 +659,6 @@ def is_protected_write(raw: str) -> bool:
     if ".claude" in parts or (parts and parts[-1] in (".mcp.json", MERGE_GO_NAME)):
         return True
     return any(parts[i] == ".git" and parts[i + 1] == "hooks" for i in range(len(parts) - 1))
-
-
-def looks_like_path(word: str) -> bool:
-    return not word.startswith("-") or "=" in word
-
-
-def path_words(words: list[str]) -> list[str]:
-    """Words that can name a path, including the value after `--flag=`, `>` and `>>`."""
-    found: list[str] = []
-    for word in words:
-        value: str = word.split("=", 1)[1] if word.startswith("--") and "=" in word else word
-        found += [piece.lstrip("&") for piece in re.split(r"[<>]+", value)]
-    return [w for w in found if w]
 
 
 def gh_words(words: list[str]) -> tuple[list[str], str]:
@@ -1319,11 +692,6 @@ def is_override(name: str, value: str) -> bool:
     return name == "--header" and "method-override" in value.lower()
 
 
-def gh_api_denial(words: list[str]) -> str | None:
-    method: str = api_method(words)
-    return None if method == "GET" else f"gh api with method {method} is denied for a son"
-
-
 def git_subcommand(words: list[str]) -> tuple[str | None, list[str], bool]:
     """(subcommand, its arguments, whether a global -c / --config-env came before it)."""
     config: bool = False
@@ -1342,20 +710,6 @@ def git_subcommand(words: list[str]) -> tuple[str | None, list[str], bool]:
     return None, [], config
 
 
-def git_alias_config(words: list[str]) -> bool:
-    """True when a global `-c alias.*=...` or `--config-env` precedes the git subcommand (an alias can hide a push)."""
-    i: int = 1
-    while i < len(words) and words[i].startswith("-"):
-        word: str = words[i]
-        if word.startswith("--config-env"):
-            return True
-        value: str = words[i + 1] if word == "-c" and i + 1 < len(words) else (word[2:] if word.startswith("-c") else "")
-        if value.lower().startswith("alias."):
-            return True
-        i += 2 if word in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path") else 1
-    return False
-
-
 def is_force(args: list[str]) -> bool:
     return any(a in FORCE_FLAGS or a.startswith(("--force", "--delete"))
                or (len(a) > 3 and any(flag.startswith(a.split("=", 1)[0]) for flag in FORCE_FLAGS)) or (a.startswith("+") and len(a) > 1)
@@ -1371,7 +725,7 @@ def son_bash_denial(words: list[str], prefix: str) -> str | None:
     if head == "git":
         sub, args, config = git_subcommand(words)
         if config:
-            return "git -c / --config-env can switch hooks or external tools on and is denied for a son"
+            return "git -c / --config-env can switch hooks or external tools on and is denied for a son; run git without it"
         if sub in RAW_PUSH:
             return RAW_PUSH_DENIAL
         if sub == "push":
@@ -1380,11 +734,11 @@ def son_bash_denial(words: list[str], prefix: str) -> str | None:
         return RAW_PUSH_DENIAL
     if head == "gh":
         return "a son never runs gh: the head talks to GitHub and merges after merge-go"
-    for i, word in enumerate(words):
+    for i, word in enumerate([] if head in PRINTERS | SEARCHERS else words):
         if Path(word).name == "lanes.py" and any(w in GRANT_COMMANDS for w in words[i + 1:]):
-            return "merge-go, merge-target, gc-restore and publish are the head's alone"
+            return "merge-go, merge-target, gc-restore and publish are the head's alone; report the lane as done and the head runs them"
         if Path(word).name == "ask_expert.py" and any(w in SWEEP_COMMANDS for w in words[i + 1:]):
-            return "archive, backup and delete are the head's alone"
+            return "archive, backup and delete are the head's alone; name the notebook in report.md"
     return None
 
 
@@ -1447,61 +801,82 @@ def is_lane_handoff(raw: str, prefix: str) -> bool:
     )
 
 
-def son_path_denial(tool: str, tool_input: dict[str, Any], command: str, prefix: str) -> str | None:
-    lowered: str = command.lower()
-    if any(token in lowered for token in CONFIG_ESCAPES):
-        return "core.hooksPath and GIT_EXTERNAL_DIFF are denied for a son"
+def path_args(words: list[str]) -> list[str]:
+    """The words of a command that can name a path: not the text `echo` prints, a search pattern or a commit message."""
+    head: str = Path(words[0]).name if words else ""
+    if head in PRINTERS:
+        return []
+    text_flags: frozenset[str] = TEXT_VALUES.get(head, frozenset())
+    pattern: bool = head in SEARCHERS and not any(word.split("=", 1)[0] in text_flags for word in words)
+    found: list[str] = words[:1]
+    skip: bool = False
+    for word in words[1:]:
+        name, _, value = word.partition("=")
+        if skip or name in text_flags:
+            skip = not skip and word in text_flags
+        elif word.startswith("-"):
+            found.append(value)
+        elif pattern:
+            pattern = False
+        else:
+            found.append(word)
+    return [word for word in found if word]
+
+
+def in_place(words: list[str]) -> bool:
+    """True when a sed or perl call edits its files (`-i`)."""
+    return any(re.match(r"-(?:[A-Za-hj-z]*i|-in-?place)", word) for word in words[1:])
+
+
+def son_path_denial(tool: str, tool_input: dict[str, Any], parts: list[Part], prefix: str) -> str | None:
     paths: list[str] = [str(tool_input[k]) for k in PATH_KEYS if isinstance(tool_input.get(k), str)]
     if tool in READ_TOOLS | WRITE_TOOLS and any(is_secret_path(p) for p in paths):
-        return "reading credentials (ssh keys, .env files, cloud credential paths) is denied for a son"
+        return READ_DENIAL
     if tool in WRITE_TOOLS and any(is_protected_write(p) and not (tool in ("Edit", "Write") and is_lane_handoff(p, prefix))
                                    for p in paths):
-        return "writing .claude/, .mcp.json, merge-go.md or .git/hooks is denied for a son"
-    for words, redirects in parts_of(command, 0) if tool == "Bash" else []:
-        flat: list[str] = [*path_words(words), *(t for _op, t in redirects if t)]
-        if any(is_secret_path(w) for w in flat if looks_like_path(w)):
-            return "reading credentials (ssh keys, .env files, cloud credential paths) is denied for a son"
-        writes: bool = bool(words) and Path(words[0]).name in WRITE_COMMANDS
+        return WRITE_DENIAL
+    for part in parts:
+        words: list[str] = part.words
+        head: str = Path(words[0]).name if words else ""
+        if head not in PRINTERS | SEARCHERS and any(CONFIG_ESCAPE.match(word) for word in part.raw):
+            return "core.hooksPath and GIT_EXTERNAL_DIFF are denied for a son; run the git command without them"
+        named: list[str] = path_args(words)
+        targets: list[tuple[str, str]] = [(op, target) for op, target in part.redirects if op != "<<"]
+        if any(is_secret_path(path) for path in (*named, *(target for _, target in targets))):
+            return READ_DENIAL
         script: str | None = interpreter_script(words)
         exempt: str | None = script if script is not None and is_harness_script(script) else None
         route = lane_root_argument(words, exempt)
-        write_words = [word for index, word in enumerate(words) if index != route]
-        written: list[str] = [*(w for w in path_words(write_words) if writes and w != exempt),
-                              *(t for op, t in redirects if ">" in op and t)]
-        if any(is_protected_write(w) for w in written if looks_like_path(w)):
-            return "writing .claude/, .mcp.json, merge-go.md or .git/hooks is denied for a son"
+        written: list[str] = [target for op, target in targets if ">" in op]
+        if head in WRITE_COMMANDS and (head not in ("sed", "perl") or in_place(words)):
+            written += [path for path in named if path != exempt and (route is None or path != words[route])]
+        if route is not None and words.count(words[route]) > 1:
+            written.append(words[route])
+        if any(is_protected_write(path) for path in written):
+            return WRITE_DENIAL
     return None
 
 
 def escapes_worktree(target: str) -> bool:
-    """A redirect target outside the lane's own tree: absolute, `~`, a variable, or a `..` step."""
-    return target.startswith(("/", "~", "$")) or ".." in Path(target).parts
+    """A redirect target outside the lane's own tree: absolute, in the home folder, or with a `..` step."""
+    return target.startswith(("/", "~", "$HOME", "${HOME}")) or ".." in Path(target).parts
 
 
-def starter_denial(command: str) -> str | None:
+def starter_denial(parts: list[Part]) -> str | None:
     """The allow rules for pwd, ls, cat, echo and the one-variable environment reader are plain globs over the command text, which
-    do not split off a redirect or a substitution. So here: no output redirect that leaves the lane's tree (a relative path
-    stays; /dev/null and descriptors are fine), a substitution holds only starter words, `date` or `git`, and the
-    environment reader names only non-secret variables, never none."""
-    found: bool = False
-    for words, redirects in parts_of(command, 0):
-        if not words or Path(words[0]).name not in STARTERS:
+    do not split off a redirect. So here: no output redirect that leaves the lane's tree (/dev/null and descriptors are fine), and no
+    variable whose name says it holds a secret is printed."""
+    for part in parts:
+        head: str = Path(part.words[0]).name if part.words else ""
+        if head not in STARTERS:
             continue
-        found = True
-        if any(">" in op and target not in ("/dev/null",) and not target.startswith("&") and escapes_worktree(target)
-               for op, target in redirects):
+        if any(">" in op and target != "/dev/null" and escapes_worktree(target) for op, target in part.redirects):
             return "a read-only starter (pwd, ls, cat, echo) may not redirect its output outside the lane's tree; use the Write tool"
-        if any(not SAFE_ENV_NAME.match(m.group(1) or m.group(2) or "") for w in words[1:] for m in EXPANSION.finditer(w)):
-            return "a read-only starter may expand only a non-secret variable (CLAUDE_PLUGIN_ROOT, DTS2_* without TOKEN, KEY or SECRET, HOME, PWD, USER, PATH)"
-        if Path(words[0]).name in PATH_STARTERS and any(
-                not w.startswith("-") and (GLOB_CHARS & set(w) or escapes_worktree(w)) for w in words[1:]):
-            return "cat and ls take plain paths inside the lane's tree (no glob, ~, absolute path or ..); use the Read or Glob tool"
-        if Path(words[0]).name == ENV_READER and (len(words) < 2 or not all(SAFE_ENV_NAME.match(w) for w in words[1:])):
-            return "name one non-secret variable; dumping the environment can print secrets"
-    if found:
-        for inner in substitutions(join_continuations(command)):
-            if any(Path(w[0]).name not in STARTERS | SUBSTITUTION_OK for w, _r in parts_of(inner, 1) if w):
-                return "a command substitution inside a read-only starter hides a second command; run one command per call"
+        operands: list[str] = [word for word in part.words[1:] if not word.startswith("-")]
+        if head == ENV_READER and not operands:
+            return "dumping the environment can print secrets; name one variable that holds none"
+        if any(SECRET_NAME.search(name) for name in (*part.unknown, *(operands if head == ENV_READER else []))):
+            return "a son may not print a variable that is named like a secret (TOKEN, KEY, SECRET, PASSWORD, CREDENTIAL); test it with [ -n \"$NAME\" ]"
     return None
 
 
@@ -1510,21 +885,11 @@ def son_denial(payload: dict[str, Any], prefix: str) -> str | None:
     tool_input: Any = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return None
-    command: str = str(tool_input.get("command", "")) if tool == "Bash" else ""
-    reason: str | None = son_path_denial(tool, tool_input, command, prefix)
-    if reason is not None:
-        return reason
-    if tool == "Bash" and parse_failed(command):
-        return "a command naming push or merge could not be parsed, so the guard denies it"
-    if tool == "Bash":
-        reason = hidden_tool_denial(command)
-        if reason is not None:
-            return reason
-    for words in segments(command):
-        reason = son_bash_denial(words, prefix)
-        if reason is not None:
-            return reason
-    return starter_denial(command) if tool == "Bash" else None
+    parts: list[Part] = parts_of(str(tool_input.get("command", ""))) if tool == "Bash" else []
+    reason: str | None = son_path_denial(tool, tool_input, parts, prefix)
+    for part in parts:
+        reason = reason or (son_bash_denial(part.words, prefix) if part.words else None)
+    return reason or starter_denial(parts)
 
 
 def grants(cwd: Path, stamp: str = "*") -> list[dict[str, str]]:
@@ -1875,141 +1240,50 @@ def api_writes(args: list[str]) -> bool:
     return any(name in API_BODY for name, _ in options)
 
 
-SIMPLE_EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$(?:\w+|\{\w+\})")
-API_FREE_VALUES: Final[frozenset[str]] = frozenset({"--jq", "--template", "--preview", "--cache", "--field", "--raw-field"})  # in a GET
-API_REPO_PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{(?:owner|repo)\}")
-API_PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{(?:owner|repo|branch)\}")  # gh fills these in with the current repo
-API_VARIABLE_WRITE: Final[str] = ("a variable in a gh api call that can write hides what it writes to; write the endpoint and the "
-                                  "fields out")
-
-
-def expands(word: str) -> bool:
-    return "$" in word or "`" in word
-
-
-def api_variable_denial(args: list[str], words: Words) -> str | None:
-    """For a gh api call with a `$` in it: None when no variable can change its method, its target's kind or its number of words.
-    That holds for a GET with double-quoted `$NAME` parts, and for a graphql query (not a mutation) whose `$` are GraphQL's own."""
-    masked: list[str] = words.masked[-len(args):]
-    mutation: bool = "mutation" in " ".join(args)
-    if not any(expands(word) for word in masked) and api_endpoint(args) == "graphql" and not mutation:
-        return None
-    if mutation or api_writes(args):
-        return API_VARIABLE_WRITE
-    if words.split or words.braces:
-        return ("a gh api argument has a shell variable outside double quotes, which can add options to the call; put double quotes "
-                "around it, or write the value out")
-    if any(expands(SIMPLE_EXPANSION.sub("", word)) for word in masked):
-        return "a gh api argument is built by the shell in a way the guard cannot read; put it in a plain variable first, or write it out"
-    options, plain = api_parts(masked)
-    for name, value in options:
-        if expands(name) or (expands(value) and name not in API_FREE_VALUES):
-            return f"a variable sets {name.split('=')[0]} of a gh api call, so the guard cannot tell what it does; write that value out"
-    if any(word.startswith(("$", "`")) for word in plain):
-        return ("a gh api argument starts with a variable, so it could be an option; write the start of the endpoint out and use double "
-                "quotes, as in \"repos/$NAME\"")
-    return None
-
-
-# The last part of an endpoint that a variable may stand for in a write: an item of a kind that never holds a branch or a merge.
-API_ITEM_KINDS: Final[frozenset[str]] = frozenset({"comments", "issues", "labels", "runs", "jobs", "releases", "reviews", "milestones", "check-runs",
-                                                   "caches", "artifacts"})
-API_BRANCH_FIELDS: Final[frozenset[str]] = frozenset({"base", "branch", "ref", "new_name"})
-
-
-def api_hidden_write(args: list[str], words: Words) -> str | None:
-    """`api_variable_denial` for a line that names no push, merge or ref: a read passes, and so does a write whose variables are double-quoted
-    values of an endpoint the guard can place. A variable that can set the method, the kind of target, a branch or the query does not."""
-    masked: list[str] = words.masked[-len(args):]
-    if not any(expands(word) for word in masked):
-        return None
-    options, plain = api_parts(masked)
-    if any(expands(name) or (name == "--method" and expands(value)) or (name == "--header" and expands(value.partition(":")[0]))
-           for name, value in options):
-        return API_VARIABLE_WRITE
-    if not api_writes(masked):
-        return None
-    if words.split or words.braces:
-        return ("a gh api write has a shell variable outside double quotes, which can add options to the call; put double quotes "
-                "around it, or write the value out")
-    fields: list[tuple[str, str]] = api_fields(masked)
-    path: str = api_path(next(iter(plain), ""))
-    if path.lower().endswith("/graphql"):
-        return API_VARIABLE_WRITE if any(expands(key) or (key == "query" and expands(value)) for key, value in fields) \
-            or any(name in ("--field", "--raw-field") and "=" not in value for name, value in options) else None
-    parent, _, last = path.rpartition("/")
-    if not last or (expands(last) and parent.rpartition("/")[2] not in API_ITEM_KINDS):
-        return API_VARIABLE_WRITE
-    if any(marker.rstrip("/") in path.lower() for marker in PROTECTED_API) and (
-            expands(path) or any(expands(key) or (key in API_BRANCH_FIELDS and expands(value)) for key, value in fields)):
-        return API_VARIABLE_WRITE
-    return None
-
-
 def api_write_denial(args: list[str], protected: set[str]) -> str | None:
-    """Non-GET gh api calls that move a protected branch without a pull request: `/merges`, `/git/refs`,
-    `/branches/<protected>/` and `/contents/` (which writes to the default branch unless `branch=` names another)."""
+    """Non-GET gh api calls that name a protected branch and move it without a pull request: `/merges`, `/git/refs`,
+    `/branches/<protected>/` and `/contents/` (which writes to the default branch when no `branch` is given)."""
     endpoint: str = api_path(api_endpoint(args)).lower()
-    kinds: list[str] = [marker for marker in PROTECTED_API if marker.rstrip("/") in endpoint]
-    if not kinds:
-        return None
     names: set[str] = {name.lower() for name in protected}
-    if any(name == "--input" for name, _ in api_parts(args)[0]):
-        return "a gh api write whose body is read from a file or stdin cannot be inspected, so the merge gate denies it"
 
-    def branch(name: str) -> str:
-        return name.strip().lower().removeprefix("refs/").removeprefix("heads/")
+    def branches(field: str) -> list[str]:
+        return [value.strip().lower().removeprefix("refs/").removeprefix("heads/") for key, value in api_fields(args) if key == field]
 
-    def values(field: str) -> list[str]:
-        return [branch(value) for key, value in api_fields(args) if key == field]
-
-    def hits(found: list[str]) -> bool:
-        """True for a protected branch, or a value gh fills in itself (`@file`, `{branch}`)."""
-        return any(name in names or name.startswith("@") or "{" in name for name in found)
-
-    if endpoint.endswith("/merges") and (not any(values("base")) or hits(values("base"))):
-        return "a gh api merge into a protected branch bypasses the merge gate; use `gh pr merge`"
-    if "/git/refs" in kinds:
-        refs: list[str] = [ref for ref in (branch(endpoint.split("/git/refs", 1)[1].lstrip("/")), *values("ref")) if ref]
-        if not refs or hits(refs):
-            return "a gh api write to git refs on a protected branch bypasses the merge gate"
-    if "/branches/" in kinds:
-        rest: str = endpoint.split("/branches", 1)[1].lstrip("/")
-        if any(rest == name or rest.startswith(name + "/") for name in names) or hits(values("new_name")):
-            return "a gh api write to a protected branch bypasses the merge gate"
-    if "/contents/" in kinds and (not any(values("branch")) or hits(values("branch"))):
-        return "a gh api contents write to a protected branch bypasses the merge gate"
+    if endpoint.endswith("/merges") and names & set(branches("base")):
+        return "a gh api merge into a protected branch bypasses the merge gate; open a pull request and use `gh pr merge`"
+    if "/git/refs" in endpoint and names & {endpoint.split("/git/refs", 1)[1].removeprefix("/heads").lstrip("/"), *branches("ref")}:
+        return "a gh api write to git refs on a protected branch bypasses the merge gate; push another branch and open a pull request"
+    if "/branches/" in endpoint and names & {endpoint.split("/branches/", 1)[1].split("/", 1)[0], *branches("new_name")}:
+        return "a gh api write to a protected branch bypasses the merge gate; a person changes its settings on GitHub"
+    whole: bool = not branches("branch") and not any(name == "--input" for name, _ in api_parts(args)[0])
+    if "/contents/" in endpoint and (whole or names & set(branches("branch"))):
+        return "a gh api contents write to a protected branch bypasses the merge gate; name another branch with -f branch=<branch>"
     return None
 
 
-def api_merge_denial(rest: list[str], cwd: Path) -> str | None:
-    """`gh api` calls that merge: a non-GET on .../pulls/<n>/merge is gated like `gh pr merge <n>` (in the repo the path
-    names); a graphql mergePullRequest cannot be matched to a PR and is denied, and so is any graphql call whose query
-    text sits in a file or stdin (`-F query=@file`, `--input`), which the guard cannot read. A non-GET to `/merges`, `/git/refs`,
-    `/branches/<protected>/` or `/contents/` aimed at a protected branch is denied, and so is a glob or brace in the endpoint."""
-    text: str = " ".join(rest)
-    if "mergePullRequest" in text or "enablePullRequestAutoMerge" in text:
-        return "a graphql merge cannot be matched to a merge-go; use `gh pr merge` so the guard can check it"
-    args: list[str] = rest[1:]
-    if "graphql" in args or api_path(api_endpoint(args)).lower().endswith("/graphql"):
-        if any(name == "--input" or API_FILE_FIELD.match(value) for name, value in [*api_parts(args)[0], *(("", a) for a in args)]):
-            return "a graphql query read from a file or stdin cannot be inspected, so the merge gate denies it"
-        if API_BRANCH_MUTATION.search(text):
+def api_merge_denial(args: list[str], cwd: Path) -> str | None:
+    """`gh api` calls that merge or move a protected branch, given the words after `gh api`: a non-GET on .../pulls/<n>/merge is gated like
+    `gh pr merge <n>` (in the repo the path names); a graphql query that merges or moves a branch cannot be matched to a PR and is denied."""
+    endpoint: str = api_path(api_endpoint(args))
+    if endpoint.lower().endswith("/graphql"):
+        query: str = " ".join(value for key, value in api_fields(args) if key == "query")
+        if API_MERGE_MUTATION.search(query):
+            return "a graphql merge cannot be matched to a merge-go; use `gh pr merge` so the guard can check it"
+        if API_BRANCH_MUTATION.search(query):
             return "a graphql call that moves, merges or unprotects a branch cannot be matched to a merge-go; use a pull request and `gh pr merge`"
-    method: str = gh_api_denial(args) or ""
-    endpoint: str = next((path for path in (api_path(w) for w in (api_endpoint(args), *args)) if API_MERGE_PATH.search(path)), "")
+        return None
+    if not api_writes(args):
+        return None
     found = API_MERGE_PATH.search(endpoint)
-    if found and method:
+    pin: str | None = api_field(args, "sha")
+    if API_OPEN_PATH.search(endpoint) or (found and not found.group(1).isdigit()) or (found and pin and expands(pin)):
+        return MERGE_UNREADABLE
+    if found:
         owner = API_REPO_PATH.search(endpoint)
-        return gate_pr(found.group(1), f"{owner.group(1)}/{owner.group(2)}" if owner else "", cwd,
-                       api_field(args, "sha"), args, True)
-    if method:
-        if api_method(args) == "DELETE" and "/git/refs" in api_path(api_endpoint(args)).lower():
-            return "an agent never deletes a ref (a branch or tag) through gh api; leave the branch for the owner to delete"
-        if has_glob([api_endpoint(args).split("?", 1)[0]]):
-            return "a glob or brace in this gh api endpoint hides what it writes to; write the endpoint out"
-        return api_write_denial(args, protected_branches(cwd))
-    return None
+        return gate_pr(found.group(1), f"{owner.group(1)}/{owner.group(2)}" if owner else "", cwd, pin, args, True)
+    if api_method(args) == "DELETE" and "/git/refs" in endpoint.lower():
+        return "an agent never deletes a ref (a branch or tag) through gh api; leave the branch for the owner to delete"
+    return api_write_denial(args, protected_branches(cwd))
 
 
 def git_ref_sha(ref: str, cwd: Path) -> str | None:
@@ -2024,9 +1298,7 @@ HEAD_NAMES: Final[frozenset[str]] = frozenset({"HEAD", "@"})
 
 
 def push_specs(args: list[str]) -> list[str]:
-    """The refspecs of a push as written, after its remote. The value of an option (`-o ci.skip origin`) may look like the remote, so a
-    push that names nothing once those values are skipped gives an empty spec too, which stands for the current branch."""
-    specs: list[str] = [a for a in args if not a.startswith("-")][1:]
+    """The refspecs of a push as written, after its remote. A push that names none gives an empty one, which stands for the current branch."""
     plain: list[str] = []
     rest: list[str] = list(args)
     while rest:
@@ -2038,11 +1310,11 @@ def push_specs(args: list[str]) -> list[str]:
             rest = rest[1:]
         elif not arg.startswith("-"):
             plain.append(arg)
-    return [*specs, *([] if plain[1:] else [""])]
+    return plain[1:] or [""]
 
 
 def push_refspecs(args: list[str], current: str) -> list[tuple[str, str]]:
-    """(source ref, destination branch) for each refspec of a push; no refspec pushes the current branch, and a bare
+    """(source ref, destination branch) for each refspec of a push; no refspec pushes the `current` branch, and a bare
     name pushes the same name."""
     pairs: list[tuple[str, str]] = []
     for spec in push_specs(args):
@@ -2052,132 +1324,67 @@ def push_refspecs(args: list[str], current: str) -> list[tuple[str, str]]:
     return pairs
 
 
-# A push that names no branch sends the branch checked out when it runs, which is not the one checked out now when the same line
-# changes branch or folder first.
-MOVED_PUSH: Final[str] = ("this line changes the branch, the folder or git's push settings and then pushes without naming a branch, so the guard "
-                          "cannot tell what the push sends; run the push as its own command, or name the branch: git push origin <branch>")
-PUSH_CONFIG: Final[re.Pattern[str]] = re.compile(r"^(?:remote|push|branch|url|include|includeif|alias)\.", re.I)
-BRANCH_MOVES: Final[frozenset[str]] = frozenset({"-m", "-M", "--move", "-u", "--set-upstream-to", "--unset-upstream"})
-MOVE_ANYWHERE: Final[re.Pattern[str]] = re.compile(  # what comes later in the text can run earlier, or again
-    r"\b(?:for|while|until|select|function|trap|coproc|alias)\b|\(\s*\)|(?<![&><])&(?![&>])")
-MOVE_VARIABLES: Final[re.Pattern[str]] = re.compile(r"\bGIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)\b|\b(?:env|sudo)\b[^;|&\n]*\s(?:-C|-D|--chdir)")
-KEEPS_FOLDER: Final[frozenset[str]] = frozenset({"echo", "ls", "pwd", "true", "cat", "head", "tail", "wc", "grep"})
-KEEPS_FOLDER_GIT: Final[frozenset[str]] = frozenset({"add", "commit", "status", "diff", "log", "fetch", "show", "rev-parse", "push"})
-
-
-def git_folder(words: list[str]) -> list[str] | None:
-    """The `-C` values before the subcommand of a git call; None when an option moves it to another repo in another way or sets
-    something a push reads."""
-    folders: list[str] = []
-    i: int = 1
-    while i < len(words) and words[i].startswith("-"):
-        word: str = words[i]
-        value: str = words[i + 1] if i + 1 < len(words) else ""
-        if word.startswith(("--git-dir", "--work-tree", "--namespace", "--config-env")):
-            return None
-        if word == "-C":
-            folders.append(value)
-        elif word.startswith("-c") and PUSH_CONFIG.match(value if word == "-c" else word[2:]):
-            return None
-        i += 2 if word in ("-C", "-c", "--exec-path") else 1
-    return folders
-
-
-def same_repo(folders: list[str], bases: set[Path], root: Path | None) -> set[Path] | None:
-    """The folders the line may be in after going to `folders` one after the other from any of `bases`; None unless each is a plain
-    path that exists now and every way there stays in the work tree `root`. A step that fails leaves the line where it was."""
-    reached: set[Path] = set(bases)
-    for folder in folders:
-        if not re.fullmatch(r"(?!-)[\w./@:+ -]+", folder) or (os.environ.get("CDPATH") and not folder.startswith(("/", "./", "../"))):
-            return None
-        targets: set[Path] = {(base / folder).resolve() for base in reached if (base / folder).is_dir()}
-        if not targets or any(git_root(target) != root for target in targets):
-            return None
-        reached |= targets
-    return reached
-
-
-def moves_branch(words: list[str]) -> bool:
-    """True when a command can leave another branch checked out, or change what a bare push sends."""
-    if Path(words[0]).name == "gh":
-        rest: list[str] = gh_words(words)[0]
-        return rest[:2] in (["pr", "checkout"], ["pr", "co"]) or rest[:1] == ["co"]
-    if Path(words[0]).name != "git":
-        return False
-    sub, args, _ = git_subcommand(words)
-    if sub in ("checkout", "switch"):
-        flags: list[str] = args[:args.index("--")] if "--" in args else args
-        restores: bool = sub == "checkout" and "--" in args[:-1] and not any(re.match(r"-[a-zA-Z]*[bBdt]|--(?:orp|de|tra)", f) for f in flags)
-        return not restores
-    if sub == "branch":
-        return any(a.split("=", 1)[0] in BRANCH_MOVES or re.match(r"-[a-zA-Z]*[mMu]", a) for a in args)
-    if sub == "stash":
-        return args[:1] == ["branch"]
-    if sub == "config":
-        reads: bool = args[:1] in (["get"], ["list"]) or any(a == "-l" or a.startswith(("--get", "--list")) for a in args)
-        return not reads and any(PUSH_CONFIG.match(a) for a in args)
-    if sub == "rebase":
-        return len([a for a in args if not a.startswith("-")]) > 1 or any(a.startswith(("--c", "--a", "--s", "--q")) for a in args)
-    return sub in ("symbolic-ref", "bisect") or (sub is not None and sub not in GIT_BUILTINS)
-
-
-def starts_branch(words: list[str], cwd: Path) -> bool:
-    """True for `git checkout -b <name>` or `git switch -c <name>` with a plain name that is not protected and no start point. The line
-    then goes on on that new branch or, when the command fails, on the one checked out now, which push_denial judges."""
-    return (len(words) == 4 and words[:3] in (["git", "checkout", "-b"], ["git", "switch", "-c"])
-            and re.fullmatch(r"[A-Za-z0-9][\w./-]*", words[3]) is not None and words[3] not in protected_branches(cwd))
-
-
-def moved_push_denial(command: str, cwd: Path) -> str | None:
-    """Refuse a push that names no branch (or only `HEAD`) on a line that may run it on another branch, in another folder or with
-    other push settings than the ones the guard can see. A `cd` or `-C` to a folder of the same work tree is no move."""
-    if "push" not in command:
+def step(folder: Path | None, target: str) -> Path | None:
+    """The folder `cd target` leads to; None when the line does not show it or it is not there yet."""
+    if folder is None or expands(target) or target.startswith("-"):
         return None
-    bare: str = re.sub(r"[\\'\"]", "", command)
-    root: Path | None = git_root(Path.cwd()) if git_root(Path.cwd()) == git_root(cwd) else None
-    for text, source in views(command):
-        hidden: list[list[str]] = [w for inner in substitutions(join_continuations(source)) for w, _ in parts_of(inner, 1) if w]
-        lines: list[list[str]] = [w for part in split_segments(join_continuations(text)) for w, _ in parts_of(part, 0) if w]
-        anywhere: bool = bool(hidden) or MOVE_ANYWHERE.search(bare) is not None
-        moved: bool = MOVE_VARIABLES.search(bare) is not None
-        folders: set[Path] = {Path.cwd()}
-        # While only commands ran that change no folder, a folder is what it is now. A redefined `cd` ends that too.
-        plain: bool = "CDPATH" not in bare and not re.search(r"\(\s*\)|\b(?:function|alias)\b", QUOTED_SPAN.sub("q", text))
-        pushes: list[bool] = []  # for each push that names no branch: may something have moved before it
-        for words in [*hidden, *lines]:
-            head: str = Path(words[0]).name
-            sub, args, _ = git_subcommand(words) if head == "git" else (None, [], False)
-            if sub == "push" and not names_branch(args, cwd):
-                steps: list[str] | None = git_folder(words)
-                pushes.append(moved or steps is None or (steps != [] and not (plain and same_repo(steps, folders, root))))
-            if head in ("cd", "pushd", "popd"):
-                reached: set[Path] | None = same_repo(words[1:], folders, root) if head == "cd" and plain and len(words) == 2 else None
-                moved = moved or reached is None
-                folders = reached or folders
-            moved = moved or (moves_branch(words) and not starts_branch(words, cwd))
-            plain = plain and (head in KEEPS_FOLDER or head == "cd" or sub in KEEPS_FOLDER_GIT)
-        if any(pushes) or (pushes and moved and anywhere):
-            return MOVED_PUSH
-    return None
+    reached: Path = folder / os.path.expanduser(target or "~")
+    return reached.resolve() if reached.is_dir() else None
 
 
-def names_branch(args: list[str], cwd: Path) -> bool:
-    """True when a push writes out where every refspec goes: a branch by name, or `HEAD:<branch>` with an unprotected one, for which the
-    checked-out branch does not matter."""
-    protected: set[str] = protected_branches(cwd)
-    for spec in push_specs(args):
-        src, _, dst = spec.lstrip("+").partition(":")
-        if not spec or (src in HEAD_NAMES and (dst in ("", *HEAD_NAMES) or dst.removeprefix("refs/").removeprefix("heads/") in protected)):
-            return False
-    return True
+def moved_to(words: list[str], current: str, folder: Path) -> str:
+    """The branch checked out after a command that starts on `current`; empty when the line does not show it."""
+    if Path(words[0]).name == "gh":
+        return "" if gh_words(words)[0][:2] in (["pr", "checkout"], ["pr", "co"]) else current
+    sub, args, _ = git_subcommand(words)
+    plain: list[str] = [arg for arg in args if not arg.startswith("-")]
+    flags: list[str] = [arg for arg in args if arg.startswith("-")]
+    if sub == "rebase":
+        return plain[1] if len(plain) == 2 else current
+    if sub == "branch":
+        return plain[-1] if {"-m", "-M", "--move"} & set(flags) and plain[:-1] in ([], [current]) else current
+    if sub not in ("checkout", "switch") or "--" in args:
+        return current
+    made: str | None = next((args[i + 1] for i, arg in enumerate(args[:-1]) if arg in ("-b", "-B", "-c", "-C", "--create", "--orphan")), None)
+    if made is None and (len(plain) != 1 or (sub == "checkout" and (folder / plain[0]).exists())):
+        return "" if args == ["-"] else current  # `git checkout <file>` stays on the branch
+    name: str = made or (plain[0].partition("/")[2] if {"-t", "--track"} & set(flags) else plain[0])
+    return "" if expands(name) or {"-d", "--detach"} & set(flags) else name
 
 
-def push_denial(args: list[str], cwd: Path) -> str | None:
+def branches_at(parts: list[Part], cwd: Path) -> list[str]:
+    """For each command, the branch checked out in its folder when it runs, as far as the line shows it; empty otherwise. git is asked
+    only when the line has a push."""
+    if not any("push" in part.words for part in parts):
+        return [""] * len(parts)
+    here: Path = Path.cwd()
+    folders: dict[tuple[int, ...], Path | None] = {(): here if cwd in (here, *here.parents) else cwd}
+    heads: dict[Path, str] = {}
+    found: list[str] = []
+    for part in parts:
+        scope: tuple[int, ...] = part.scope
+        while scope not in folders:
+            scope = scope[:-1]
+        folder: Path | None = folders[scope]
+        words: list[str] = part.words
+        name: str = Path(words[0]).name if words else ""
+        current: str = ""
+        if name in ("cd", "pushd", "popd"):
+            folders[part.scope] = step(folder, "".join(words[1:2]) if name == "cd" else "".join(words[1:2]) or "-")
+        elif name in ("git", "gh"):
+            for i, word in enumerate(words[:-1]):
+                folder = step(folder, words[i + 1]) if name == "git" and word == "-C" else folder
+            if folder is not None and not any(word.startswith(("--git-dir", "GIT_DIR=")) for word in part.raw):
+                root: Path = git_root(folder)
+                current = heads[root] if root in heads else run([*binary("DTS2_GIT_BIN", "git"), "rev-parse", "--abbrev-ref", "HEAD"], folder) or ""
+                heads[root] = moved_to(words, current, folder)
+        found.append(current)
+    return found
+
+
+def push_denial(args: list[str], cwd: Path, current: str) -> str | None:
     if is_force(args):
         return "a force-push, or a push that deletes a branch, can lose work and is always refused; add a new commit and push without force"
-    current: str = run([*binary("DTS2_GIT_BIN", "git"), "rev-parse", "--abbrev-ref", "HEAD"], cwd) or ""
-    if not current and not [a for a in args if not a.startswith("-")][1:]:
-        return "cannot tell which branch this push sends; name it, as in `git push origin <branch>`"
     protected: set[str] = protected_branches(cwd)
     for src, dst in push_refspecs(args, current):
         if dst not in protected:
@@ -2198,133 +1405,39 @@ def repo_flag(args: list[str]) -> str:
     return ""
 
 
-def has_expansion(args: list[str], skip_values: frozenset[str] = frozenset()) -> bool:
-    """True when an argument holds a `$`, so the real value (a branch, a PR number, an endpoint) is not what the guard sees.
-    The values of the flags in `skip_values` (free text such as a merge body) are not looked at."""
-    skip: bool = False
-    for arg in args:
-        if skip:
-            skip = False
-        elif arg in skip_values:
-            skip = True
-        elif arg.split("=", 1)[0] in skip_values and "=" in arg:
-            continue
-        elif "$" in arg:
-            return True
-    return False
+MERGE_UNREADABLE: Final[str] = (
+    "this merge does not write out its pull request number or head commit. Read them with `gh pr view <branch> --json number,headRefOid`, then "
+    "run `gh pr merge <number> --merge --match-head-commit <full sha>` with both values written out")
 
 
-def has_glob(args: list[str]) -> bool:
-    """True when an argument holds a glob or brace character, so the real destination is not what the guard sees."""
-    return any(GLOB_CHARS & set(arg) for arg in args)
+def hides_merge(args: list[str]) -> bool:
+    """True when a `gh pr merge` names a pull request or a head commit that the line does not show."""
+    selector: str | None = merge_selector(args)
+    return selector is None or expands(selector) or expands(match_head_pin(args) or "")
 
 
-def is_tool_word(word: str) -> bool:
-    return word in ("git", "gh") or (word.startswith(("/", "./", "../", "~")) and Path(word).name in ("git", "gh"))
-
-
-def hidden_tool_denial(command: str) -> str | None:
-    """Deny a `git` / `gh` word that is not the command word of its segment on a line naming push or merge (`ssh h git push`,
-    a construct this parser does not understand), and `xargs` standing in front of such a command."""
-    if not watched(command):
-        return None
-    notes: list[str] = []
-    for words, _ in parts_of(command, 0, notes):
-        if any(is_tool_word(w) for w in words[1:]):
-            return "git or gh comes after another command on a line that names push or merge, so the guard cannot see what runs; run it as its own command"
-    if "xargs" in notes:
-        return "xargs in front of a push or merge hides its arguments; run the push or merge with the values written out"
-    return None
-
-
-HANDED_WORDS: Final[tuple[str, ...]] = ("push", "merge", "git/refs")
-
-
-def handed_over(command: str) -> bool:
-    """True for a line that names push, merge or a ref, quotes and backslashes left out: every gh api call on it gets the strict reading."""
-    bare: str = re.sub(r"[\\'\"]", "", join_continuations(command))
-    return any(word in text for word in HANDED_WORDS for text in (command, bare))
-
-
-def api_denial(rest: list[str], known: Words, cwd: Path, strict: bool) -> str | None:
-    """Judge a `gh api` call. `strict` is off on a line that is not `handed_over`: there a read passes as it is, and gh's own
-    `{owner}` and `{repo}` may stand in a write."""
-    args: list[str] = rest[1:]
-    if has_expansion(args):
-        reason: str | None = api_variable_denial(args, known) if strict else api_hidden_write(args, known)
-        if reason is not None:
-            return reason
-    writes: bool = api_writes(args)
-    if not strict and not writes:
-        return None
-    if writes and not api_endpoint(args):
-        return "this gh api call names no endpoint the guard can read; write the endpoint out"
-    if not strict:
-        args = [API_REPO_PLACEHOLDER.sub("x", arg) for arg in args]
-    endpoint: str = api_endpoint(args).split("?", 1)[0]
-    if has_glob([endpoint if writes else API_PLACEHOLDER.sub("", endpoint)]):
-        return "a glob or brace in this gh api endpoint hides what it calls; write the endpoint out"
-    return api_merge_denial(["api", *args], cwd)
-
-
-def merge_bash_denial(words: list[str], cwd: Path, line_watched: bool = False, strict: bool = True) -> str | None:
+def merge_bash_denial(words: list[str], cwd: Path, current: str = "") -> str | None:
     head: str = Path(words[0]).name
-    known: Words = words if isinstance(words, Words) else Words(words, True)
     if head == "gh":
         rest, repo = gh_words(words)
         if rest[:2] == ["pr", "merge"]:
-            if known.split or has_expansion(rest[2:], BODY_VALUE_FLAGS):
-                return "a variable in this merge command hides which pull request it merges; write the number out"
-            if has_glob([a for a in rest[2:] if not a.startswith("-")]):
-                return "a glob or brace in this merge command hides which pull request it merges; write the number out"
-            selector: str | None = merge_selector(rest[2:])
-            if selector is None:
-                return "this merge does not name a pull request the guard can read; use its number, as in `gh pr merge 12`"
-            return gate_pr(selector, repo_flag(rest[2:]) or repo, cwd, match_head_pin(rest[2:]), rest[2:])
-        if rest[:1] == ["api"]:
-            return api_denial(rest, known, cwd, strict)
-        return None
+            args: list[str] = rest[2:]
+            if hides_merge(args):
+                return MERGE_UNREADABLE
+            return gate_pr(merge_selector(args) or "", repo_flag(args) or repo, cwd, match_head_pin(args), args)
+        return api_merge_denial(rest[1:], cwd) if rest[:1] == ["api"] else None
     if head == "git":
         sub, args, _ = git_subcommand(words)
-        if git_alias_config(words):
-            return "git -c alias.* and --config-env can hide a push or merge behind another name; run the command without them"
-        if line_watched and sub is not None and sub not in GIT_BUILTINS:
-            return f"git {sub} is not a git command the guard knows and may be an alias for push or merge; use the full command instead"
-        if sub in RAW_PUSH:
-            return RAW_PUSH_DENIAL
-        if sub != "push":
-            return None
-        if has_expansion(args):
-            return "a variable in this push hides where it goes; write the branch name out"
-        if has_glob([a for a in args if not a.startswith("-")]):
-            return "a glob or brace in this push hides where it goes; write the branch name out"
-        return push_denial(args, cwd)
+        return RAW_PUSH_DENIAL if sub in RAW_PUSH else push_denial(args, cwd, current) if sub == "push" else None
     return RAW_PUSH_DENIAL if head.startswith("git-") and head[4:] in ("push", *RAW_PUSH) else None
 
 
 def merge_denial(payload: dict[str, Any], cwd: Path) -> str | None:
-    tool_input: Any = payload.get("tool_input")
-    if payload.get("tool_name") != "Bash" or not isinstance(tool_input, dict):
+    if payload.get("tool_name") != "Bash":
         return None
-    command: str = unroll(heredoc_view(str(tool_input.get("command", ""))).text)  # a data heredoc's body is text, not commands
-    if parse_failed(command):
-        return ("this command names push or merge and has a quote the guard cannot match, so it cannot tell what runs. If the words are only "
-                "text for a file, write the file with the Write tool, or with `cat > plain/path <<'EOF'` on its own line")
-    reason: str | None = hidden_tool_denial(command)
-    if reason is not None:
-        return reason
-    line_watched: bool = watched(command)
-    strict: bool = handed_over(str(tool_input.get("command", "")))
-    reason = moved_push_denial(command, cwd)
-    if reason is not None:
-        return reason
-    lines: list[list[str]] = segments(command)
-    if runs_text(command):
-        paste(lines)
-    for words in lines:
-        if "$" in words[0] and line_watched:
-            return "the command name is a variable on a line that names push or merge; write the command name out"
-        reason = merge_bash_denial(words, cwd, line_watched, strict)
+    parts: list[Part] = parts_of(command_of(payload))
+    for part, current in zip(parts, branches_at(parts, cwd)):
+        reason: str | None = merge_bash_denial(part.words, cwd, current) if part.words else None
         if reason is not None:
             return reason
     return None
@@ -2349,6 +1462,16 @@ def command_name(command: str) -> str:
     first: list[str] = next(iter(segments(command)), [""])
     name: str = Path(first[0]).name
     return name if COMMAND_NAME.match(name) else ""
+
+
+# A command that shows a push or a merge. The gates refuse it when they fail with an error; any other command passes then.
+SHOWS_MERGE: Final[re.Pattern[str]] = re.compile(r"\bgit\b[^\n;&|]*\bpush\b|\bpr\s+merge\b|/pulls/[^\s/]+/merge\b")
+
+
+def crash_denial(gate: str, error: Exception, payload: dict[str, Any]) -> str | None:
+    if not SHOWS_MERGE.search(command_of(payload)):
+        return None
+    return f"the {gate} failed ({type(error).__name__}) on a push or a merge; a person runs this command in their own terminal"
 
 
 def log_denial(cwd: Path, log: str, reason: str, payload: dict[str, Any]) -> None:
@@ -2393,8 +1516,7 @@ def main() -> int:
     try:
         reason: str | None = decide(payload, args.mode, cwd)
     except Exception as exc:  # noqa: BLE001 - an uncaught error exits non-zero, which lets the call through
-        named: bool = handed_over(command_of(payload)) or bool(re.search(r"send-pack|\bgh\b.*\bapi\b", command_of(payload), re.S))
-        reason = f"the guard failed ({type(exc).__name__}) on a command that can push or merge" if named else None
+        reason = crash_denial("guard", exc, payload)
     if reason is not None:
         print(deny_output(reason))
         if args.deny_exit_code:

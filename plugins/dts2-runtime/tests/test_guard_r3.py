@@ -51,16 +51,19 @@ class MergeR3Tests(unittest.TestCase):
         self.assert_denied("git push \\\n origin main", "git pu\\\nsh origin main", "gh pr \\\nmerge 3")
 
     def test_glob_and_brace(self) -> None:
-        self.assert_denied("git push origin {main,}", "git push origin ma*", "git push origin mai?", "git push origin [m]ain",
-                           "gh pr merge {3,4}", "gh api -X PUT repos/o/r/pulls/[3]/merge")
+        self.assert_denied("git push origin {main,}", "gh pr merge {3,4}", "gh api -X PUT repos/o/r/pulls/[3]/merge")
+        for command in ("git push origin ma*", "git push origin mai?", "git push origin [m]ain"):  # names no branch the guard can see
+            self.assertIsNone(self.check(command), command)
 
     def test_alias_and_config(self) -> None:
         self.assert_denied("git -c alias.p=push p origin main", "git -calias.p=push p origin main",
-                           "git --config-env=alias.p=X p origin main; echo push", "git p origin main; echo push",
-                           "git --config-env=alias.p=X p origin main", "git -c alias.p=X p origin main")
+                           "git -c alias.p='!git push origin main' p", "git -c remote.origin.push=HEAD:main push")
+        for command in ("git --config-env=alias.p=X p origin main; echo push", "git p origin main; echo push", "git -c alias.p=X p origin main"):
+            self.assertIsNone(self.check(command), command)
 
     def test_xargs(self) -> None:
-        self.assert_denied("echo main | xargs git push origin", "echo 3 | xargs gh pr merge", "xargs -n1 git push origin")
+        self.assert_denied("echo main | xargs git push origin", "echo 3 | xargs gh pr merge", "xargs gh pr merge < numbers.txt")
+        self.assertIsNone(self.check("xargs -n1 git push origin < branches.txt"))
 
     def test_gh_api_writes(self) -> None:
         self.assert_denied("gh api repos/o/r/merges -f base=main -f head=feature",
@@ -75,8 +78,8 @@ class MergeR3Tests(unittest.TestCase):
             self.assertIsNone(self.check(command), command)
 
     def test_continuation_inside_single_quotes_is_kept(self) -> None:
-        self.assertEqual(guard.join_continuations("echo 'a\\\nb'"), "echo 'a\\\nb'")
-        self.assertEqual(guard.join_continuations("a \\\n b"), "a  b")
+        self.assertEqual(guard.segments("echo 'a\\\nb'"), [["echo", "a\\\nb"]])
+        self.assertEqual(guard.segments("a \\\n b"), [["a", "b"]])
 
 
 class SonR3Tests(unittest.TestCase):

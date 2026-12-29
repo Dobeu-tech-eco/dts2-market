@@ -44,10 +44,11 @@ class PolicyGateFindings(unittest.TestCase):
         self.assertEqual(guard.strip_wrappers(["env", "-iu", "PATH", "git", "push"]), ["git", "push"])
         self.assertEqual(guard.strip_wrappers(["env", "-i", "-u", "PATH", "FOO=1", "git", "push"]), ["git", "push"])
 
-    def test_F2_expansion_hides_flag_only_rules(self) -> None:
-        self.assertIn("admin-flag", denied("gh pr merge 3 $X") or "")
-        self.assertIn("deploy-vercel-prod", denied("vercel $X") or "")
-        self.assertIsNone(denied("gh pr view 3"))
+    def test_F2_an_expansion_is_no_flag_the_gate_can_see(self) -> None:
+        for command in ("gh pr merge 3 $X", "vercel $X", "gh pr view 3"):
+            self.assertIsNone(denied(command), command)
+        self.assertIn("admin-flag", denied("X=--admin; gh pr merge 3 $X") or "")
+        self.assertIn("deploy-vercel-prod", denied("X=--prod; vercel $X") or "")
 
     def test_F3_single_quoted_substitution_is_text(self) -> None:
         self.assertIsNone(denied("git commit -m '$(env)'"))

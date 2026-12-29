@@ -182,22 +182,23 @@ class BypassTests(GuardBase):
         for command in ("git push origin feature>/dev/null", "git push origin feature 2>&1"):
             self.assertIsNone(self.check(command), command)
 
-    def test_tokenizer_drops_redirects_and_keeps_quoted_symbols(self) -> None:
-        self.assertEqual(guard.tokenize("git push origin main>/dev/null"), (["git", "push", "origin", "main"], [(">", "/dev/null")]))
-        self.assertEqual(guard.tokenize("echo 'a>b' 2>err"), (["echo", "a>b"], [(">", "err")]))
-        with self.assertRaises(ValueError):
-            guard.tokenize('echo "x')
+    def test_the_reader_drops_redirects_and_keeps_quoted_symbols(self) -> None:
+        for command, words, redirects in (("git push origin main>/dev/null", ["git", "push", "origin", "main"], [(">", "/dev/null")]),
+                                          ("echo 'a>b' 2>err", ["echo", "a>b"], [(">", "err")]), ('echo "x', ["echo", "x"], [])):
+            (part,) = guard.parts_of(command)
+            self.assertEqual((part.words, part.redirects), (words, redirects))
 
     def test_son_redirect_targets_are_still_checked(self) -> None:
         for command in ("echo x>.git/hooks/pre-commit", "echo x 2>>.claude/s.json", "cat < ~/.ssh/id_rsa"):
             self.assertIsNotNone(guard.son_denial(bash(command), PREFIX), command)
         self.assertIsNone(guard.son_denial(bash("echo x>out.txt 2>&1"), PREFIX))
 
-    def test_shell_expansion_fails_closed(self) -> None:
-        for command in ("B=main; git push origin $B", "git push origin $'main'", "git push origin ${B}", "git push origin $(echo main)",
-                        "gh pr merge $N", "gh api repos/o/r/pulls/$N/merge -X PUT", "gh api graphql -f query=$Q",
-                        "G=gh; $G pr merge 5"):
-            self.assertIsNotNone(self.check(command, FAKE_BASE="feature"), command)
+    def test_a_shell_expansion_is_judged_by_the_value_the_line_shows(self) -> None:
+        for command in ("B=main; git push origin $B", "git push origin $'main'", "gh pr merge $N", "gh api repos/o/r/pulls/$N/merge -X PUT",
+                        "G=gh; $G pr merge $N", "G=gh; $G pr merge 5 --auto"):
+            self.assertIsNotNone(self.check(command, FAKE_BASE="main"), command)
+        for command in ("git push origin ${B}", "git push origin $(echo main)", "gh api graphql -f query=$Q"):
+            self.assertIsNone(self.check(command, FAKE_BASE="feature"), command)
 
     def test_a_merge_body_may_hold_a_dollar_sign(self) -> None:
         self.assertIsNone(self.check("gh pr merge 5 --body 'saves $5'", FAKE_BASE="feature"))
@@ -208,11 +209,11 @@ class BypassTests(GuardBase):
         self.assertIn(["pr", "view", "5", "--repo", "o/r", "--json", "baseRefName,headRefOid"], self.gh_calls())
         self.assertIsNone(self.check("gh api -X PUT repos/o/r/pulls/5/merge", FAKE_BASE="feature"))
 
-    def test_graphql_query_from_a_file_or_stdin_is_denied(self) -> None:
+    def test_a_graphql_query_is_refused_only_when_it_shows_a_merge(self) -> None:
         for command in ("gh api graphql -F query=@q.graphql", "gh api graphql -f query=@-", "gh api graphql --input q.json",
-                        "gh api graphql --input=q.json", "gh api -f query=@q.graphql graphql"):
-            self.assertIsNotNone(self.check(command, FAKE_BASE="feature"), command)
-        self.assertIsNone(self.check("gh api graphql -f query='query{viewer{login}}'", FAKE_BASE="feature"))
+                        "gh api graphql --input=q.json", "gh api -f query=@q.graphql graphql", "gh api graphql -f query='query{viewer{login}}'"):
+            self.assertIsNone(self.check(command, FAKE_BASE="feature"), command)
+        self.assertIsNotNone(self.check("gh api graphql -f query='mutation{mergePullRequest(input:{}){clientMutationId}}'", FAKE_BASE="feature"))
 
     def test_repo_flag_after_the_subcommand_is_passed_on(self) -> None:
         for flag in (["--repo", "other/repo"], ["-R", "other/repo"], ["--repo=other/repo"]):
