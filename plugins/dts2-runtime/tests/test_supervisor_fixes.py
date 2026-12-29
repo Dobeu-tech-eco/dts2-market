@@ -42,6 +42,10 @@ count_file.write_text(str(count))
 script = json.loads(os.environ.get("FAKE_SCRIPT", "[]"))
 step = script[min(count, len(script)) - 1] if script else {}
 time.sleep(float(step.get("sleep", 0)))
+if step.get("until"):  # stay alive until the test creates this file; the bound ends a son a crashed test left behind
+    bound = time.time() + 120
+    while not Path(step["until"]).exists() and time.time() < bound:
+        time.sleep(0.05)
 if step.get("stderr"):
     sys.stderr.write(step["stderr"])
 if "stdout" in step:

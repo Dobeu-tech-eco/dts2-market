@@ -409,12 +409,20 @@ class SpendLedgerTests(TempProject):
 
     def test_the_agent_is_exhausted_at_the_daily_cap(self) -> None:
         rules = agent_rules.effective_rules({"name": "grok-api"}, "api-key")  # $5 a day
-        agent_rules.record_spend("grok-api", 4.99, "r1", self.root)
-        self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root))
-        agent_rules.record_spend("grok-api", 0.01, "r2", self.root)
-        self.assertTrue(agent_rules.day_exhausted("grok-api", rules, self.root))
-        self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root, date.today() + timedelta(days=1)))
-        self.assertFalse(agent_rules.day_exhausted("grok-api", {}, self.root))  # no cap: never
+        day = date(2030, 1, 2)
+
+        class Pinned(date):  # one "today" for every call below, so midnight cannot fall between them
+            @classmethod
+            def today(cls) -> date:
+                return day
+
+        with mock.patch.object(agent_rules, "date", Pinned):
+            agent_rules.record_spend("grok-api", 4.99, "r1", self.root)
+            self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root))
+            agent_rules.record_spend("grok-api", 0.01, "r2", self.root)
+            self.assertTrue(agent_rules.day_exhausted("grok-api", rules, self.root))
+            self.assertFalse(agent_rules.day_exhausted("grok-api", rules, self.root, day + timedelta(days=1)))
+            self.assertFalse(agent_rules.day_exhausted("grok-api", {}, self.root))  # no cap: never
 
     def synthetic_profile(self) -> dict[str, Any]:
         return {"name": "grok-api", "roles": ["builder"], "invocation": "live", "costTier": 1, "statusCommand": None,

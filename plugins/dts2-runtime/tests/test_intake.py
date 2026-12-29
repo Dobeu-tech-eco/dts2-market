@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 import threading
-import time
 import unittest
 import unittest.mock
 from contextlib import redirect_stdout
@@ -19,7 +18,6 @@ from helpers import PLUGIN_ROOT, make_tmp_home
 
 SCRIPT: Final[Path] = PLUGIN_ROOT / "scripts" / "intake.py"
 HOOK: Final[Path] = PLUGIN_ROOT / "hooks" / "prompt-intake.sh"
-QUICK_SEC: Final[float] = 1.0
 CLEAR: Final[str] = "Add pagination support to the invoices endpoint with a default page size"
 VAGUE: Final[str] = "fix it"
 
@@ -302,15 +300,24 @@ class LockTests(unittest.TestCase):
         self.assertEqual(intake.load_items(self.root), [])
 
     def test_hook_with_real_busy_lock_returns_quickly_and_adds_nothing(self) -> None:
-        with state_io.FileStore(self.root).lock(state_io.INTAKE_REL), unittest.mock.patch(
+        attempts: list[str] = []
+        sleeps: list[float] = []
+        real = state_io.FileStore
+
+        class Counting(real):  # type: ignore[misc, valid-type]
+            def lock_create(self, path: str, token: str) -> bool:
+                attempts.append(path)
+                return super().lock_create(path, token)
+
+        with real(self.root).lock(state_io.INTAKE_REL), unittest.mock.patch.object(
+                state_io, "FileStore", lambda root: Counting(root, sleep=sleeps.append)), unittest.mock.patch(
                 "sys.stdin", io.StringIO(json.dumps({"prompt": CLEAR}))):
             buffer = io.StringIO()
-            started: float = time.monotonic()
             with redirect_stdout(buffer):
                 code: int = intake.main(["hook", "--root", str(self.root)])
-            elapsed: float = time.monotonic() - started
         self.assertEqual((code, buffer.getvalue()), (0, ""))
-        self.assertLess(elapsed, QUICK_SEC)
+        self.assertEqual(attempts, [state_io.INTAKE_REL], "quick: one try for the lock")
+        self.assertEqual(sleeps, [state_io.LOCK_WAIT_SEC], "quick: one short wait, not the CLI's retries")
         self.assertEqual(intake.load_items(self.root), [])
 
     def test_cli_add_keeps_default_lock_retries(self) -> None:
