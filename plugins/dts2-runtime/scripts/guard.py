@@ -1721,17 +1721,22 @@ def gate_pr(selector: str, repo: str, cwd: Path, pin: str | None = None, flags: 
     if base not in protected_branches(cwd):
         return None
     reason: str | None = authorized(cwd, sha, base)
-    if reason is None and via_api and standing_full_auto(cwd):
-        return green_merge_refusal(selector, repo, cwd, base, sha, pin, flags or [], via_api)
+    if reason is None and via_api:
+        return api_merge_refusal(selector, repo, pin, cwd)
     if reason is None or not green_merge_enabled():
         return reason
     refusal: str | None = green_merge_refusal(selector, repo, cwd, base, sha, pin, flags or [], via_api)
     return None if refusal is None else f"{reason}; green-merge path: {refusal}"
 
 
-def standing_full_auto(cwd: Path) -> bool:
+def api_merge_refusal(number: str, repo: str, pin: str | None, cwd: Path) -> str | None:
+    """Under a standing approval a REST merge passes the same checks as `gh pr merge`, whose words the policy gate reads."""
     import approvals  # noqa: PLC0415 - only a merge asks
-    return approvals.full_auto(cwd)
+    import policy_gate  # noqa: PLC0415 - it imports this module
+    if not approvals.standing_auto_merge(cwd) or approvals.is_human_approved("merge", number, cwd):
+        return None
+    return policy_gate.merge_refusal(["pr", "merge", number, *(["-R", repo] if repo else []),
+                                      *(["--match-head-commit", pin] if pin else [])], cwd)
 
 
 def green_flag_refusal(flags: list[str]) -> str | None:

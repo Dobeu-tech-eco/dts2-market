@@ -120,8 +120,13 @@ def standing_auto_merge(repo: Path | None = None) -> bool:
 
 
 def full_auto(repo: Path | None = None) -> bool:
-    """True when the person turned full auto on for this repo: a run then merges on its own, the default branch included."""
-    return is_human_approved(MERGE_POLICY_KIND, FULL_AUTO, repo)
+    """True when the person turned full auto on for this repo: a run then merges on its own, the default branch included. A session in a
+    linked worktree has the approval of its main checkout; a worker never has one."""
+    if is_human_approved(MERGE_POLICY_KIND, FULL_AUTO, repo):
+        return True
+    here: Path = repo if repo is not None else Path.cwd()
+    main: Path = here if os.environ.get("DTS2_SON") else main_checkout(here)
+    return main != here and is_human_approved(MERGE_POLICY_KIND, FULL_AUTO, main)
 
 
 def actor_label(session_id: str | None = None) -> str:
@@ -250,12 +255,13 @@ def write_table(path: Path, data: dict[str, Any], existed: bool) -> bool:
 
 
 FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"\s*/dts2:fullauto(?:\s+(.*))?\Z", re.IGNORECASE | re.DOTALL)
-FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke", "disable", "disabled", "cancel", "end", "false", "no", "0"})
+FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke", "disable", "disabled", "cancel", "false", "no", "0"})
 FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help", "h", "version"})
 PS_TIMEOUT_S: Final[int] = 3
 CLAUDE_PROCESS: Final[str] = "claude"
 # The program name of a Claude Code started by its full path (`.../claude/versions/2.1.358`) or through Node says nothing; its arguments do.
 CLAUDE_ARGS: Final[re.Pattern[str]] = re.compile(r"/claude/versions/[\w.]+(?:\s|$)|^\S*(?:node|bun)\s+\S*(?:/claude|claude-code/\S+)(?:\s|$)")
+CLAUDE_HOST: Final[re.Pattern[str]] = re.compile(r"\s(?:remote-control|rc|daemon)(?:\s|$)")
 HEADLESS: Final[re.Pattern[str]] = re.compile(r"\s(?:-p|--print)(?:\s|=|$)")
 STREAMED_INPUT: Final[re.Pattern[str]] = re.compile(r"--input-format[= ]stream-json")  # an app or editor passes the owner's typing on this way
 FULL_AUTO_ON: Final[str] = (
@@ -268,18 +274,21 @@ FULL_AUTO_NESTED: Final[str] = (
 
 def turn_off_full_auto(repo: Path) -> str:
     """Take the approval back and put the permission prompts back; the line to show."""
-    if not revoke(repo, MERGE_POLICY_KIND, FULL_AUTO):
+    places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo))) if human_marker_path(place).exists()]
+    if not all([revoke(place, MERGE_POLICY_KIND, FULL_AUTO) for place in places]) or full_auto(repo):
         return f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" from {MARKER_REL} by hand"
     import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
     try:
-        prompts: bool = unattended.remove_profile(repo)
+        prompts: bool = any([unattended.remove_profile(place) for place in places])
     except (OSError, ValueError, unattended.ProfileError):
         return f"dts2: full auto is off for this repo; its settings could not be read, so check `permissions` and `sandbox` in {MARKER_REL} by hand"
     return "dts2: full auto is off for this repo" + (", and Claude Code asks for permission here again" if prompts else "")
 
 
 def main_checkout(repo: Path) -> Path:
-    """The checkout a linked worktree belongs to, or `repo`. For reading the status only: an approval counts where it was given."""
+    """The checkout a linked worktree belongs to, or `repo`."""
+    if not any((folder / ".git").is_file() for folder in (repo, *repo.parents)):
+        return repo  # a linked worktree has a `.git` file; without one there is nothing to ask git
     try:
         done = subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
                               capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
@@ -292,7 +301,7 @@ def main_checkout(repo: Path) -> Path:
 
 
 def status_line(repo: Path) -> str:
-    return f"dts2: full auto is {'on' if full_auto(repo) or full_auto(main_checkout(repo)) else 'off'} for this repo"
+    return f"dts2: full auto is {'on' if full_auto(repo) else 'off'} for this repo"
 
 
 def started_by_agent() -> bool:
@@ -310,20 +319,26 @@ def started_by_agent() -> bool:
     if not parents:
         return True
     sessions: list[int] = []
+    inner: int = 0  # the Claude Code process seen last, going up
     pid: int = os.getppid()
     for _ in range(MAX_ANCESTORS):
         if pid not in parents:
             break
         above, name = parents[pid]
-        if name == CLAUDE_PROCESS or CLAUDE_ARGS.search(command_line(pid)):
-            sessions.append(pid)
+        line: str = command_line(pid)
+        if name == CLAUDE_PROCESS or CLAUDE_ARGS.search(line):
+            # `claude remote-control` and the background supervisor only host the session the owner types in, and a direct parent is a
+            # launcher (a version manager's `claude`): an agent starts Claude Code through a shell, which also leaves its marker.
+            if CLAUDE_HOST.search(line) is None and (not inner or parents[inner][0] != pid):
+                sessions.append(pid)
+            inner = pid
         elif name.lower() in OTHER_AGENTS:
             return True
         pid = above
     if not sessions:
         return False
-    line: str = command_line(sessions[0])
-    headless: bool = HEADLESS.search(line) is not None and STREAMED_INPUT.search(line) is None
+    typed_in: str = command_line(sessions[0])
+    headless: bool = HEADLESS.search(typed_in) is not None and STREAMED_INPUT.search(typed_in) is None
     return len(sessions) > 1 or headless or started_in_agent_shell(sessions[0])
 
 
@@ -520,7 +535,7 @@ def read_line_with_timeout(tty: Any, seconds: float) -> str | None:
 
 AGENT_PROCESSES: frozenset[str] = frozenset({"claude", "codex", "gemini", "cursor-agent", "aider", "opencode", "goose", "amp", "antigravity", "grok", "muse"})
 # An editor whose terminal the owner types in is not an agent, so its name is left out here.
-OTHER_AGENTS: frozenset[str] = (AGENT_PROCESSES | {"agy"}) - {"claude", "antigravity"}
+OTHER_AGENTS: frozenset[str] = (AGENT_PROCESSES | {"agy", "copilot", "droid", "fx", "kiro-cli", "pi", "vibe"}) - {"claude", "antigravity"}
 AGENT_ENV: tuple[str, ...] = ("CLAUDECODE", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_CLI")
 MAX_ANCESTORS: int = 64
 

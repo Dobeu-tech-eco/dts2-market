@@ -62,7 +62,7 @@ class TypedApprovalTests(FullAutoCase):
         self.assertTrue(approvals.full_auto(self.repo))
 
     def test_status_and_talk_about_it_turn_nothing_on(self) -> None:
-        for prompt in ("/dts2:fullauto?", "/dts2:fullauto? what does this do?", "/dts2:fullauto --help", "/dts2:fullauto -h", "/dts2:fullauto status?",
+        for prompt in ("/dts2:fullauto stop after phase 1", "/dts2:fullauto?", "/dts2:fullauto? what does this do?", "/dts2:fullauto --help", "/dts2:fullauto -h", "/dts2:fullauto status?",
                        "/dts2:fullauto off.", "/dts2:fullauto off!", "/dts2:fullauto disable", "/dts2:fullauto what does this do?",
                        "/dts2:fullauto status", "should I run /dts2:fullauto?", "run /dts2:fullauto", "/dts2:fullautos", "/dts2:autopilot 3"):
             self.typed(prompt)
@@ -106,12 +106,16 @@ class TypedApprovalTests(FullAutoCase):
                 return approvals.started_by_agent()
         for names, nested in ((("claude", "zsh", "Terminal"), False), (("claude", "bash", "/usr/local/bin/claude", "zsh"), True), (("sh", "login"), False),
                               (("claude", "bash", "2.1.358", "zsh"), True), (("2.1.358", "bash", "claude"), True), (("node", "zsh"), False),
+                              (("claude", "claude", "zsh"), False), (("node", "claude", "zsh"), False), (("claude", "bash", "droid"), True),
                               (("claude", "bash", "codex", "zsh"), True), (("claude", "bash", "agy"), True), (("claude", "zsh", "antigravity"), False)):
             self.assertEqual(judge(names), nested, names)
         self.assertTrue(judge(("claude", "zsh"), "claude -p /dts2:fullauto"))
         self.assertTrue(judge(("claude", "zsh"), "claude --print /dts2:fullauto"))
         self.assertFalse(judge(("claude", "t3-server", "zsh"), "claude -p --input-format stream-json --output-format stream-json"))
         self.assertTrue(judge(("claude",), marked=True), "a session left behind by an agent's shell")
+        lines["rc-host"] = "/home/u/.local/share/claude/versions/2.1.354 remote-control --name x"
+        self.assertFalse(judge(("claude", "sh", "rc-host", "zsh")), "the owner types from the app through `claude remote-control`")
+        self.assertTrue(judge(("claude", "rc-host", "bash", "2.1.358")), "an agent started the host")
         with patch.object(approvals, "process_table", return_value=[]):
             self.assertEqual(approvals.started_by_agent(), os.name != "nt")
 
@@ -192,7 +196,7 @@ class MergeTests(FullAutoCase):
         self.assertNotIn("sandbox", off)
         self.assertFalse(unattended.remove_profile(self.repo))
 
-    def test_a_lane_worktree_reads_the_status_of_its_main_checkout_and_gets_no_approval(self) -> None:
+    def test_a_worktree_has_the_approval_of_its_main_checkout_and_a_worker_has_none(self) -> None:
         git = ["git", "-C", str(self.repo), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
         lane = self.repo.parent / f"{self.repo.name}-lane"
@@ -201,8 +205,12 @@ class MergeTests(FullAutoCase):
         self.assertIn("is off", approvals.full_auto_command(lane, "status")[1])
         self.assertTrue(approvals.grant(self.repo, "merge_policy", approvals.FULL_AUTO))
         self.assertIn("is on", approvals.full_auto_command(lane, "status")[1])
-        self.assertFalse(approvals.full_auto(lane))
-        self.assertFalse(approvals.standing_auto_merge(lane))
+        self.assertTrue(approvals.full_auto(lane))
+        with patch.dict(os.environ, {"DTS2_SON": "1"}):
+            self.assertFalse(approvals.full_auto(lane))
+            self.assertFalse(approvals.standing_auto_merge(lane))
+        self.assertIn("is off", approvals.full_auto_command(lane, "off")[1])
+        self.assertFalse(approvals.full_auto(self.repo), "`off` typed in a worktree is off for the repo")
 
     def test_a_sandbox_that_cannot_start_does_not_stop_a_full_auto_run(self) -> None:
         self.assertFalse(unattended.sandbox_off_allowed(self.repo))

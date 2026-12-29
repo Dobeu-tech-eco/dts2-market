@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Final
 
@@ -56,6 +57,8 @@ MAX_LISTED_FILES: Final[int] = 100  # gh lists at most this many changed files; 
 HIDDEN_WORDS: Final[tuple[str, ...]] = ("push", "merge", "deploy", "publish", "secret")
 WRITE_TOOLS: Final[frozenset[str]] = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 PATH_KEYS: Final[tuple[str, ...]] = ("file_path", "notebook_path", "path")
+# `pnpm --filter web vercel deploy`: these take the next word.
+MANAGER_VALUE_FLAGS: Final[frozenset[str]] = frozenset({"--filter", "-F", "--dir", "-C", "--cwd", "--prefix", "--workspace"})
 DEPLOY_TOOLS: Final[frozenset[str]] = frozenset({"vercel", "wrangler", "fly", "netlify", "supabase"})
 POLICY_TOOLS: Final[frozenset[str]] = frozenset({"git", "gh", "vercel", "vc", "wrangler", "fly", "flyctl", "netlify", "ntl", "supabase",
                                                  "env", "printenv"})
@@ -152,7 +155,9 @@ def unwrap_runner(words: list[str]) -> list[str]:
         return words[skip_runner_flags(words, 1):]
     if head not in PACKAGE_MANAGERS:
         return words
-    at: int = skip_flags(words, 1)
+    at: int = 1
+    while at < len(words) and words[at].startswith("-"):
+        at += 2 if words[at] in MANAGER_VALUE_FLAGS else 1
     if at < len(words) and words[at] in RUNNER_VERBS:
         return words[skip_runner_flags(words, at + 1):]
     if at < len(words) and head != "npm" and tool_name(words[at]) in DEPLOY_TOOLS:  # `pnpm vercel deploy` runs the local one
@@ -538,10 +543,15 @@ GREEN_CONCLUSIONS: Final[frozenset[str]] = frozenset({"success", "neutral", "ski
 
 def required_check_names(base: str, repo: str, cwd: Path) -> list[str]:
     """Names of the status checks the base branch requires (branch protection `contexts` and `checks[].context`, plus
-    `required_status_checks` ruleset parameters); empty when there are none or they cannot be read."""
+    `required_status_checks` ruleset parameters); empty when there are none or they cannot be read. The protection page needs admin
+    rights, so a session without them reads the same names from the branch itself."""
     slug: str = repo or "{owner}/{repo}"
     names: list[str] = []
     protection: Any = gh_json(["api", f"repos/{slug}/branches/{base}/protection/required_status_checks"], cwd)
+    if not isinstance(protection, dict):
+        branch: Any = gh_json(["api", f"repos/{slug}/branches/{base}"], cwd)
+        shown: Any = branch.get("protection") if isinstance(branch, dict) else None
+        protection = shown.get("required_status_checks") if isinstance(shown, dict) else None
     if isinstance(protection, dict):
         names += [str(c) for c in protection.get("contexts") or []]
         names += [str(c["context"]) for c in protection.get("checks") or [] if isinstance(c, dict) and c.get("context")]
@@ -577,11 +587,30 @@ def requires_no_checks(slug: str, base: str, cwd: Path) -> bool:
     if not isinstance(branch, dict) or not isinstance(gh_json(["api", f"repos/{slug}/rules/branches/{base}"], cwd), list):
         return False
     protection: Any = branch.get("protection")
+    if branch.get("protected") and not isinstance(protection, dict):
+        return False
     checks: Any = protection.get("required_status_checks") if isinstance(protection, dict) else None
     return not (isinstance(checks, dict) and (checks.get("contexts") or checks.get("checks")))
 
 
-def every_check_refusal(slug: str, head: str, cwd: Path) -> str | None:
+CI_START_S: Final[int] = 600  # a workflow that has not appeared this long after the PR last changed is not going to
+RUN_NEEDS_OWNER: Final[frozenset[str]] = frozenset({"action_required", "startup_failure"})  # a finished run that reports no check
+
+
+def ci_never_starts(slug: str, pr: str, cwd: Path) -> bool:
+    """True when the repo's workflows are not for pull requests (a release or nightly job): none ever ran for one, and the PR has been
+    quiet long enough for CI to have started."""
+    ran: Any = gh_json(["api", f"repos/{slug}/actions/runs?event=pull_request&per_page=1"], cwd)
+    pull: Any = gh_json(["api", f"repos/{slug}/pulls/{pr}"], cwd) if pr else None
+    try:
+        changed: datetime = datetime.fromisoformat(str(pull["updated_at"]).replace("Z", "+00:00"))
+        quiet: float = (datetime.now(timezone.utc) - changed).total_seconds()
+        return ran["total_count"] == 0 and quiet > CI_START_S
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def every_check_refusal(slug: str, head: str, cwd: Path, pr: str = "") -> str | None:
     """For full auto on a base that requires no checks: None when every check on `head` is finished and green, or when the repo has no
     workflow that could report one (the run's own tests and vote then stand alone). Fails closed on any lookup error."""
     found = head_checks(slug, head, cwd)
@@ -592,9 +621,10 @@ def every_check_refusal(slug: str, head: str, cwd: Path) -> str | None:
     waiting += [str(s.get("context")) for s in statuses if isinstance(s, dict) and s.get("state") != "success"]
     flows: Any = gh_json(["api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=100"], cwd)
     started: Any = flows.get("workflow_runs") if isinstance(flows, dict) else None
-    if not isinstance(started, list):
+    if not isinstance(started, list) or flows.get("total_count", len(started)) != len(started):
         return f"cannot read the workflow runs on {head[:10]}, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
-    waiting += [str(f.get("name")) for f in started if isinstance(f, dict) and f.get("status") != "completed"]  # no check of its own yet
+    waiting += [str(f.get("name")) for f in started  # a run may have no check of its own yet
+                if isinstance(f, dict) and (f.get("status") != "completed" or f.get("conclusion") in RUN_NEEDS_OWNER)]
     if waiting:
         return f"{', '.join(waiting[:3])} is not green on {head[:10]}: wait for it or fix it, then merge again"
     if runs or statuses:
@@ -603,12 +633,14 @@ def every_check_refusal(slug: str, head: str, cwd: Path) -> str | None:
     listed: Any = workflows.get("workflows") if isinstance(workflows, dict) else None
     if not isinstance(listed, list):
         return f"cannot tell whether {slug} has CI, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
-    if any(isinstance(w, dict) and str(w.get("path", "")).startswith(WORKFLOW_DIR) for w in listed):
-        return f"no check has reported on {head[:10]} yet: wait for CI to start, then merge again"
+    active: bool = any(isinstance(w, dict) and str(w.get("path", "")).startswith(WORKFLOW_DIR) and w.get("state", "active") == "active"
+                       for w in listed)
+    if active and not ci_never_starts(slug, pr, cwd):
+        return f"no check has reported on {head[:10]} yet: wait for CI to start, then merge again; if this change starts no workflow, park the PR for the owner"
     return None
 
 
-def required_checks_refusal(base: str, repo: str, head: str, cwd: Path) -> str | None:
+def required_checks_refusal(base: str, repo: str, head: str, cwd: Path, pr: str = "") -> str | None:
     """None when the base requires status checks and every one is green on `head`; else why not. When the base requires none and the
     owner turned full auto on, every check on the head must be green instead. Fails closed on any lookup error."""
     names: list[str] = required_check_names(base, repo, cwd)
@@ -616,7 +648,7 @@ def required_checks_refusal(base: str, repo: str, head: str, cwd: Path) -> str |
     if not names and approvals.full_auto(cwd):
         if not requires_no_checks(slug, base, cwd):
             return f"cannot tell which checks {base} requires, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
-        return every_check_refusal(slug, head, cwd)
+        return every_check_refusal(slug, head, cwd, pr)
     if not names:
         return (f"{base} has no required status checks (or they cannot be read), so a direct merge would skip CI; add a GitHub "
                 "ruleset or branch protection on the base that requires the test and lint checks, or the owner turns full auto on by "
@@ -638,6 +670,13 @@ def required_checks_refusal(base: str, repo: str, head: str, cwd: Path) -> str |
 def has_flag(args: list[str], flag: str) -> bool:
     """True when `flag` appears bare or in its `--flag=value` form (gh accepts `--auto=true`)."""
     return any(a == flag or a.startswith(flag + "=") for a in args)
+
+
+def merge_refusal(args: list[str], cwd: Path) -> str | None:
+    """`standing_merge_refusal` for a merge no hook reads as `gh pr merge`: the head's own script and a REST call."""
+    policy: dict[str, Any] = load_policy()
+    rule: dict[str, Any] = next(r for r in policy["require_approval"] if r["id"] == "pr-merge")
+    return standing_merge_refusal(policy, rule, ["gh", *args], cwd)
 
 
 def standing_merge_refusal(policy: dict[str, Any], rule: dict[str, Any], words: list[str], cwd: Path) -> str | None:
@@ -679,7 +718,7 @@ def standing_merge_refusal(policy: dict[str, Any], rule: dict[str, Any], words: 
     hit: str | None = never_path_hit(policy, paths, approvals.full_auto(cwd))
     if hit is not None:
         return f"PR {key} touches {hit}, a path the standing grant never covers (auto_merge_never_paths); the person approves it per PR under dts2_approvals.merge"
-    return required_checks_refusal(facts["baseRefName"], repo, head, cwd)
+    return required_checks_refusal(facts["baseRefName"], repo, head, cwd, key)
 
 
 def approval_reason(policy: dict[str, Any], words: list[str], cwd: Path) -> str | None:

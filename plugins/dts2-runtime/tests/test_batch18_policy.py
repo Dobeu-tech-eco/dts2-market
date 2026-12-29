@@ -46,7 +46,7 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
     ("vercel", "deploy-vercel-bare"), ("vercel --yes", "deploy-vercel-bare"), ("vercel ./app", "deploy-vercel-bare"),
     ("vercel app", "deploy-vercel-bare"), ("vercel --cwd app", "deploy-vercel-bare"), ("npx vercel@latest --yes", "deploy-vercel-bare"),
     ("vercel promote x", "deploy-vercel-bare"), ("vercel rollback", "deploy-vercel-bare"), ("vercel alias set a b", "deploy-vercel-bare"),
-    ("npx wrangler@4 deploy", "deploy-wrangler"), ("wrangler rollback", "deploy-wrangler-rollback"),
+    ("npx wrangler@4 deploy", "deploy-wrangler"), ("pnpm --filter web vercel deploy", "deploy-vercel"), ("wrangler rollback", "deploy-wrangler-rollback"),
     ("vc --prod", "deploy-vercel-prod"), ("vc deploy", "deploy-vercel"), ("pnpm vercel deploy", "deploy-vercel"),
     ("pnpm --silent dlx vercel deploy", "deploy-vercel"), ("npx -p vercel vercel deploy", "deploy-vercel"),
     ("npm exec -p vercel -- vercel deploy", "deploy-vercel"), ("yarn wrangler deploy", "deploy-wrangler"),

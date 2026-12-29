@@ -16,7 +16,7 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 | Uncommitted changes at the start (`ensure-run` makes one itself, in `.harness/config.yaml`) | Leave them alone: never stash, commit, reset or edit them. Lanes build in their own worktrees from the fetched base. Name the files in the report. |
 | Fewer than three frontier providers | Keep three seats; the rule of three providers does not apply. Fill the empty seats with other models of the usable providers, each resolved to its full model id first. No two seats may resolve to one id, and none to the Chairman's (`chairman-resolution.json`) or an alias of it. Print `Panel: <seats> (<n> provider(s))`. |
 | A voter fails and no other provider is left | Seat another model by the same rule. No distinct model left: park the step. |
-| The base requires no checks | Merge when every check on the head is green. The merge gate verifies it. A repo with no CI merges on the run's own checks and vote. |
+| The base requires no checks | Merge when every check on the head is green. The merge gate verifies it. A repo with no CI for pull requests merges on the run's own checks and vote, ten minutes after the PR last changed when it has other workflows. A PR that starts no workflow in a repo that has PR CI is parked for the owner. |
 | Pull request checks are red | Fix rounds as usual. Never merge red. |
 | Third send-back, review or fix cap reached, `team_charter.py review-cap` says escalate | Get the second opinion, then park the lane with the reason. The other lanes go on. |
 | `deploy.status: planned` in the end state | Build the production target as one of the steps, up to the pull request. The deploy itself parks. Do not ask before the next step. |

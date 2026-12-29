@@ -13,7 +13,8 @@ HOOK_INPUT=""
 [[ -n "$HOOK_INPUT" ]] || exit 0
 # Every lock says "lock" or "approve" and full auto is one exact command, so any other prompt ends here without starting python3.
 FULL_AUTO_TYPED=false
-[[ "$HOOK_INPUT" == *'"/dts2:fullauto'* ]] && FULL_AUTO_TYPED=true
+FULL_AUTO_PROMPT='"[[:space:]]*/[Dd][Tt][Ss]2:[Ff][Uu][Ll][Ll][Aa][Uu][Tt][Oo]'
+[[ "$HOOK_INPUT" =~ $FULL_AUTO_PROMPT ]] && FULL_AUTO_TYPED=true
 [[ "$FULL_AUTO_TYPED" == true || "$HOOK_INPUT" == *[Ll][Oo][Cc][Kk]* || "$HOOK_INPUT" == *[Aa][Pp][Pp][Rr][Oo][Vv]* ]] || exit 0
 # A lock needs a roadmap. Go to the project that has one: the session's project first, then the folder the session is in now, each
 # seen from its git root. Being set up is not asked for: setup writes the roadmap, and the owner may lock it, before its config.

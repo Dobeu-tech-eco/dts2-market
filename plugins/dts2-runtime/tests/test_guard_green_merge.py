@@ -102,18 +102,17 @@ class GreenMergeTests(unittest.TestCase):
         self.assertIn("not the PR head", str(self.decide(REST_MERGE + OTHER_SHA)))
         self.assertIn("not the PR head", str(self.decide(f"gh pr merge 7 --match-head-commit {OTHER_SHA}")))
 
-    def test_under_full_auto_a_rest_merge_with_a_merge_go_is_still_checked(self) -> None:
-        run_dir = self.repo / ".harness" / "runs" / "20260101-000000" / "step-1"
-        run_dir.mkdir(parents=True)
-        (run_dir / "merge-go.md").write_text(f"# Merge go\n\nVerified head: {SHA}\nBase: main {'c' * 40}\n", encoding="utf-8")
-        red = {"check_runs": [{"name": "test (3.12)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}]}
-        with mock.patch.object(guard, "authorized", return_value=None), mock.patch.object(guard, "standing_full_auto", return_value=True):
-            self.assertIn("pin the PR head", str(self.decide("gh api -X PUT repos/o/r/pulls/7/merge")))
-            self.assertIsNone(self.decide(REST_MERGE + SHA))
-            self.set_gh(files=[{"filename": "docs/ci.txt", "previous_filename": ".github/workflows/ci.yml"}])
-            self.assertIn("sensitive path", str(self.decide(REST_MERGE + SHA)))
-            self.set_gh(check_runs=red)
-            self.assertIn("not green", str(self.decide(REST_MERGE + SHA)))
+    def test_under_a_standing_approval_a_rest_merge_is_judged_like_gh_pr_merge(self) -> None:
+        with mock.patch.object(guard, "authorized", return_value=None), mock.patch("policy_gate.merge_refusal", return_value="red") as judged:
+            self.assertIsNone(self.decide(REST_MERGE + SHA), "a merge-go without a standing approval works as before")
+            judged.assert_not_called()
+            human = self.repo / ".claude" / "settings.local.json"
+            human.parent.mkdir(exist_ok=True)
+            for approvals_table, answer in (({"merge_policy": ["full-auto"]}, "red"), ({"merge_policy": ["auto-when-green"]}, "red"),
+                                            ({"merge_policy": ["full-auto"], "merge": ["7"]}, "None")):
+                human.write_text(json.dumps({"dts2_approvals": approvals_table}), encoding="utf-8")
+                self.assertIn(answer, str(self.decide(REST_MERGE + SHA)))
+            self.assertEqual(judged.call_args.args[0], ["pr", "merge", "7", "-R", "o/r", "--match-head-commit", SHA])
 
     def test_required_checks_must_all_be_green(self) -> None:
         cases: dict[str, dict[str, Any]] = {

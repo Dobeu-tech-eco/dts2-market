@@ -82,6 +82,10 @@ RELEASE_DENY: Final[tuple[str, ...]] = (
     "Bash(npm publish*)", "Bash(pnpm publish*)", "Bash(yarn publish*)", "Bash(yarn npm publish*)", "Bash(bun publish*)", "Bash(cargo publish*)",
     "Bash(twine upload*)", "Bash(uv publish*)", "Bash(gem push*)", "Bash(gh release create*)", "Bash(gh release delete*)",
     "Bash(terraform apply*)", "Bash(terraform destroy*)", "Bash(kubectl apply*)", "Bash(kubectl delete*)",
+    # the usual spellings with an option in front: `pnpm -r publish`, `terraform -chdir=infra apply`, `kubectl -n prod apply`
+    "Bash(npm * publish*)", "Bash(pnpm * publish*)", "Bash(yarn * publish*)", "Bash(cargo * publish*)", "Bash(gh * release create*)",
+    "Bash(terraform * apply*)", "Bash(terraform * destroy*)", "Bash(tofu apply*)", "Bash(tofu destroy*)", "Bash(tofu * apply*)",
+    "Bash(tofu * destroy*)", "Bash(kubectl * apply*)", "Bash(kubectl * delete*)",
 )
 SANDBOX_GRANT_KIND: Final[str] = "unsafe_no_sandbox"
 SANDBOX_GRANT_KEY: Final[str] = "sandbox-fallback"

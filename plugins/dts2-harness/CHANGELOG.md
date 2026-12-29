@@ -14,7 +14,7 @@ _Released 2026-12-29_
 `/dts2:fullauto` now works from setup to merge without stopping. Typing it once in a repo is the approval.
 
 ### Added
-- Full auto. The owner types `/dts2:fullauto`, and runs in that repo plan, build, review and merge green pull requests on their own, into the default branch too. `/dts2:fullauto status` shows it. `/dts2:fullauto off` ends it and puts the permission prompts back. Outside Claude Code the owner runs `approvals.py full-auto on` in a terminal. A worker, a one-shot `claude -p`, a session another agent started, or a file that came with the repo does not turn it on.
+- Full auto. The owner types `/dts2:fullauto`, and runs in that repo plan, build, review and merge green pull requests on their own, into the default branch too. `/dts2:fullauto status` shows it. `/dts2:fullauto off` ends it and puts the permission prompts back. Outside Claude Code the owner runs `approvals.py full-auto on` in a terminal. A worker, a one-shot `claude -p`, a session another agent started, or a file that came with the repo does not turn it on. It covers the repo's linked worktrees, and typing it through `claude remote-control` works.
 - `skills/autopilot/full-auto.md`: what a run does wherever another instruction says ask, confirm or wait.
 - PRIVACY.md lists everything the plugin stores and sends. LEGAL.md says the MIT License governs the software.
 
@@ -22,6 +22,7 @@ _Released 2026-12-29_
 - An unattended run may use every built-in tool, so an ordinary command such as `npm install` is no longer refused. Workers get the same. Force-push, `--admin`, deploy commands, `gh secret` and environment dumps stay refused, and a worker still cannot push or use `gh`.
 - A worker commits only: it is refused every push and every `gh` command, in any spelling.
 - The policy gate also refuses `vercel` with no sub-command, `vercel promote`, `redeploy`, `rollback` and `alias set`, `vc`, `wrangler rollback`, `wrangler pages deploy`, `wrangler versions deploy`, `supabase functions deploy`, and a deploy tool started through `pnpm`, `yarn` or `a package launcher -p`. An unattended run leaves package publishing, GitHub releases, `terraform apply` and `kubectl apply` to the owner.
+- Under full auto, a repo whose workflows never run for pull requests merges on the run's own tests and vote, and a session without admin rights reads the required checks from the branch.
 - A merge gate reads the old name of a renamed file, waits for workflow runs that have not reported yet, and refuses when a list of checks or files is cut off or cannot be read.
 - Under full auto a merge into a branch with no required checks needs every reported check to be green. A repo with no CI merges on the run's own checks and vote. Migrations are covered. Changes to CI workflows, settings, the policy file and `.env` files still wait for the owner.
 - Under full auto a machine whose OS sandbox cannot start runs without it and says so, instead of stopping.

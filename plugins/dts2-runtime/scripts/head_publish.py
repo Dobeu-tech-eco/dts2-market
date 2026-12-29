@@ -223,9 +223,7 @@ def full_auto_refusal(repo: Path, args: list[str]) -> list[str]:
     """No hook sees the `gh` this script starts, so under full auto it asks the policy gate itself: merge-go for this head, protected
     paths, every check."""
     import policy_gate  # noqa: PLC0415 - it imports the guard, and only this path needs it
-    policy: dict[str, Any] = policy_gate.load_policy()
-    rule: dict[str, Any] = next(r for r in policy["require_approval"] if r["id"] == "pr-merge")
-    refusal: str | None = policy_gate.standing_merge_refusal(policy, rule, ["gh", *args], repo)
+    refusal: str | None = policy_gate.merge_refusal(args, repo)
     return [] if refusal is None else [refusal]
 
 
@@ -241,11 +239,14 @@ def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None 
     if not facts["readable"]:
         return {"ok": False, "merged": False, "blockers": [f"cannot read PR {pr}; failing closed"]}
     prod: bool = deploys_production(repo) if production is None else production
+    gated: bool = full_auto(repo) and not is_human_approved("merge", pr, repo)
+    if gated and not facts["checks"]:
+        facts["has_ci"] = False  # the policy gate below tells "no CI" from "CI has not started"
     blockers: list[str] = merge_blockers(facts, default_branch, prod, pr, repo)
     if len(facts["checks"]) >= MAX_LISTED_CHECKS:
         blockers.append("100 or more checks are listed, so the list may be cut short")
     args: list[str] = ["pr", "merge", pr, "--merge", "--match-head-commit", str(facts["head"])]
-    if not blockers and full_auto(repo) and not is_human_approved("merge", pr, repo):
+    if not blockers and gated:
         blockers += full_auto_refusal(repo, args)
     if blockers:
         return {"ok": False, "merged": False, "blockers": blockers}

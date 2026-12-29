@@ -38,6 +38,10 @@ elif args[:1] == ["api"] and "/rules/branches/" in args[1]:
     out = cfg.get("rules")
 elif args[:1] == ["api"] and "/files" in args[1]:
     out = cfg.get("files", [{"filename": f["path"]} for f in (cfg.get("view") or {}).get("files") or []])
+elif args[:1] == ["api"] and "/actions/runs?event=" in args[1]:
+    out = cfg.get("pr_runs", {"total_count": 3})
+elif args[:1] == ["api"] and args[1].endswith("/pulls/42"):
+    out = cfg.get("pull", {"updated_at": "2020-01-01T00:00:00Z"})
 elif args[:1] == ["api"] and "/actions/runs" in args[1]:
     out = cfg.get("flow_runs", {"workflow_runs": []})
 elif args[:1] == ["api"] and args[1].endswith("/branches/main"):
@@ -135,13 +139,21 @@ class AutoMergePolicyTests(unittest.TestCase):
             runs = {"check_runs": [{"name": "test", "conclusion": "success"}, {"name": "e2e", "conclusion": conclusion}]}
             self.assertIn("e2e is not green", str(self.full_auto(check_runs=runs)), str(conclusion))
         self.assertIn("ci/x is not green", str(self.full_auto(status={"statuses": [{"context": "ci/x", "state": "pending"}]})))
+        # without admin rights the protection page answers 403; the branch itself names the required check
+        def needs(name: str) -> dict[str, Any]:
+            return {"protected": True, "protection": {"required_status_checks": {"contexts": [name]}}}
+        self.assertIsNone(self.full_auto(protection=None, branch=needs("test")))
+        self.assertIn("required check deploy is not green", str(self.full_auto(protection=None, branch=needs("deploy"))))
         renamed = [{"filename": "docs/old-ci.txt", "previous_filename": ".github/workflows/ci.yml"}]
         self.assertIn(".github/workflows/ci.yml", str(self.full_auto(files=renamed)))
         self.assertIn("deploy is not green", str(self.full_auto(flow_runs={"workflow_runs": [{"name": "deploy", "status": "queued"}]})))
         self.assertIn("cannot tell which checks", str(self.full_auto(rules={"message": "Server Error"})))
         self.assertIn("cannot tell which checks", str(self.full_auto(branch=["odd"])))
-        needs_test = {"protected": True, "protection": {"required_status_checks": {"contexts": ["test"]}}}
-        self.assertIn("cannot tell which checks", str(self.full_auto(branch=needs_test)))
+        self.assertIn("cannot tell which checks", str(self.full_auto(branch={"protected": True})))
+        queued = {"total_count": 101, "workflow_runs": [{"name": "a", "status": "completed", "conclusion": "success"}]}
+        self.assertIn("cannot read the workflow runs", str(self.full_auto(flow_runs=queued)))
+        broken = {"workflow_runs": [{"name": "ci", "status": "completed", "conclusion": "startup_failure"}]}
+        self.assertIn("ci is not green", str(self.full_auto(flow_runs=broken)))
         cut_off = {"total_count": 31, "statuses": [{"context": f"ci/{n}", "state": "success"} for n in range(30)]}
         self.assertIn("fails closed", str(self.full_auto(status=cut_off)))
 
@@ -150,6 +162,11 @@ class AutoMergePolicyTests(unittest.TestCase):
         ci = {"workflows": [{"path": ".github/workflows/ci.yml"}]}
         self.assertIn("no check has reported", str(self.full_auto(**none, workflows=ci)))
         self.assertIn("cannot tell whether", str(self.full_auto(**none)))
+        release = {"workflows": [{"path": ".github/workflows/release.yml", "state": "active"}]}
+        self.assertIsNone(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0}), "a release workflow never runs for a PR")
+        self.assertIn("no check has reported", str(self.full_auto(**none, workflows=release, pr_runs={"total_count": 0},
+                                                                  pull={"updated_at": "2999-01-01T00:00:00Z"})))
+        self.assertIsNone(self.full_auto(**none, workflows={"workflows": [{"path": ".github/workflows/ci.yml", "state": "disabled_manually"}]}))
         self.assertIsNone(self.full_auto(**none, workflows={"workflows": []}))
         self.assertIsNone(self.full_auto(**none, workflows={"workflows": [{"path": "dynamic/dependabot/dependabot-updates"}]}))
 
