@@ -62,7 +62,9 @@ POLICY_MIRRORS: Final[dict[str, tuple[str, ...]]] = {
     "deploy-fly": ("Bash(fly deploy*)", "Bash(flyctl deploy*)"),
     "deploy-netlify": ("Bash(netlify deploy*)", "Bash(ntl deploy*)"),
     "deploy-supabase": ("Bash(supabase db push*)",),
-    "deploy-vercel-bare": ("Bash(vercel)", "Bash(vercel --yes*)", "Bash(vc)", "Bash(vc --yes*)", "Bash(vc deploy*)", "Bash(vc --prod*)"),
+    "deploy-vercel-bare": ("Bash(vercel)", "Bash(vercel --yes*)", "Bash(vc)", "Bash(vc --yes*)", "Bash(vc deploy*)", "Bash(vc --prod*)",
+                           "Bash(vercel promote*)", "Bash(vercel redeploy*)", "Bash(vercel rollback*)"),
+    "deploy-wrangler-rollback": ("Bash(wrangler rollback*)",),
     "deploy-supabase-functions": ("Bash(supabase functions deploy*)",),
     "deploy-wrangler-pages": ("Bash(wrangler pages deploy*)",),
     "deploy-wrangler-pages-publish": ("Bash(wrangler pages publish*)",),
@@ -315,7 +317,8 @@ def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback:
 
 def remove_profile(cwd: Path) -> bool:
     """Put Claude Code's permission prompts back in this repo: take `dontAsk`, the profile's allow rules and a sandbox block this
-    harness turned off out of the local settings, after a backup. The deny rules and any other setting stay. True when it changed."""
+    harness turned off out of the local settings, after a backup. `RELEASE_DENY` goes too: with the owner there, Claude Code asks
+    about those. The other deny rules and any other setting stay. True when it changed."""
     target: Path = settings_path("local", cwd, Path.home())
     settings: dict[str, Any] = load_json_object(target, missing_ok=True)
     permissions: Any = settings.get("permissions")
@@ -324,6 +327,8 @@ def remove_profile(cwd: Path) -> bool:
         return False
     kept: list[Any] = [rule for rule in permissions.get("allow") or [] if rule not in profile["allow"]]
     after: dict[str, Any] = {key: value for key, value in permissions.items() if key not in ("defaultMode", "allow")}
+    if isinstance(after.get("deny"), list):
+        after["deny"] = [rule for rule in after["deny"] if rule not in RELEASE_DENY]
     changed: dict[str, Any] = {**settings, "permissions": {**after, **({"allow": kept} if kept else {})}}
     record: Path | None = restorable_record(cwd, target)
     if record is not None and isinstance(settings.get("sandbox"), dict) and is_relaxed(settings["sandbox"]):

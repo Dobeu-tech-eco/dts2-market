@@ -44,6 +44,9 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
     ("npm exec -- fly deploy", "deploy-fly"), ("netlify deploy --prod", "deploy-netlify"), ("supabase db push", "deploy-supabase"),
     ("gh secret set A", "gh-secret"), ("gh -R o/r secret list", "gh-secret"), ("vercel env pull", "vercel-env"),
     ("vercel", "deploy-vercel-bare"), ("vercel --yes", "deploy-vercel-bare"), ("vercel ./app", "deploy-vercel-bare"),
+    ("vercel app", "deploy-vercel-bare"), ("vercel --cwd app", "deploy-vercel-bare"), ("npx vercel@latest --yes", "deploy-vercel-bare"),
+    ("vercel promote x", "deploy-vercel-bare"), ("vercel rollback", "deploy-vercel-bare"), ("vercel alias set a b", "deploy-vercel-bare"),
+    ("npx wrangler@4 deploy", "deploy-wrangler"), ("wrangler rollback", "deploy-wrangler-rollback"),
     ("vc --prod", "deploy-vercel-prod"), ("vc deploy", "deploy-vercel"), ("pnpm vercel deploy", "deploy-vercel"),
     ("pnpm --silent dlx vercel deploy", "deploy-vercel"), ("npx -p vercel vercel deploy", "deploy-vercel"),
     ("npm exec -p vercel -- vercel deploy", "deploy-vercel"), ("yarn wrangler deploy", "deploy-wrangler"),
@@ -56,7 +59,7 @@ BYPASS_DENIED: Final[tuple[tuple[str, str], ...]] = (
 ALLOWED: Final[tuple[str, ...]] = (
     "git push -u origin feat", "git push origin feat", "git status", "git commit -m 'git push --force'", "echo git push -f",
     "grep -r 'git push -f' docs", "printenv HOME", "env FOO=1 python3 x.py", "env -i gh pr list", "gh pr create --title t --body '$B'",
-    "vercel --version", "vercel ls", "npx vercel inspect x", "pnpm install", "pnpm add vercel", "npm install -D wrangler", "yarn", "npx -y prettier .",
+    "vercel --version", "vercel ls", "vercel dev", "vercel --cwd app build", "vercel alias ls", "npx vercel@latest logs", "yarn vercel ls", "npx wrangler@4 dev", "npx vercel inspect x", "pnpm install", "pnpm add vercel", "npm install -D wrangler", "yarn", "npx -y prettier .",
     "gh pr view 3", "vercel logs", "git push --follow-tags origin feat", "SHA=$(git rev-parse HEAD)", "python3 -m unittest",
     "git log --oneline | head", "wrangler dev", "supabase db diff", "git add src/a.py", "ls && pwd",
 )

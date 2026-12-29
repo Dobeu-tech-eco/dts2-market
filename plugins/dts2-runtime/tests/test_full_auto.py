@@ -179,6 +179,7 @@ class MergeTests(FullAutoCase):
         self.assertTrue(approvals.grant(self.repo, "merge_policy", approvals.FULL_AUTO))
         unattended.apply("local", self.repo, self.repo, dry_run=False, sandbox_fallback="bwrap exit 1")
         on = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertTrue(set(unattended.RELEASE_DENY) <= set(on["permissions"]["deny"]), "an unattended run leaves publishing to the owner")
         self.assertEqual((on["permissions"]["defaultMode"], on["sandbox"]["enabled"]), ("dontAsk", False))
         with patch.object(unattended.Path, "home", return_value=self.repo):
             self.assertIn("asks for permission here again", approvals.full_auto_command(self.repo, "off")[1])
@@ -186,6 +187,7 @@ class MergeTests(FullAutoCase):
         self.assertEqual((off["permissions"]["allow"], off["model"]), (["Bash(make *)"], "x"))
         self.assertIn("Read(secret)", off["permissions"]["deny"])
         self.assertIn("Bash(gh secret*)", off["permissions"]["deny"])
+        self.assertFalse(set(unattended.RELEASE_DENY) & set(off["permissions"]["deny"]), "with the owner there, publishing is asked about")
         self.assertNotIn("defaultMode", off["permissions"])
         self.assertNotIn("sandbox", off)
         self.assertFalse(unattended.remove_profile(self.repo))

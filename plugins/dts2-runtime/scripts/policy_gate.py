@@ -136,6 +136,13 @@ def bare_env_variant(words: list[str], valued: bool) -> bool:
     return False
 
 
+def tool_name(word: str) -> str:
+    """The tool a command word names: no folder, no `@version` (`npx vercel@latest`), aliases resolved."""
+    name: str = Path(word).name
+    name = name[:name.index("@")] if name.find("@") > 0 else name
+    return ALIASES.get(name, name)
+
+
 def unwrap_runner(words: list[str]) -> list[str]:
     """`npx vercel deploy`, `pnpm dlx wrangler deploy`, `npm exec -- fly deploy` run the tool that follows."""
     if not words:
@@ -148,7 +155,7 @@ def unwrap_runner(words: list[str]) -> list[str]:
     at: int = skip_flags(words, 1)
     if at < len(words) and words[at] in RUNNER_VERBS:
         return words[skip_runner_flags(words, at + 1):]
-    if at < len(words) and head != "npm" and ALIASES.get(words[at], words[at]) in DEPLOY_TOOLS:  # `pnpm vercel deploy` runs the local one
+    if at < len(words) and head != "npm" and tool_name(words[at]) in DEPLOY_TOOLS:  # `pnpm vercel deploy` runs the local one
         return words[at:]
     return words
 
@@ -265,7 +272,7 @@ def tool_view(words: list[str]) -> tuple[str, list[str], list[str]] | None:
     words = unwrap_runner(words)
     if not words:
         return None
-    name: str = ALIASES.get(Path(words[0]).name, Path(words[0]).name)
+    name: str = tool_name(words[0])
     if name == "git":
         sub, args, _ = guard.git_subcommand(words)
         if sub is None:
@@ -279,7 +286,7 @@ def sub_slack(words: list[str]) -> int:
     """How far from the front a sub-command may start: git and gh already skip their global options, so it starts first; any other
     tool may put value-taking flags before it (`vercel --token x --scope y env`), so each leading `--name value` buys one position."""
     words = unwrap_runner(words)
-    if not words or ALIASES.get(Path(words[0]).name, Path(words[0]).name) in ("git", "gh"):
+    if not words or tool_name(words[0]) in ("git", "gh"):
         return 0
     slack: int = 0
     i: int = 1
@@ -312,9 +319,8 @@ def rule_matches(rule: dict[str, Any], words: list[str]) -> bool:
     if view is None or view[0] not in rule.get("cmd", []):
         return False
     _, positionals, flags = view
-    if rule.get("no_sub"):  # the tool run with no sub-command, at most a folder: `vercel`, `vercel --yes`, `vercel ./app`
-        folder: bool = not positionals or positionals[0].startswith((".", "/", "~"))
-        return folder and not any(flag in rule.get("reads", []) for flag in flags)
+    if rule.get("allow"):  # every use of the tool but these sub-commands and flags: `vercel`, `vercel --yes`, `vercel ./app`, `vercel promote x`
+        return not any(word in rule["allow"] for word in (*positionals, *flags))
     if rule.get("sub") and not has_sequence(positionals, rule["sub"], sub_slack(words)):
         return False
     if not (rule.get("flags") or rule.get("short_flags") or rule.get("plus_refspec")):

@@ -14,6 +14,7 @@
       "Bash(netlify deploy*)", "Bash(ntl deploy*)",
       "Bash(supabase db push*)",
       "Bash(vercel)", "Bash(vercel --yes*)", "Bash(vc)", "Bash(vc --yes*)", "Bash(vc deploy*)", "Bash(vc --prod*)",
+      "Bash(vercel promote*)", "Bash(vercel redeploy*)", "Bash(vercel rollback*)", "Bash(wrangler rollback*)",
       "Bash(supabase functions deploy*)", "Bash(wrangler pages deploy*)", "Bash(wrangler pages publish*)", "Bash(wrangler versions deploy*)",
       "Bash(npm publish*)", "Bash(pnpm publish*)", "Bash(yarn publish*)", "Bash(yarn npm publish*)", "Bash(bun publish*)", "Bash(cargo publish*)",
       "Bash(twine upload*)", "Bash(uv publish*)", "Bash(gem push*)", "Bash(gh release create*)", "Bash(gh release delete*)",
