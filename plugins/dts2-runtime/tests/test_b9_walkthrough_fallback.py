@@ -50,7 +50,7 @@ class UrlTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
-    def test_allowlist_and_sandbox_come_from_config(self) -> None:
+    def test_allowlist_comes_from_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             self.assertEqual(wf.read_allowlist(repo), ())
@@ -58,10 +58,6 @@ class ConfigTests(unittest.TestCase):
             (repo / ".harness" / "config.yaml").write_text(
                 "walkthrough:\n  allowed_hosts: app.example.com, *.preview.example.com  # prod and previews\n", encoding="utf-8")
             self.assertEqual(wf.read_allowlist(repo), ("app.example.com", "*.preview.example.com"))
-            self.assertIsNone(wf.sandbox_problem(repo))
-            (repo / ".harness" / "config.yaml").write_text("sandbox:\n  enabled: false\nwalkthrough:\n  allowed_hosts: a.com\n",
-                                                          encoding="utf-8")
-            self.assertIn("sandbox", wf.sandbox_problem(repo) or "")
 
 
 def fake_driver(url: str, shot: Path, allow: tuple[str, ...]) -> dict[str, Any]:
@@ -92,12 +88,11 @@ class RunTests(unittest.TestCase):
         self.assertIn("![", section)
         self.assertIn(result["screens"][0]["file"], section)
 
-    def test_sandbox_off_skips_without_touching_anything(self) -> None:
-        self.config("sandbox:\n  enabled: false\nwalkthrough:\n  allowed_hosts: app.example.com\n")
-        result = wf.run_walkthrough(self.repo, ["https://app.example.com/"], self.out, driver=fake_driver)
-        self.assertFalse(result["ok"])
-        self.assertIn("sandbox", result["skipped"])
-        self.assertFalse(self.out.exists())
+    def test_a_sandbox_that_is_off_does_not_skip_the_walkthrough(self) -> None:
+        for block in ("", "sandbox:\n  enabled: false\n"):
+            self.config(block + "walkthrough:\n  allowed_hosts: app.example.com\n")
+            result = wf.run_walkthrough(self.repo, ["https://app.example.com/"], self.out, driver=fake_driver)
+            self.assertTrue(result["ok"], result)
 
     def test_no_allowlist_skips(self) -> None:
         result = wf.run_walkthrough(self.repo, ["https://app.example.com/"], self.out, driver=fake_driver)
