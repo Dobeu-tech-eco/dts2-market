@@ -318,6 +318,7 @@ class LockTests(unittest.TestCase):
         self.assertEqual((code, buffer.getvalue()), (0, ""))
         self.assertEqual(attempts, [state_io.INTAKE_REL], "quick: one try for the lock")
         self.assertEqual(sleeps, [state_io.LOCK_WAIT_SEC], "quick: one short wait, not the CLI's retries")
+        self.assertLess(sum(sleeps), 1.0, "a prompt never waits a second for the lock")
         self.assertEqual(intake.load_items(self.root), [])
 
     def test_cli_add_keeps_default_lock_retries(self) -> None:

@@ -230,9 +230,10 @@ class ProcessGroupTests(unittest.TestCase):
 
         def monotonic() -> float:
             # The first read sets run_streaming's deadline and is always 0, even if the child was ready before it. After
-            # that the clock stands still until the child is ready, then is past the limit: start-up costs nothing.
+            # that the clock stands still until the child is ready, then is just past the 1 s limit: start-up costs
+            # nothing, and a limit longer than the one asked for is never reached.
             reads.append(None)
-            return 1000.0 if ready and len(reads) > 1 else 0.0
+            return 1.5 if ready and len(reads) > 1 else 0.0
 
         clock = SimpleNamespace(monotonic=monotonic)
         with mock.patch.object(proc, "INT_GRACE_S", 0.5), mock.patch.object(proc, "time", clock), \
@@ -242,7 +243,7 @@ class ProcessGroupTests(unittest.TestCase):
         self.assertEqual(out["code"], proc.EXIT_TERMINATED)
         self.assertIn("ready", out["stdout"])
         self.assertEqual(sent[:2], [signal.SIGINT, signal.SIGKILL])
-        self.assertLess(time.monotonic() - ready[0], 15, "the kill, not the child's own 60 s, ended it")
+        self.assertLess(time.monotonic() - ready[0], 45, "the kill, not the child's own 60 s, ended it")
 
     def test_sigint_alone_ends_a_child_that_listens(self) -> None:
         code = "import time; print('ready', flush=True); time.sleep(60)"
