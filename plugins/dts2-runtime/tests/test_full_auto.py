@@ -264,6 +264,21 @@ class MergeTests(FullAutoCase):
         self.assertIn("asks for permission here again", line)
         self.assertIn(".claude/settings.json", line, "the owner learns that a file the team shares changed")
 
+    def test_off_works_in_a_fresh_clone_that_has_only_the_shared_settings(self) -> None:
+        unattended.apply("project", self.repo, self.repo.parent, False)
+        self.assertFalse((self.repo / ".claude" / "settings.local.json").exists())
+        line = approvals.turn_off_full_auto(self.repo)
+        self.assertNotIn("defaultMode", json.loads((self.repo / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"])
+        self.assertIn("asks for permission here again", line)
+        self.assertNotIn("did not write", line)
+
+    def test_off_names_the_shared_file_also_when_a_mode_of_the_persons_own_stays(self) -> None:
+        unattended.apply("project", self.repo, self.repo.parent, False)
+        (self.repo / ".claude" / "settings.local.json").write_text(json.dumps({"permissions": {"defaultMode": "bypassPermissions"}}), encoding="utf-8")
+        line = approvals.turn_off_full_auto(self.repo)
+        self.assertIn("bypassPermissions", line)
+        self.assertIn("commit that change", line)
+
     def test_off_leaves_a_mode_the_team_chose_in_the_shared_settings(self) -> None:
         shared = self.repo / ".claude" / "settings.json"
         shared.parent.mkdir(exist_ok=True)

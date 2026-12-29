@@ -272,7 +272,8 @@ FULL_AUTO_NESTED: Final[str] = (
 
 def turn_off_full_auto(repo: Path) -> str:
     """Take the approval back and put the permission prompts back; the line to show."""
-    places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo), *linked_checkouts(repo))) if human_marker_path(place).exists()]
+    places: list[Path] = [place for place in dict.fromkeys((repo, main_checkout(repo), *linked_checkouts(repo)))
+                          if human_marker_path(place).exists() or human_marker_path(place).with_name("settings.json").exists()]
     failed: list[Path] = [place for place in places if not revoke(place, MERGE_POLICY_KIND, FULL_AUTO)]
     import unattended  # noqa: PLC0415 - it imports this module, and only `off` needs it
     changed: list[Path] = []
@@ -289,8 +290,8 @@ def turn_off_full_auto(repo: Path) -> str:
         return f"dts2: full auto is off for this repo, but {by_hand} could not be changed; check `{APPROVALS_KEY}`, `permissions` and `sandbox` there by hand"
     line: str = "dts2: full auto is off for this repo"
     if mode := unattended.prompts_off_by(repo):
-        return f"{line}. Its settings still have `defaultMode: {mode}`, which dts2 did not write, so Claude Code does not ask for permission here"
-    if changed:
+        line += f". Its settings still have `defaultMode: {mode}`, which dts2 did not write, so Claude Code does not ask for permission here"
+    elif changed:
         line += ", and Claude Code asks for permission here again"
     if any(path.name == "settings.json" for path in changed):
         line += ". The unattended profile was also in .claude/settings.json, which the repo shares, so commit that change"

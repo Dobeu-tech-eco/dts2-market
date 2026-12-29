@@ -436,6 +436,11 @@ class EverydayTests(GateCase):
             with self.subTest(command=command):
                 self.assertEqual(self.judge(command), "")
 
+    def test_a_push_that_asks_git_for_the_current_branch_passes(self) -> None:
+        for command in ('git push -u origin "$(git branch --show-current)"', 'git push origin "$(git rev-parse --abbrev-ref HEAD)"'):
+            with self.subTest(command=command):
+                self.assertEqual(self.judge(command), "")
+
     def test_ways_around_stay_refused(self) -> None:
         for command in REFUSED:
             with self.subTest(command=command):

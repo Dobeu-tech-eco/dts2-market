@@ -7,6 +7,13 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.1.1]
+
+_Released 2026-12-29_
+
+### Fixed
+- `/dts2:fullauto off` also works in a fresh clone that has only the shared `.claude/settings.json`, and always says when that file changed.
+
 ## [7.1.0]
 
 _Released 2026-12-29_

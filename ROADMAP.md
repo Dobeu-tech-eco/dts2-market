@@ -16,7 +16,6 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 
 | Item | Why |
 |---|---|
-| One command that puts a repo's old permission settings back | Runs leave the unattended settings on, on purpose. Undoing them means restoring the backup by hand. |
 | A shorter first setup | The full interview is a lot to ask before the first result. |
 | Offer setup before the optional Composio question in `/dts2:go` | A new repo is asked about an add-on first. |
 | Ask before setup installs the code review skill | It is the one thing setup installs before you answer anything. |
@@ -48,7 +47,6 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 
 | Item | Why |
 |---|---|
-| Accept `git push -u origin "$(git branch --show-current)"` | The guard refuses it today, and agents write it often. |
 | Allow the first push to a remote with no branches | A person has to do it by hand today. |
 | One user setting that keeps the check and fleet hooks to repos that use `dts2` | Today you switch them off repo by repo. |
 
