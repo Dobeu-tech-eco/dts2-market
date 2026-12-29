@@ -287,6 +287,17 @@ class MergeTests(FullAutoCase):
         self.assertEqual(approvals.full_auto_command(sub, "off")[0], 0)
         self.assertFalse(approvals.full_auto(self.repo))
 
+    def test_the_terminal_command_in_a_subfolder_writes_at_the_top_of_a_repo_with_no_harness_folder(self) -> None:
+        bare = self.repo.parent / "bare"
+        sub = bare / "apps" / "api"
+        sub.mkdir(parents=True)
+        subprocess.run(["git", "-C", str(bare), "init", "-q"], check=True)
+        terminal = io.StringIO()
+        terminal.readline = lambda: "yes\n"  # type: ignore[method-assign,misc]
+        self.assertEqual(approvals.full_auto_command(sub, "on", terminal)[0], 0)
+        self.assertTrue(approvals.full_auto(bare))
+        self.assertFalse((sub / ".claude").exists())
+
     def test_off_removes_the_allow_rules_when_one_deny_rule_is_gone(self) -> None:
         path = self.repo / ".claude" / "settings.local.json"
         path.parent.mkdir(exist_ok=True)

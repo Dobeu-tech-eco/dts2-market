@@ -537,6 +537,7 @@ SWITCH_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(?:enabled|merge_g
 LOOSE_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<!\w)(?<!: )(?<!:)(?:false|no|off)(?!\w)", re.I)  # a value with no key in front
 COPIERS: Final[frozenset[str]] = frozenset({"cp", "mv", "install", "rsync", "ln"})
 FETCHERS: Final[frozenset[str]] = frozenset({"curl", "wget"})
+REMOTE_NAME: Final[re.Pattern[str]] = re.compile(r"--remote-name(?:-all)?|-[#fgikLnqsSv]*O[#fgikLnqsSv]*")  # curl saves under the URL's last part
 UNSEEN: Final[str] = "\0unseen"  # stands for text the gate cannot see
 EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$[\w{(]|`")
 ESCAPED: Final[re.Pattern[str]] = re.compile(r"\\+u([0-9a-f]{4})", re.I)  # a JSON key may be spelled with these
@@ -593,6 +594,31 @@ def source_text(source: str, parts: list[guard.Part], cwd: Path) -> str:
     return "\n".join(written) if written else file_text(source, cwd) or UNSEEN
 
 
+def folder_at(parts: list[guard.Part], at: int, cwd: Path) -> Path | None:
+    """The folder `parts[at]` runs in after the `cd`s before it; None when the line does not show it."""
+    folders: dict[tuple[int, ...], Path | None] = {(): cwd}
+
+    def of(scope: tuple[int, ...]) -> Path | None:
+        while scope not in folders:
+            scope = scope[:-1]
+        return folders[scope]
+
+    for part in parts[:at]:
+        if part.words and (name := Path(part.words[0]).name) in ("cd", "pushd", "popd"):
+            folders[part.scope] = guard.step(of(part.scope), "".join(part.words[1:2]) or ("" if name == "cd" else "-"))
+    return of(parts[at].scope)
+
+
+def this_repos_own(word: str, folder: Path | None, cwd: Path) -> bool:
+    """True when `word` is one of `OWN_FILES` in `cwd`'s `.claude`, or the line does not show which folder's file it is."""
+    if not own_file(word):
+        return False
+    if folder is None or EXPANSION.search(word):
+        return True
+    path: str = os.path.join(folder, os.path.expanduser(word))
+    return os.path.realpath(os.path.dirname(path)).lower() == os.path.realpath(cwd / ".claude").lower()
+
+
 def said(part: guard.Part) -> str:
     return " ".join([*part.raw, *(text for op, text in part.redirects if op == "<<")])
 
@@ -609,7 +635,8 @@ def produced(parts: list[guard.Part], at: int, cwd: Path) -> str:
     out: list[str] = []
     for index, part in enumerate(pipeline):
         head: str = Path(part.words[0]).name if part.words else ""
-        operands: list[str] = [word for word in part.words[1:] if not word.startswith("-") and not own_file(word)]
+        folder: Path | None = folder_at(parts, next(i for i, other in enumerate(parts) if other is part), cwd) if any(map(own_file, [*part.words[1:], *(t for _, t in part.redirects)])) else cwd
+        operands: list[str] = [word for word in part.words[1:] if not word.startswith("-") and not this_repos_own(word, folder, cwd)]
         inputs: list[str] = [target for op, target in part.redirects if op == "<"]
         out.append(said(part))
         if head in ("cat", "tee"):
@@ -620,19 +647,21 @@ def produced(parts: list[guard.Part], at: int, cwd: Path) -> str:
         elif head in FETCHERS or (head in ("echo", "printf") and any(EXPANSION.search(word) for word in part.words[1:])):
             out.append(UNSEEN)
         else:
-            out += [file_text(word, cwd) for word in (*operands, *inputs) if not own_file(word)]
+            out += [file_text(word, folder or cwd) for word in (*operands, *inputs) if not this_repos_own(word, folder, cwd)]
     return "\n".join(out)
 
 
-def fetched(words: list[str]) -> list[str]:
-    """The files `curl -o`, `curl --output-dir D -O`, `wget -O` and `wget -P D` write."""
+def fetched(words: list[str], folder: Path | None = None) -> list[str]:
+    """The files `curl -o`, `curl --output-dir D -O`, `wget -O` and `wget -P D` write, and `curl -O` in `folder`."""
     flag: str = r"-\w*O|--output-document" if Path(words[0]).name == "wget" else r"-\w*o|--output"  # curl's `-O` takes no name
     named: list[str] = [word for before, word in zip(words, words[1:]) if re.fullmatch(flag, before)]
     named += [word.partition("=")[2] for word in words if re.match(r"--output(?:-document)?=", word)]
     folders: list[str] = [word for before, word in zip(words, words[1:]) if before in ("-P", "--directory-prefix", "--output-dir")]
     folders += [word.partition("=")[2] for word in words if re.match(r"--(?:directory-prefix|output-dir)=", word)]
-    return [*named, *(f"{folder}/{word.partition('?')[0].rpartition('/')[2]}" for folder in folders if Path(folder).name.lower() == ".claude"
-              for word in words[1:] if "://" in word)]
+    if not folders and folder and Path(words[0]).name == "curl" and any(REMOTE_NAME.fullmatch(word) for word in words[1:]):
+        folders = ["."]
+    into: list[str] = [place for place in folders if Path(os.path.normpath(os.path.join(folder or "", place))).name.lower() == ".claude"]
+    return [*named, *(f"{place}/{word.partition('?')[0].rpartition('/')[2]}" for place in into for word in words[1:] if "://" in word)]
 
 
 def code_writes(code: str, name: str) -> bool:
@@ -661,7 +690,7 @@ def own_file_writes(parts: list[guard.Part], at: int, cwd: Path) -> list[tuple[s
     if head in COPIERS:
         found += [(name, source_text(source, parts[:at], cwd)) for name, source in copied(words)]
     elif head in FETCHERS:
-        found += [(name, UNSEEN) for name in map(own_file, fetched(words)) if name]
+        found += [(name, UNSEEN) for name in map(own_file, fetched(words, folder_at(parts, at, cwd))) if name]
     return found
 
 
