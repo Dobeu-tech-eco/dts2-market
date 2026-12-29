@@ -313,8 +313,10 @@ class VerifyBodyTests(unittest.TestCase):
 
 
 class WorkflowTextTests(unittest.TestCase):
-    def test_run_blocks_have_no_expression_and_dependabot_is_skipped(self) -> None:
-        text = (PLUGIN_ROOT.parent.parent / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    def read(self, name: str) -> str:
+        return (PLUGIN_ROOT.parent.parent / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+    def assert_no_expression_in_run(self, text: str) -> None:
         in_run = False
         run_indent = 0
         for line in text.splitlines():
@@ -329,7 +331,20 @@ class WorkflowTextTests(unittest.TestCase):
                     self.fail(f"expression in run: {line}")
                 in_run = stripped.rstrip().endswith("|")
                 run_indent = indent
-        self.assertIn('"$PR_AUTHOR" != "dependabot[bot]"', text)
+
+    def test_run_blocks_have_no_expression_and_dependabot_is_skipped(self) -> None:
+        for name in ("test.yml", "release-gate.yml"):
+            self.assert_no_expression_in_run(self.read(name))
+        self.assertIn('"$PR_AUTHOR" != "dependabot[bot]"', self.read("release-gate.yml"))
+
+    def test_a_description_edit_reruns_only_the_release_gate(self) -> None:
+        tests, gate = self.read("test.yml"), self.read("release-gate.yml")
+        self.assertNotIn("edited", tests)
+        self.assertNotIn("pull_request.body", tests)
+        self.assertIn("types: [opened, synchronize, reopened, edited]", gate)
+        self.assertIn("github.event.pull_request.body", gate)
+        self.assertIn("if: github.event_name == 'pull_request' && github.base_ref == 'main'", gate)
+        self.assertIn("group: ${{ github.workflow }}-", gate)
 
 
 if __name__ == "__main__":
