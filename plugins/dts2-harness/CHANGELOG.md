@@ -36,6 +36,10 @@ _Released 2026-12-29_
 - The licence's copyright line names the original repository.
 
 ### Fixed
+- An OS sandbox that an older version set in the shared `.claude/settings.json` no longer stops a run. A session start turns it off in `.claude/settings.local.json`, so no tracked file changes.
+- `/dts2:fullauto off` also takes the unattended profile out of the shared `.claude/settings.json`, and says so. A permission mode the team chose itself stays, and the message names it.
+- `approvals.py full-auto on` in a subfolder is written at the top of the repo, also before setup has run there.
+- The policy gate judges a file named like the approvals file by the folder it is in, not by its name alone.
 - The lock that parallel lanes share is never moved while someone holds it, so two callers can no longer hold it at once after an old lock is cleared.
 - Runs merge into the default branch when the remote has no `dev` branch.
 - `/dts2:setup` puts the operations notes in `docs/ops/`, and its CI installs pytest when the tests use it. A Python project's `pip install -e .` keeps working after setup.
