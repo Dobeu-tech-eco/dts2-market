@@ -9,6 +9,10 @@ file, or `grant()` in this script writes it for one of the entry points below:
 
 `merge_policy: ["auto-when-green"]` is a standing grant: the policy gate then lets a direct `gh pr merge <n> --merge --match-head-commit <sha>`
 through without a per-PR entry once the required checks are green (see policy_gate.py for the conditions).
+`merge_policy: ["full-auto"]` is the wider standing grant for unattended work. It covers the same merge, and also a base with no
+required checks (then every check on the head must be green), the default branch and migrations. The owner gives it by typing
+`/dts2:fullauto` in Claude Code (the UserPromptSubmit hook writes it) or by running `approvals.py full-auto on` in their own
+terminal. `/dts2:fullauto off` or `approvals.py full-auto off` takes it back.
 A `roadmap` entry is the 12-character scope key printed by `roadmap.py status`. No lock, by any route below, is granted until
 the setup gap pass has run for that key and no gap is open (`gap_research.py <repo> pass`; see `gap_research.lock_block`).
 Two ways in, both on the person's own input:
@@ -34,6 +38,7 @@ import json
 import io
 import os
 import re
+import subprocess
 import tempfile
 import sys
 import time
@@ -50,6 +55,7 @@ APPROVALS_KEY: Final[str] = "dts2_approvals"
 KINDS: Final[tuple[str, ...]] = ("recorded_yes", "unsafe_no_sandbox", "blocked_pr_done", "lane_override", "merge", "merge_policy", "roadmap")
 MERGE_POLICY_KIND: Final[str] = "merge_policy"
 AUTO_WHEN_GREEN: Final[str] = "auto-when-green"
+FULL_AUTO: Final[str] = "full-auto"
 ACTOR_HUMAN: Final[str] = "human"
 ACTOR_AGENT_PREFIX: Final[str] = "agent:"
 SESSION_VAR: Final[str] = "CLAUDE_CODE_SESSION_ID"
@@ -108,9 +114,14 @@ def is_human_approved(kind: str, key: str, repo: Path | None = None) -> bool:
 
 
 def standing_auto_merge(repo: Path | None = None) -> bool:
-    """True when the person's standing grant `"merge_policy": ["auto-when-green"]` is in the human file. It lets the agent merge
-    directly, pinned to one exact head sha, once the required checks are green (GitHub auto-merge is never armed)."""
-    return is_human_approved(MERGE_POLICY_KIND, AUTO_WHEN_GREEN, repo)
+    """True when a standing grant of the person (`"merge_policy": ["auto-when-green"]` or `["full-auto"]`) is in the human file. It lets
+    the agent merge directly, pinned to one exact head sha, once the checks are green (GitHub auto-merge is never armed)."""
+    return is_human_approved(MERGE_POLICY_KIND, AUTO_WHEN_GREEN, repo) or full_auto(repo)
+
+
+def full_auto(repo: Path | None = None) -> bool:
+    """True when the person turned full auto on for this repo: a run then merges on its own, the default branch included."""
+    return is_human_approved(MERGE_POLICY_KIND, FULL_AUTO, repo)
 
 
 def actor_label(session_id: str | None = None) -> str:
@@ -195,6 +206,32 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
         keys.append(str(key))
     table[kind] = keys
     data[APPROVALS_KEY] = table
+    if not write_table(path, data, existed):
+        return False
+    record_actor(kind, str(key), ACTOR_HUMAN, repo)
+    return True
+
+
+def revoke(repo: Path, kind: str, key: str) -> bool:
+    """Take `key` out of `kind` in the human file. True when it is not there afterwards. Anyone may take an approval back."""
+    check_kind(kind)
+    path: Path = human_marker_path(repo)
+    try:
+        data: Any = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+    table: Any = data.get(APPROVALS_KEY) if isinstance(data, dict) else None
+    keys: Any = table.get(kind) if isinstance(table, dict) else None
+    if not isinstance(keys, list) or str(key) not in [str(k) for k in keys]:
+        return True
+    table[kind] = [k for k in keys if str(k) != str(key)]
+    return write_table(path, data, True)
+
+
+def write_table(path: Path, data: dict[str, Any], existed: bool) -> bool:
+    """Replace the human file with `data` in one step, after a private backup of the old one. False when it cannot be written."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if existed:
         try:
@@ -209,8 +246,88 @@ def grant(repo: Path, kind: str, key: str, agent_lock: bool = False) -> bool:
     except OSError:
         Path(tmp).unlink(missing_ok=True)
         return False
-    record_actor(kind, str(key), ACTOR_HUMAN, repo)
     return True
+
+
+FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"^\s*/dts2:fullauto(?![\w-])(?:\s+(\S+))?", re.IGNORECASE)
+FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke"})
+FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help"})
+PS_TIMEOUT_S: Final[int] = 3
+CLAUDE_PROCESS: Final[str] = "claude"
+FULL_AUTO_ON: Final[str] = (
+    "dts2: full auto is on for this repo, because the owner typed /dts2:fullauto. Do not ask for a plan, merge or default-branch approval: "
+    "merge each pull request yourself once every check on it is green. The hard stops still apply. The owner ends it with /dts2:fullauto off")
+FULL_AUTO_NESTED: Final[str] = (
+    "dts2: full auto was not turned on, because another agent started this session. The owner types /dts2:fullauto, or runs "
+    "`approvals.py full-auto on` in their own terminal")
+
+
+def started_by_agent() -> bool:
+    """True when this session's Claude Code runs under another one: two `claude` processes above this hook. A prompt an agent passes
+    to `claude -p` is not the owner's typing. False where `ps` is missing."""
+    try:
+        done = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,comm="], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    parents: dict[int, tuple[int, str]] = {}
+    for row in done.stdout.splitlines():
+        fields: list[str] = row.split(None, 2)
+        if len(fields) == 3 and fields[0].isdigit() and fields[1].isdigit():
+            parents[int(fields[0])] = (int(fields[1]), os.path.basename(fields[2].strip()))
+    pid: int = os.getppid()
+    seen: int = 0
+    for _ in range(MAX_ANCESTORS):
+        if pid not in parents:
+            break
+        pid, name = parents[pid]
+        seen += name == CLAUDE_PROCESS
+    return seen > 1
+
+
+def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
+    """The context line when the owner typed `/dts2:fullauto` (turns full auto on) or `/dts2:fullauto off`; None for any other prompt."""
+    typed = FULL_AUTO_COMMAND.match(prompt)
+    if typed is None:
+        return None
+    word: str = (typed.group(1) or "").lower()
+    if word in FULL_AUTO_READS:
+        return f"dts2: full auto is {'on' if full_auto(repo) else 'off'} for this repo"
+    if word in FULL_AUTO_OFF:
+        done: bool = revoke(repo, MERGE_POLICY_KIND, FULL_AUTO)
+        return ("dts2: full auto is off for this repo; start nothing" if done
+                else f"dts2: full auto could not be turned off; remove \"{FULL_AUTO}\" from {MARKER_REL} by hand")
+    if full_auto(repo):
+        return FULL_AUTO_ON
+    if started_by_agent():
+        return FULL_AUTO_NESTED
+    return FULL_AUTO_ON if grant(repo, MERGE_POLICY_KIND, FULL_AUTO) else f"dts2: full auto was not turned on ({NOT_WRITTEN})"
+
+
+def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[int, str]:
+    """(exit code, message) for `approvals.py full-auto on|off|status`. `on` needs the owner's typed yes at their own terminal."""
+    if action == "status":
+        return 0, f"dts2: full auto is {'on' if full_auto(repo) else 'off'} for this repo"
+    if action == "off":
+        done: bool = revoke(repo, MERGE_POLICY_KIND, FULL_AUTO)
+        return (0, "dts2: full auto is off for this repo") if done else (1, f"dts2: {MARKER_REL} could not be changed; edit it by hand")
+    if terminal is None and (os.environ.get("DTS2_SON") or agent_ancestor()):
+        return 2, "dts2: only the owner turns full auto on, in their own terminal or by typing /dts2:fullauto in Claude Code"
+    tty: Any = terminal if terminal is not None else open_terminal()
+    if tty is None:
+        return 2, "dts2: no terminal to ask at; run this in your own terminal, or type /dts2:fullauto in Claude Code"
+    try:
+        tty.write("Turn full auto on for this repo? Runs then merge green pull requests on their own, into the default branch too, "
+                  "which may deploy. Type yes: ")
+        tty.flush()
+        line: str | None = read_line_with_timeout(tty, lock_tty_timeout()) if terminal is None else tty.readline()
+    finally:
+        if terminal is None:
+            tty.close()
+    if (line or "").strip().lower() not in ("y", "yes"):
+        return 1, "dts2: full auto stays off"
+    if not grant(repo, MERGE_POLICY_KIND, FULL_AUTO):
+        return 1, f"dts2: full auto was not turned on ({NOT_WRITTEN})"
+    return 0, "dts2: full auto is on for this repo"
 
 
 def lock_intent(prompt: str) -> tuple[bool, str | None]:
@@ -244,6 +361,9 @@ def grant_from_prompt(raw: str, repo: Path) -> str:
     prompt: Any = payload.get("prompt") if isinstance(payload, dict) else None
     if not isinstance(prompt, str):
         return ""
+    full: str | None = full_auto_from_prompt(prompt, repo)
+    if full is not None:
+        return full
     is_lock, typed = lock_intent(prompt)
     if not is_lock:
         return ""
@@ -526,8 +646,14 @@ def main(argv: list[str] | None = None) -> int:
     sign.add_argument("key")
     sign.add_argument("--provider", default=None, help=f"one of {', '.join(sorted(PROVIDERS))}; detected when omitted")
     sign.add_argument("--note", default="")
+    auto = sub.add_parser("full-auto", help="turn unattended merging on (asks for a yes at your terminal) or off for this repo, or show it")
+    auto.add_argument("action", choices=("on", "off", "status"))
     args = parser.parse_args(argv)
     repo: Path = Path(args.repo)
+    if args.cmd == "full-auto":
+        code, message = full_auto_command(repo, args.action)
+        print(message)
+        return code
     if args.cmd == "sign-roadmap":
         code, message = sign_roadmap(repo, args.key, args.provider, args.note)
         print(message)

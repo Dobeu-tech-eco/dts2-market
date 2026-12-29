@@ -481,9 +481,10 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out) + r"\Z")
 
 
-def never_path_hit(policy: dict[str, Any], paths: list[str]) -> str | None:
-    """The first changed path that matches an `auto_merge_never_paths` glob."""
-    patterns: list[re.Pattern[str]] = [glob_regex(str(p)) for p in policy.get("auto_merge_never_paths", [])]
+def never_path_hit(policy: dict[str, Any], paths: list[str], full_auto: bool = False) -> str | None:
+    """The first changed path that matches an `auto_merge_never_paths` glob; full auto also covers the `full_auto_paths` ones."""
+    covered: list[str] = [str(p) for p in policy.get("full_auto_paths", [])] if full_auto else []
+    patterns: list[re.Pattern[str]] = [glob_regex(str(p)) for p in policy.get("auto_merge_never_paths", []) if str(p) not in covered]
     return next((path for path in paths if any(p.match(path) for p in patterns)), None)
 
 
@@ -528,24 +529,61 @@ def required_check_names(base: str, repo: str, cwd: Path) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def required_checks_refusal(base: str, repo: str, head: str, cwd: Path) -> str | None:
-    """None when the base requires status checks and every one is green on `head`; else why not. Fails closed on any
-    lookup error."""
-    names: list[str] = required_check_names(base, repo, cwd)
-    if not names:
-        return (f"{base} has no required status checks (or they cannot be read), so a direct merge would skip CI; add a GitHub "
-                "ruleset or branch protection on the base that requires the test and lint checks")
-    slug: str = repo or "{owner}/{repo}"
+def head_checks(slug: str, head: str, cwd: Path) -> tuple[list[Any], list[Any]] | None:
+    """(check runs, commit statuses) reported on `head`; None when gh cannot give the whole list."""
     runs: Any = gh_json(["api", f"repos/{slug}/commits/{head}/check-runs?per_page=100"], cwd)
     status: Any = gh_json(["api", f"repos/{slug}/commits/{head}/status"], cwd)
     if not isinstance(runs, dict) or not isinstance(runs.get("check_runs"), list) or not isinstance(status, dict) \
             or not isinstance(status.get("statuses"), list):
+        return None
+    return runs["check_runs"], status["statuses"]
+
+
+WORKFLOW_DIR: Final[str] = ".github/workflows/"
+
+
+def every_check_refusal(slug: str, head: str, cwd: Path) -> str | None:
+    """For full auto on a base that requires no checks: None when every check on `head` is finished and green, or when the repo has no
+    workflow that could report one (the run's own tests and vote then stand alone). Fails closed on any lookup error."""
+    found = head_checks(slug, head, cwd)
+    if found is None or len(found[0]) >= MAX_LISTED_FILES:
+        return f"cannot read every check on {head[:10]} from gh, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
+    runs, statuses = found
+    waiting: list[str] = [str(r.get("name")) for r in runs if isinstance(r, dict) and r.get("conclusion") not in GREEN_CONCLUSIONS]
+    waiting += [str(s.get("context")) for s in statuses if isinstance(s, dict) and s.get("state") != "success"]
+    if waiting:
+        return f"{', '.join(waiting[:3])} is not green on {head[:10]}: wait for it or fix it, then merge again"
+    if runs or statuses:
+        return None
+    workflows: Any = gh_json(["api", f"repos/{slug}/actions/workflows?per_page=100"], cwd)
+    listed: Any = workflows.get("workflows") if isinstance(workflows, dict) else None
+    if not isinstance(listed, list):
+        return f"cannot tell whether {slug} has CI, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
+    if any(isinstance(w, dict) and str(w.get("path", "")).startswith(WORKFLOW_DIR) for w in listed):
+        return f"no check has reported on {head[:10]} yet: wait for CI to start, then merge again"
+    return None
+
+
+def required_checks_refusal(base: str, repo: str, head: str, cwd: Path) -> str | None:
+    """None when the base requires status checks and every one is green on `head`; else why not. When the base requires none and the
+    owner turned full auto on, every check on the head must be green instead. Fails closed on any lookup error."""
+    names: list[str] = required_check_names(base, repo, cwd)
+    slug: str = repo or "{owner}/{repo}"
+    if not names and approvals.full_auto(cwd):
+        return every_check_refusal(slug, head, cwd)
+    if not names:
+        return (f"{base} has no required status checks (or they cannot be read), so a direct merge would skip CI; add a GitHub "
+                "ruleset or branch protection on the base that requires the test and lint checks, or the owner turns full auto on by "
+                "typing /dts2:fullauto")
+    found = head_checks(slug, head, cwd)
+    if found is None:
         return f"cannot read the checks on {head[:10]} from gh, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"
+    runs, statuses = found
     for name in names:
         # Every result reported under the name must be green: a passing namesake never masks a pending or failing one.
-        results: list[bool] = [r.get("conclusion") in GREEN_CONCLUSIONS for r in runs["check_runs"]
+        results: list[bool] = [r.get("conclusion") in GREEN_CONCLUSIONS for r in runs
                                if isinstance(r, dict) and str(r.get("name")) == name]
-        results += [s.get("state") == "success" for s in status["statuses"] if isinstance(s, dict) and str(s.get("context")) == name]
+        results += [s.get("state") == "success" for s in statuses if isinstance(s, dict) and str(s.get("context")) == name]
         if not results or not all(results):
             return f"required check {name} is not green: wait for {name} on {head[:10]}, then merge again"
     return None
@@ -588,7 +626,7 @@ def standing_merge_refusal(policy: dict[str, Any], rule: dict[str, Any], words: 
     files: list[Any] = facts["files"]
     if len(files) >= MAX_LISTED_FILES:
         return f"PR {key} lists {len(files)} changed files, which may be cut short, so its paths cannot be checked; merge it with a per-PR approval"
-    hit: str | None = never_path_hit(policy, [str(f.get("path", "")) if isinstance(f, dict) else "" for f in files])
+    hit: str | None = never_path_hit(policy, [str(f.get("path", "")) if isinstance(f, dict) else "" for f in files], approvals.full_auto(cwd))
     if hit is not None:
         return f"PR {key} touches {hit}, a path the standing grant never covers (auto_merge_never_paths); the person approves it per PR under dts2_approvals.merge"
     return required_checks_refusal(facts["baseRefName"], repo, head, cwd)

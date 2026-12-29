@@ -30,9 +30,10 @@ from typing import Any, Callable, Final
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _load  # noqa: E402
 import state_io  # noqa: E402
-from approvals import is_human_approved  # noqa: E402
+from approvals import full_auto, is_human_approved  # noqa: E402
 from model_call import read_block  # noqa: E402
 from proc import binary  # noqa: E402
+from policy_gate import WORKFLOW_DIR  # noqa: E402
 from protected import diff_touches_protected, park_decision  # noqa: E402
 from son_launch import allowed_env, scrub_env  # noqa: E402
 
@@ -169,12 +170,14 @@ def check_blockers(checks: list[dict[str, Any]]) -> list[str]:
 def merge_blockers(facts: dict[str, Any], default_branch: str, deploys_production: bool, pr: str,
                    repo: Path | None = None) -> list[str]:
     """Every reason the head must not merge this PR unattended; an empty list means the preconditions hold."""
-    problems: list[str] = check_blockers(list(facts.get("checks") or []))
-    if facts.get("base") == default_branch:
+    checks: list[dict[str, Any]] = list(facts.get("checks") or [])
+    full: bool = full_auto(repo)
+    problems: list[str] = [] if full and not checks and facts.get("has_ci") is False else check_blockers(checks)
+    if facts.get("base") == default_branch and not full:
         protected: bool = bool(facts.get("required_checks")) and facts.get("review") == "APPROVED"
         if not (protected or facts.get("merge_queue")):
             problems.append(f"{default_branch} needs required checks and a review, or a merge queue, before an unattended merge")
-    if deploys_production and not is_human_approved("merge", pr, repo):
+    if deploys_production and not full and not is_human_approved("merge", pr, repo):
         problems.append(f"merging PR {pr} deploys production; add \"{pr}\" under dts2_approvals.merge in .claude/settings.local.json")
     return problems
 
@@ -190,7 +193,11 @@ def pr_facts(repo: Path, pr: str, runner: Runner = run_tool) -> dict[str, Any]:
     rules_code, rules = gh(repo, "api", f"repos/{{owner}}/{{repo}}/rules/branches/{base}", runner=runner)
     listed: Any = json_of(rules) if rules_code == 0 else None
     contexts: Any = (protection or {}).get("required_status_checks") if isinstance(protection, dict) else None
+    flows_code, flows = gh(repo, "api", "repos/{owner}/{repo}/actions/workflows?per_page=100", runner=runner)
+    workflows: Any = json_of(flows) if flows_code == 0 else None
+    named: Any = workflows.get("workflows") if isinstance(workflows, dict) else None
     return {
+        "has_ci": any(isinstance(w, dict) and str(w.get("path", "")).startswith(WORKFLOW_DIR) for w in named) if isinstance(named, list) else None,
         "base": base, "head": view.get("headRefOid"), "checks": [c for c in view.get("statusCheckRollup") or [] if isinstance(c, dict)],
         "review": view.get("reviewDecision"), "required_checks": bool(contexts),
         "merge_queue": isinstance(listed, list) and any(isinstance(r, dict) and r.get("type") == "merge_queue" for r in listed),

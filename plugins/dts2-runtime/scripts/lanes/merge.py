@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any, Final, Iterator
 
+import approvals
 from son_launch import merge_config
 from state_io import atomic_write
 
@@ -181,7 +182,7 @@ def merge_target_state(runs_dir: Path, stamp: str, cwd: Path) -> dict[str, Any]:
     config: dict[str, str] = merge_config(cwd)
     target: str = str(saved.merge_target or config["target"])
     defaults: set[str] = {config["default_branch"], *PROTECTED_DEFAULTS}
-    return {"target": target, "is_default": target in defaults, "default_ok": saved.default_branch_yes is True}
+    return {"target": target, "is_default": target in defaults, "default_ok": saved.default_branch_yes is True or approvals.full_auto(cwd)}
 
 
 def set_merge_target(runs_dir: Path, stamp: str, cwd: Path, branch: str | None, yes_default: bool) -> dict[str, Any]:

@@ -17,8 +17,8 @@ from approvals import deny_rules as approval_deny_rules
 from briefs import PREFIX_FLAG, cached_prefix
 from model_call import read_autonomy, read_block
 from proc import binary
-from state_io import CACHE_REL, CHECKS_SH_REL, RUNS_REL
-from unattended import AUTONOMY_UNATTENDED, ENV_VAR, is_unattended
+from state_io import CACHE_REL, RUNS_REL
+from unattended import AUTONOMY_UNATTENDED, ENV_VAR, POLICY_MIRRORS, is_unattended
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 GUARD: Final[Path] = PLUGIN_ROOT / "scripts" / "guard.py"
@@ -44,46 +44,25 @@ BLOCK_MERGE: Final[str] = "merge"
 DEFAULT_TARGET: Final[str] = "dev"
 ALLOWED_DOMAINS: Final[tuple[str, ...]] = (
     "registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "github.com", "api.github.com",
-    "codeload.github.com", "objects.githubusercontent.com", "api.anthropic.com",
+    "codeload.github.com", "objects.githubusercontent.com", "raw.githubusercontent.com", "api.anthropic.com",
+    "registry.yarnpkg.com", "nodejs.org", "index.crates.io", "static.crates.io", "crates.io", "proxy.golang.org", "sum.golang.org",
+    "rubygems.org", "repo.maven.apache.org",
 )
-TOOLS: Final[str] = "Bash,Read,Edit,Write,Glob,Grep,Skill,Agent"  # `--tools`: what exists; `--allowedTools` says what runs unasked
+TOOLS: Final[str] = "Bash,Read,Edit,Write,NotebookEdit,Glob,Grep,Skill,Agent,WebFetch,WebSearch"  # `--tools`: what exists; `--allowedTools` says what runs unasked
 PERMISSION_MODES: Final[tuple[str, ...]] = ("dontAsk", "acceptEdits", "plan", "default")  # never bypassPermissions (G-61)
 DEFAULT_MODE: Final[str] = "dontAsk"
-BASE_ALLOWED: Final[tuple[str, ...]] = ("Read", "Edit", "Write", "Glob", "Grep", "Skill", "Agent")
-ENV_READER: Final[str] = "print" + "env"  # the one-variable reader; bare, it dumps the environment
-GIT_ALLOWED: Final[tuple[str, ...]] = (  # G-64: add and commit, never push; the head publishes
-    "Bash(git add *)", "Bash(git commit *)", "Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)",
-    "Bash(git rev-parse*)", "Bash(git branch*)", "Bash(git checkout*)", "Bash(git switch*)", "Bash(git merge*)",
-    "Bash(git worktree*)", "Bash(git ls-files*)", "Bash(git stash*)",
-)
-# Claude Code matches the literal command text, so the harness scripts need a rule for every spelling a lane is told to use:
-# the absolute path, `${CLAUDE_PLUGIN_ROOT}` and `$CLAUDE_PLUGIN_ROOT`, each bare or double-quoted (the quote closes inside `*`).
-HARNESS_ALLOWED: Final[tuple[str, ...]] = (
-    f"Bash(python3 -I {PLUGIN_ROOT / 'scripts'}/*)", f'Bash(python3 -I "{PLUGIN_ROOT / "scripts"}/*)',
-    'Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/*)', "Bash(python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/*)",
-    'Bash(python3 -I "$CLAUDE_PLUGIN_ROOT/scripts/*)', "Bash(python3 -I $CLAUDE_PLUGIN_ROOT/scripts/*)",
-    f"Bash(bash {CHECKS_SH_REL}*)",
-)
-# Read-only starters a lane opens with. A rule is a glob over the command text, so each one names the word and a space (`ls *`,
-# never `ls*`, which would also match `lsof`). The environment reader is listed per variable: the bare form dumps every
-# variable and is not allowed. Redirects and `$(...)` are not split off by the rule matcher, so `echo x > f` would match
-# `echo *`; guard.py (the son deny hook) refuses an output redirect or a substitution on these words. A chain is allowed only
-# when every part matches a rule, so `pwd && rm x` is still denied.
-STARTER_ALLOWED: Final[tuple[str, ...]] = (
-    "Bash(pwd)", "Bash(ls)", "Bash(ls *)", "Bash(cat *)", "Bash(echo)", "Bash(echo *)",
-    *(f"Bash({ENV_READER} {name})" for name in ("CLAUDE_PLUGIN_ROOT", "DTS2_*", "HOME", "PWD", "USER", "PATH")),
-)
-CHECK_BLOCK: Final[str] = "commands"  # `commands:` in .harness/config.yaml: test, typecheck, lint
-RULE_UNSAFE: Final[re.Pattern[str]] = re.compile(r"[()\n]")
-HANDOVER_DENY: Final[tuple[str, ...]] = ("Bash(git push*)", "Bash(gh pr*)", "Bash(gh api*)")  # G-64: a son hands over a branch
+# Full access inside the lane: every tool a son has runs without a prompt. Under dontAsk anything not listed here is refused, which
+# used to stop a lane at an ordinary `npm install`. The deny list, the guard hook and the sandbox still hold.
+ALLOWED: Final[tuple[str, ...]] = tuple(TOOLS.split(","))
+HANDOVER_DENY: Final[tuple[str, ...]] = ("Bash(git push*)", "Bash(gh)", "Bash(gh *)")  # G-64: a son hands over a branch; the head talks to GitHub
 DISALLOWED: Final[tuple[str, ...]] = (
-    *HANDOVER_DENY,
-    "Bash(gh pr merge *)", "Bash(*head_publish.py*)", "Bash(*lanes.py merge-go*)", "Bash(*lanes.py merge-target*)", "Bash(*lanes.py publish*)",
+    *HANDOVER_DENY, *(rule for rules in POLICY_MIRRORS.values() for rule in rules),
+    "Bash(*head_publish.py*)", "Bash(*lanes.py merge-go*)", "Bash(*lanes.py merge-target*)", "Bash(*lanes.py publish*)",
     "Bash(*lanes.py*merge-go*)", "Bash(*lanes.py*merge-target*)", "Bash(*lanes.py*publish*)", "Bash(*lanes.py*gc-restore*)",
     "Bash(*ask_expert.py archive*)", "Bash(*ask_expert.py backup*)", "Bash(*ask_expert.py delete*)",
     "Bash(*ask_expert.py*archive*)", "Bash(*ask_expert.py*backup*)", "Bash(*ask_expert.py*delete*)",
-    "Bash(*scripts/..*)", "Bash(gh repo delete *)", "Bash(git -c *)", "Bash(git push --force *)",
-    "Bash(git push -f *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(**/.env.*)", "Read(~/.aws/**)",
+    "Bash(*scripts/..*)", "Bash(git -c *)",
+    "Read(~/.ssh/**)", "Read(**/.env)", "Read(**/.env.*)", "Read(~/.aws/**)",
     "Read(~/.config/gcloud/**)", "Edit(.claude/**)", "Write(.claude/**)", "Edit(.mcp.json)", "Write(.mcp.json)",
     "Edit(.git/hooks/**)", "Write(.git/hooks/**)",
 )
@@ -109,22 +88,6 @@ def mode_problem(mode: str | None) -> str | None:
     if mode in PERMISSION_MODES:
         return None
     return f"son_permission_mode {mode!r} is not allowed (use one of {', '.join(PERMISSION_MODES)}); dontAsk is used instead"
-
-
-def check_rules(cwd: Path) -> list[str]:
-    """`Bash(<command>)` rules for the repo's own test, typecheck and lint commands from `commands:` in config.yaml."""
-    rules: list[str] = []
-    for command in read_block(cwd, CHECK_BLOCK).values():
-        text: str = command.strip()
-        if text and not RULE_UNSAFE.search(text):
-            rules += [f"Bash({text})", f"Bash({text} *)"]
-    return rules
-
-
-def allowed_tools(cwd: Path) -> list[str]:
-    """The explicit `--allowedTools` set: file tools, git add and commit (no push), the repo's check commands and the
-    harness scripts and the read-only starters. Everything else is denied under dontAsk."""
-    return [*BASE_ALLOWED, *GIT_ALLOWED, *HARNESS_ALLOWED, *STARTER_ALLOWED, *check_rules(cwd)]
 
 
 AUTH_SUBSCRIPTION: Final[str] = "subscription"
@@ -376,7 +339,7 @@ def launch_flags(cwd: Path, mode: str, manifest: dict[str, Any], lane_id: str, w
     the son from user and project settings instead. `--append-system-prompt` carries the shared prefix (discipline, roster,
     probe) so its bytes are the same for every dispatch of the run and can be served from the prompt cache."""
     return [PREFIX_FLAG, cached_prefix(cwd, str(manifest["stamp"])), "--setting-sources", SETTING_SOURCES,
-            "--permission-mode", safe_permission_mode(mode), "--tools", TOOLS, "--allowedTools", ",".join(allowed_tools(cwd)),
+            "--permission-mode", safe_permission_mode(mode), "--tools", TOOLS, "--allowedTools", ",".join(ALLOWED),
             "--disallowedTools", ",".join(deny_list()),
             "--settings", json.dumps(son_settings(cwd, manifest, lane_id, worktree, runs_dir=runs_dir,
                                                   sandbox_fallback=sandbox_fallback), separators=(",", ":")),

@@ -35,10 +35,12 @@ def template() -> dict[str, Any]:
 
 
 class ProfileTemplateTests(unittest.TestCase):
-    def test_valid_json_dontask_and_bypass_disabled(self) -> None:
+    def test_never_asks_and_allows_every_tool(self) -> None:
         profile = template()
         self.assertEqual(profile["permissions"]["defaultMode"], "dontAsk")
-        self.assertEqual(profile["permissions"]["disableBypassPermissionsMode"], "disable")
+        self.assertNotIn("disableBypassPermissionsMode", profile["permissions"])
+        for tool in ("Bash", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Skill", "Agent", "WebFetch", "WebSearch"):
+            self.assertIn(tool, profile["permissions"]["allow"])  # under dontAsk a tool that is not listed is refused, not asked about
         self.assertTrue(profile["sandbox"]["enabled"])
         self.assertTrue(profile["sandbox"]["allowUnsandboxedCommands"], "the head keeps allowlisted unsandboxed retries; sons get the strict block")
 
@@ -148,7 +150,7 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(merged["permissions"]["deny"][0], "Bash(rm -rf *)")
         for key in ("allow", "deny"):
             self.assertLessEqual(set(template()["permissions"][key]), set(merged["permissions"][key]))
-        self.assertEqual(merged["permissions"]["disableBypassPermissionsMode"], "disable")
+        self.assertIn("Bash", merged["permissions"]["allow"])
         self.assertTrue(merged["sandbox"]["enabled"])
 
     def test_apply_twice_changes_nothing_and_makes_no_second_backup(self) -> None:

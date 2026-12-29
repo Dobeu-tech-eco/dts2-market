@@ -315,11 +315,6 @@ class PublishPrTests(PublishCase):
 
 
 class SonAllowlistTests(unittest.TestCase):
-    def test_a_son_may_run_only_the_plugins_own_scripts(self) -> None:
-        rules = son_launch.HARNESS_ALLOWED
-        self.assertNotIn("Bash(python3 -I *scripts/*)", rules)
-        self.assertIn(f"Bash(python3 -I {SCRIPTS}/*)", rules)
-
     def test_a_son_may_not_reach_head_publish(self) -> None:
         self.assertIn("Bash(*head_publish.py*)", son_launch.DISALLOWED)
 

@@ -171,12 +171,26 @@ def repair_legacy_head_block(current: dict[str, Any], merged: dict[str, Any], ch
             changes.setdefault("repaired", {})[where] = {"was": LEGACY_HEAD_SANDBOX.get(key), "now": value}
 
 
+OLD_PROFILE_RULE: Final[str] = "Bash(python3 -I */scripts/*)"  # only the profile of dts2 7.0.0 and older wrote this allow rule
+BYPASS_LOCK: Final[str] = "disableBypassPermissionsMode"
+
+
+def drop_old_bypass_lock(current: dict[str, Any], merged: dict[str, Any], changes: dict[str, Any]) -> None:
+    """Take out the bypass lock that an older profile wrote, so `claude --permission-mode bypassPermissions` works. A lock in a file
+    without that profile's rules is the person's own and stays."""
+    permissions: Any = current.get("permissions")
+    if not isinstance(permissions, dict) or BYPASS_LOCK not in permissions or OLD_PROFILE_RULE not in (permissions.get("allow") or []):
+        return
+    changes.setdefault("repaired", {})[f"permissions.{BYPASS_LOCK}"] = {"was": merged["permissions"].pop(BYPASS_LOCK), "now": None}
+
+
 def plan(scope: str, cwd: Path, home: Path) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]:
     target: Path = settings_path(scope, cwd, home)
     current: dict[str, Any] = load_json_object(target, missing_ok=True)
     profile: dict[str, Any] = load_json_object(TEMPLATE, missing_ok=False)
     merged, changes = merge(current, profile)
     repair_legacy_head_block(current, merged, changes, profile["sandbox"])
+    drop_old_bypass_lock(current, merged, changes)
     return target, current, merged, changes
 
 
@@ -257,6 +271,7 @@ def apply(scope: str, cwd: Path, home: Path, dry_run: bool, *, sandbox_fallback:
     merged, changes = merge(current, profile)
     if not sandbox_fallback:
         repair_legacy_head_block(current, merged, changes, strict)
+    drop_old_bypass_lock(current, merged, changes)
     relaxed: dict[str, Any] | None = None
     restore: Path | None = None
     if sandbox_fallback:

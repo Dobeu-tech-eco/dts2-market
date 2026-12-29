@@ -1,0 +1,172 @@
+"""Full auto: only the owner turns it on, by typing `/dts2:fullauto` or a yes at their own terminal, and it carries a run through the
+merge into the default branch."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, Final
+from unittest.mock import patch
+
+from helpers import PLUGIN_ROOT
+
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+import approvals  # noqa: E402
+import head_publish  # noqa: E402
+import unattended  # noqa: E402
+from lanes import merge  # noqa: E402
+
+HOOK: Final[Path] = PLUGIN_ROOT / "hooks" / "roadmap-lock.sh"
+FULL: Final[dict[str, Any]] = {"dts2_approvals": {"merge_policy": ["full-auto"]}}
+
+
+class FullAutoCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.repo: Path = Path(tempfile.mkdtemp(prefix="dts2-fullauto-")).resolve()
+        self.addCleanup(shutil.rmtree, self.repo, True)
+        subprocess.run(["git", "init", "-q", "-b", "feat", str(self.repo)], check=True)
+        (self.repo / ".harness").mkdir()
+        (self.repo / ".harness" / "config.yaml").write_text("commands:\n", encoding="utf-8")
+        self.human: Path = self.repo / ".claude" / "settings.local.json"
+        clean = patch.dict(os.environ)
+        clean.start()
+        self.addCleanup(clean.stop)
+        os.environ.pop("DTS2_SON", None)
+
+    def write(self, data: dict[str, Any]) -> None:
+        self.human.parent.mkdir(exist_ok=True)
+        self.human.write_text(json.dumps(data), encoding="utf-8")
+
+
+class TypedApprovalTests(FullAutoCase):
+    def typed(self, prompt: str, nested: bool = False) -> str:
+        with patch.object(approvals, "started_by_agent", return_value=nested):
+            return approvals.grant_from_prompt(json.dumps({"prompt": prompt}), self.repo)
+
+    def test_typing_the_command_turns_it_on_and_keeps_other_settings(self) -> None:
+        self.write({"permissions": {"allow": ["Bash"]}, "dts2_approvals": {"merge": ["42"]}})
+        self.assertIn("full auto is on", self.typed("/dts2:fullauto"))
+        self.assertTrue(approvals.full_auto(self.repo))
+        self.assertTrue(approvals.standing_auto_merge(self.repo))
+        data = json.loads(self.human.read_text(encoding="utf-8"))
+        self.assertEqual((data["permissions"], data["dts2_approvals"]["merge"]), ({"allow": ["Bash"]}, ["42"]))
+
+    def test_words_after_the_command_do_not_matter(self) -> None:
+        self.typed("/dts2:fullauto finish the billing page")
+        self.assertTrue(approvals.full_auto(self.repo))
+
+    def test_status_and_talk_about_it_turn_nothing_on(self) -> None:
+        for prompt in ("/dts2:fullauto status", "should I run /dts2:fullauto?", "run /dts2:fullauto", "/dts2:fullautos", "/dts2:autopilot 3"):
+            self.typed(prompt)
+            self.assertFalse(approvals.full_auto(self.repo), prompt)
+
+    def test_off_takes_it_back_and_keeps_the_other_grants(self) -> None:
+        self.write({"dts2_approvals": {"merge_policy": ["auto-when-green", "full-auto"], "merge": ["7"]}})
+        self.assertIn("is off", self.typed("/dts2:fullauto off"))
+        self.assertFalse(approvals.full_auto(self.repo))
+        self.assertTrue(approvals.standing_auto_merge(self.repo))
+        self.assertTrue(approvals.is_human_approved("merge", "7", self.repo))
+
+    def test_a_prompt_from_another_agent_is_not_the_owner_typing(self) -> None:
+        self.assertIn("another agent started this session", self.typed("/dts2:fullauto", nested=True))
+        self.assertFalse(self.human.exists())
+
+    def test_a_worker_cannot_turn_it_on(self) -> None:
+        with patch.dict(os.environ, {"DTS2_SON": "1"}):
+            self.assertIn("not turned on", self.typed("/dts2:fullauto"))
+        self.assertFalse(approvals.full_auto(self.repo))
+
+    def test_a_grant_that_came_with_the_repo_does_not_count(self) -> None:
+        self.write(FULL)
+        subprocess.run(["git", "-C", str(self.repo), "add", "-f", str(self.human)], check=True)
+        self.assertFalse(approvals.full_auto(self.repo))
+
+    def test_two_claude_processes_above_the_hook_mean_an_agent_started_it(self) -> None:
+        def table(*names: str) -> str:
+            rows = [f"{os.getppid()} 900 bash"] + [f"{900 + i} {901 + i} {name}" for i, name in enumerate(names)]
+            return "\n".join(rows) + "\n"
+        for names, nested in ((("claude", "zsh", "Terminal"), False), (("claude", "bash", "/usr/local/bin/claude", "zsh"), True), (("sh", "login"), False)):
+            with patch.object(approvals.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, table(*names), "")):
+                self.assertEqual(approvals.started_by_agent(), nested, names)
+
+
+class HookTests(FullAutoCase):
+    def hook(self, prompt: str, cwd: Path | None = None) -> str:
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+        done = subprocess.run(["bash", str(HOOK)], input=json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt}), cwd=cwd or self.repo,
+                              env={**env, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_the_hook_answers_the_command_from_a_subfolder_without_a_roadmap(self) -> None:
+        sub = self.repo / "src"
+        sub.mkdir()
+        self.assertIn("full auto is off", self.hook("/dts2:fullauto status", sub))
+
+    def test_the_hook_does_nothing_in_a_repo_that_was_never_set_up(self) -> None:
+        shutil.rmtree(self.repo / ".harness")
+        self.assertEqual(self.hook("/dts2:fullauto"), "")
+        self.assertFalse(self.human.exists())
+
+    def test_a_machine_made_prompt_is_dropped(self) -> None:
+        self.hook("/dts2:fullauto <task-notification>x</task-notification>")
+        self.assertFalse(approvals.full_auto(self.repo))
+
+
+class TerminalTests(FullAutoCase):
+    def test_an_agent_is_refused_and_a_typed_yes_works(self) -> None:
+        with patch.object(approvals, "agent_ancestor", return_value="claude"):
+            self.assertEqual(approvals.full_auto_command(self.repo, "on")[0], 2)
+        for answer, code in (("no\n", 1), ("\n", 1), ("yes\n", 0)):
+            terminal = io.StringIO()
+            terminal.readline = lambda answer=answer: answer  # type: ignore[method-assign,misc]
+            self.assertEqual(approvals.full_auto_command(self.repo, "on", terminal)[0], code, answer)
+        self.assertTrue(approvals.full_auto(self.repo))
+        self.assertEqual(approvals.full_auto_command(self.repo, "off")[0], 0)
+        self.assertFalse(approvals.full_auto(self.repo))
+
+
+class MergeTests(FullAutoCase):
+    def test_the_default_branch_needs_no_second_yes(self) -> None:
+        runs = self.repo / ".harness" / "runs"
+        self.assertFalse(merge.merge_target_state(runs, "20260101-000000", self.repo)["default_ok"])
+        self.write(FULL)
+        self.assertTrue(merge.merge_target_state(runs, "20260101-000000", self.repo)["default_ok"])
+
+    def test_the_head_merges_green_work_into_a_deploying_default_branch(self) -> None:
+        green = {"base": "main", "checks": [{"name": "test", "conclusion": "SUCCESS"}], "has_ci": True}
+        self.assertEqual(len(head_publish.merge_blockers(green, "main", True, "5", self.repo)), 2)
+        self.write(FULL)
+        self.assertEqual(head_publish.merge_blockers(green, "main", True, "5", self.repo), [])
+
+    def test_red_or_missing_checks_still_block(self) -> None:
+        self.write(FULL)
+        red = {"base": "main", "checks": [{"name": "test", "conclusion": "FAILURE"}], "has_ci": True}
+        self.assertTrue(head_publish.merge_blockers(red, "main", False, "5", self.repo))
+        for has_ci, blocked in ((True, True), (None, True), (False, False)):
+            found = head_publish.merge_blockers({"base": "main", "checks": [], "has_ci": has_ci}, "main", False, "5", self.repo)
+            self.assertEqual(bool(found), blocked, has_ci)
+
+
+class ProfileUpgradeTests(FullAutoCase):
+    def test_an_older_profile_gains_full_access_and_loses_its_bypass_lock(self) -> None:
+        self.write({"permissions": {"defaultMode": "dontAsk", "disableBypassPermissionsMode": "disable", "allow": ["Read", unattended.OLD_PROFILE_RULE]}})
+        unattended.apply("local", self.repo, self.repo, dry_run=False)
+        permissions = json.loads(self.human.read_text(encoding="utf-8"))["permissions"]
+        self.assertIn("Bash", permissions["allow"])
+        self.assertNotIn("disableBypassPermissionsMode", permissions)
+
+    def test_a_lock_the_person_set_stays(self) -> None:
+        self.write({"permissions": {"disableBypassPermissionsMode": "disable", "allow": ["Read"]}})
+        unattended.apply("local", self.repo, self.repo, dry_run=False)
+        self.assertEqual(json.loads(self.human.read_text(encoding="utf-8"))["permissions"]["disableBypassPermissionsMode"], "disable")
+
+
+if __name__ == "__main__":
+    unittest.main()
