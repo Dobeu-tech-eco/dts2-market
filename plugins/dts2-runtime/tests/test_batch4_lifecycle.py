@@ -213,9 +213,10 @@ class ProcessGroupTests(unittest.TestCase):
         self.assertFalse(proc.reap_old_group(self.lane), "never signals its own group")
 
     def test_timeout_sends_sigint_then_sigkill_and_reports_143(self) -> None:
-        code = "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print('ready', flush=True); time.sleep(60)"
+        code = "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print('ready', flush=True); time.sleep(60); print('done')"
         ready: list[float] = []  # when the child's first line arrived
         sent: list[int] = []
+        sent_at: list[float] = []
         real_signal = proc.signal_group
 
         def on_line(_line: str) -> bool:
@@ -224,6 +225,7 @@ class ProcessGroupTests(unittest.TestCase):
 
         def record(pgid: int, sig: int) -> bool:
             sent.append(sig)
+            sent_at.append(time.monotonic())
             return real_signal(pgid, sig)
 
         reads: list[None] = []
@@ -243,7 +245,8 @@ class ProcessGroupTests(unittest.TestCase):
         self.assertEqual(out["code"], proc.EXIT_TERMINATED)
         self.assertIn("ready", out["stdout"])
         self.assertEqual(sent[:2], [signal.SIGINT, signal.SIGKILL])
-        self.assertLess(time.monotonic() - ready[0], 45, "the kill, not the child's own 60 s, ended it")
+        self.assertNotIn("done", out["stdout"], "the kill, not the child's own end, stopped it")
+        self.assertLess(sent_at[1] - sent_at[0], 20, "the 0.5 s grace, not the default 30 s")
 
     def test_sigint_alone_ends_a_child_that_listens(self) -> None:
         code = "import time; print('ready', flush=True); time.sleep(60)"
