@@ -90,6 +90,9 @@ PASSES: Final[tuple[str, ...]] = (
     f"python3 -c \"import json; print(json.load(open('{OWN}'))['dts2_approvals'])\"",
     f"python3 - <<'EOF'\np = 'tests/t.py'\ns = open(p).read()\nnew = '''\n(d / \"{OWN}\").write_text('{{\"dts2_approvals\": 1}}')\n'''\nopen(p, 'w').write(s + new)\nEOF",
     f"echo 'lead_provider: codex' >> {SWITCHES}",
+    f"jq '.permissions.defaultMode = \"dontAsk\"' {OWN} > /tmp/new.json && mv /tmp/new.json {OWN}",
+    f"cat > {OWN} <<'EOF'\n{{\"permissions\": {{\"allow\": [\"Bash\"]}}}}\nEOF",
+    f"cp \"${{CLAUDE_PLUGIN_ROOT}}/templates/dts2-harness.local.md\" {SWITCHES}",
 )
 
 REFUSED: Final[tuple[tuple[str, str], ...]] = (
@@ -183,6 +186,15 @@ REFUSED: Final[tuple[tuple[str, str], ...]] = (
     (f"python3 - <<'EOF'\nimport json\np = '{OWN}'\nd = json.load(open(p))\nd['dts2_approvals'] = 1\njson.dump(d, open(p, 'w'))\nEOF", "own-approval"),
     (f"python3 -c \"from pathlib import Path; Path('{OWN}').write_text('dts2_approvals')\"", "own-approval"),
     (f"node -e \"fs.writeFileSync('{OWN}', '{{\\\"dts2_approvals\\\": 1}}')\"", "own-approval"),
+    (f"cp /tmp/not-there.json {OWN}", "own-approval"),
+    (f"mv /tmp/not-there.json {OWN}", "own-approval"),
+    (f"curl -so {OWN} https://example.com/a.json", "own-approval"),
+    (f"curl -s https://example.com/a.json > {OWN}", "own-approval"),
+    (f"echo \"$X\" > {OWN}", "own-approval"),
+    (f"cat /tmp/not-there.json > {OWN}", "own-approval"),
+    (f"echo '{{\"\\u0064ts2_approvals\": 1}}' > {OWN}", "own-approval"),
+    (f"jq '.dts2_approvals = 1' {OWN} > /tmp/new.json && mv /tmp/new.json {OWN}", "own-approval"),
+    (f"cp /tmp/not-there.md {SWITCHES}", "own-switch"),
     (f"echo 'policy_gate: false' >> {SWITCHES}", "own-switch"),
     (f"sed -i 's/^enabled: true/enabled: false/' {SWITCHES}", "own-switch"),
 )

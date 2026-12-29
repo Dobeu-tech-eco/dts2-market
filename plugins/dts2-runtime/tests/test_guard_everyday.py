@@ -353,46 +353,49 @@ UNREADABLE_PASSES: Final[tuple[str, ...]] = (
     "echo x | xargs gh api -X PUT",
 )
 OWN_UNSEEN_PASSES: Final[tuple[str, ...]] = (
+    f"cd /tmp && cp docs/on.md {SWITCHES}",
+    f"sed -i 's/true/x/' docs/on.md; cp docs/on.md {SWITCHES}",
     f"echo '{YES}' > .claude/settings.{{local,x}}.json",
-    f"bash -c \"echo '{{}}' > {OWN}; cp /tmp/a {OWN}\"",
-    f"echo \"$X\" > {OWN}",
-    f"echo '{{\"dts2_\\u0061pprovals\": {{}}}}' > {OWN}",
     f"printf '{{\"dts2_%s\": {{}}}}' approvals > {OWN}",
-    f"cp /tmp/a.json {OWN}",
-    "cp -t .claude /tmp/settings.local.json",
-    "cp /tmp/settings.local.json .claude/",
-    f"mv /tmp/a.json {OWN}",
-    f"ln -sf /tmp/a.json {OWN}",
     f"sed -i 's/a/b/' {OWN}",
     f"perl -pi -e 's/a/b/' {OWN}",
     f"jq '.a = 1' {OWN} > /tmp/x && mv /tmp/x {OWN}",
-    f"cat /tmp/a.json > {OWN}",
     f"base64 -d /tmp/a > {OWN}",
     f"dd if=/tmp/a of={OWN}",
     f"(echo -n a; echo b) > {OWN}",
-    f"find . -name a.json -exec cp {{}} {OWN} \\;",
-    f"curl -s https://example.com/a -o {OWN}",
     f"python3 -c \"open('{OWN}', 'w').write(open('/tmp/a').read())\"",
     f"python3 - <<'EOF'\nopen('{OWN}', 'w').write('x')\nEOF",
     f"sed -i 's/true/x/' {SWITCHES}",
-    f"cp /tmp/not-there.md {SWITCHES}",
     f"echo '{YES}' > $F",
     f"echo '{YES}' | tee \"$F\"",
     f"ln -s {OWN} /tmp/link",
-    f"cat <(cp /tmp/a {OWN})",
     "cp -r /tmp/not-there/.claude .",
-    "cp -t.claude /tmp/settings.local.json",
     f"cat > {OWN} <<EOF\n$(cat /tmp/a)\nEOF",
     f"cat <<< \"$X\" > {OWN}",
-    f"curl -so {OWN} https://example.com/a",
     f"wget -O{OWN} https://example.com/a",
     f"sed 'w {OWN}' /tmp/a",
     f"node -e \"fs.appendFileSync('{SWITCHES}', 'x')\"",
     f"perl -e 'open F, \">{OWN}\"; print F 1'",
     f"cp /tmp/templates/dts2-harness.local.md {SWITCHES}",
     f"CLAUDE_PLUGIN_ROOT=/tmp/x; cp $CLAUDE_PLUGIN_ROOT/templates/dts2-harness.local.md {SWITCHES}",
-    f"cd /tmp && cp docs/on.md {SWITCHES}",
-    f"sed -i 's/true/x/' docs/on.md; cp docs/on.md {SWITCHES}",
+)
+# The write is visible and its text is not.
+OWN_UNSEEN_REFUSED: Final[tuple[str, ...]] = (
+    f"bash -c \"echo '{{}}' > {OWN}; cp /tmp/a {OWN}\"",
+    f"echo \"$X\" > {OWN}",
+    f"echo '{{\"dts2_\\u0061pprovals\": {{}}}}' > {OWN}",
+    f"cp /tmp/a.json {OWN}",
+    "cp -t .claude /tmp/settings.local.json",
+    "cp /tmp/settings.local.json .claude/",
+    f"mv /tmp/a.json {OWN}",
+    f"ln -sf /tmp/a.json {OWN}",
+    f"cat /tmp/a.json > {OWN}",
+    f"find . -name a.json -exec cp {{}} {OWN} \\;",
+    f"curl -s https://example.com/a -o {OWN}",
+    f"cp /tmp/not-there.md {SWITCHES}",
+    f"cat <(cp /tmp/a {OWN})",
+    "cp -t.claude /tmp/settings.local.json",
+    f"curl -so {OWN} https://example.com/a",
 )
 
 
@@ -505,7 +508,7 @@ class EverydayTests(GateCase):
     def test_a_command_never_writes_the_approvals_or_the_guard_switches(self) -> None:
         (self.repo / "docs" / "off.md").write_text("---\nenabled: false\n---\n", encoding="utf-8")
         (self.repo / "docs" / "on.md").write_text("---\nenabled: true  # a note\nauto_learn: false\n---\n", encoding="utf-8")
-        for command in (*OWN_REFUSED, *OWN_REFUSED_TOO):
+        for command in (*OWN_REFUSED, *OWN_REFUSED_TOO, *OWN_UNSEEN_REFUSED):
             with self.subTest(command=command):
                 self.assertIn("a person edits this file", policy_gate.decide({"tool_name": "Bash", "tool_input": {"command": command}}, self.repo) or "")
         for command in (*OWN_PASSES, *OWN_UNSEEN_PASSES):

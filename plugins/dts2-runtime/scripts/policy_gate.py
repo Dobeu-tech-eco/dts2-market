@@ -527,7 +527,7 @@ def scanner_denial(policy: dict[str, Any], command: str) -> str | None:
 
 
 # The two files that hold the person's own answers. A session may set its working options in them, but never write an approval or switch a
-# guard off. A write whose text the line does not show passes.
+# guard off. The write itself is visible, so one whose text the gate cannot see is refused too.
 APPROVALS_FILE: Final[str] = "settings.local.json"
 SWITCH_FILE: Final[str] = "dts2-harness.local.md"
 OWN_FILES: Final[tuple[str, ...]] = (APPROVALS_FILE, SWITCH_FILE)
@@ -535,13 +535,17 @@ APPROVALS_KEY: Final[re.Pattern[str]] = re.compile(r"dts2_approvals", re.I)
 SWITCH_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(?:enabled|merge_guard|policy_gate)['\"]?[ \t]*:[ \t]*(?!\.[*+])['\"]?([^\s#'\"\\/|,]*)", re.I)
 LOOSE_VALUE: Final[re.Pattern[str]] = re.compile(r"(?<!\w)(?<!: )(?<!:)(?:false|no|off)(?!\w)", re.I)  # a value with no key in front
 COPIERS: Final[frozenset[str]] = frozenset({"cp", "mv", "install", "rsync", "ln"})
+FETCHERS: Final[frozenset[str]] = frozenset({"curl", "wget"})
+UNSEEN: Final[str] = "\0unseen"  # stands for text the gate cannot see
+EXPANSION: Final[re.Pattern[str]] = re.compile(r"\$[\w{(]|`")
+ESCAPED: Final[re.Pattern[str]] = re.compile(r"\\+u([0-9a-f]{4})", re.I)  # a JSON key may be spelled with these
 OPENED: Final[str] = r"\s*(?:,\s*(?:mode\s*=\s*)?['\"]\w*[wax+]|\.write|\.open\(\s*(?:mode\s*=\s*)?['\"]\w*[wax+])"  # what follows a file that code writes
 FILE_CALL: Final[str] = r"File(?:Sync)?\(\s*"
 OWN_FILE_REASONS: Final[dict[str, str]] = {
-    APPROVALS_FILE: ("own-approval: .claude/settings.local.json holds the person's approvals, so a command may not write dts2_approvals there; "
+    APPROVALS_FILE: ("own-approval: .claude/settings.local.json holds the person's approvals, so a command may not write dts2_approvals there, or text that the line does not show; "
                      "a person edits this file, so tell them the line to add"),
     SWITCH_FILE: ("own-switch: .claude/dts2-harness.local.md holds the switches of these guards, so a command may not turn enabled, merge_guard or "
-                  "policy_gate off there; a person edits this file, so tell them the line to change")}
+                  "policy_gate off there, or put in text that the line does not show; a person edits this file, so tell them the line to change")}
 
 
 def own_file(word: str) -> str | None:
@@ -569,6 +573,21 @@ def file_text(source: str, cwd: Path) -> str:
         return (cwd / Path(source).expanduser()).read_text(encoding="utf-8")
     except (OSError, ValueError, RuntimeError):
         return ""
+
+
+def source_text(source: str, parts: list[guard.Part], cwd: Path) -> str:
+    """What a file that goes into an own file holds: its text now, or what this line writes to it; `UNSEEN` when neither shows."""
+    if Path(source).parts[-2:] == ("templates", SWITCH_FILE):  # setup copies the plugin's own template
+        return ""
+    written: list[str] = [" ".join([*p.raw, *(text for op, text in p.redirects if op == "<<")]) for p in parts
+                          if any(">" in op and target == source for op, target in p.redirects)]
+    return "\n".join(written) or file_text(source, cwd) or UNSEEN
+
+
+def fetched(words: list[str]) -> list[str]:
+    """The files `curl -o` and `wget -O` write."""
+    return [word for before, word in zip(words, words[1:]) if re.fullmatch(r"-\w*[oO]|--output(?:-document)?", before)] + [
+        word.partition("=")[2] for word in words if re.match(r"--output(?:-document)?=", word)]
 
 
 def code_writes(code: str, name: str) -> bool:
@@ -602,9 +621,19 @@ def own_file_writes(parts: list[guard.Part], at: int, cwd: Path) -> list[tuple[s
         targets += plain
     elif head == "dd":
         targets += [word[3:] for word in words if word.startswith("of=")]
+    for p in pipeline:
+        first: str = Path(p.words[0]).name if p.words else ""
+        if first in ("echo", "printf") and any(EXPANSION.search(word) for word in p.words[1:]):
+            text += UNSEEN
+        elif first == "cat":
+            text += "".join(source_text(word, parts[:at], cwd) for word in p.words[1:] if not word.startswith("-") and not own_file(word))
+        elif first in FETCHERS:
+            text += UNSEEN
     found: list[tuple[str, str]] = [(name, text) for name in map(own_file, targets) if name]
     if head in COPIERS:
-        found += [(name, file_text(source, cwd)) for name, source in copied(words)]
+        found += [(name, source_text(source, parts[:at], cwd)) for name, source in copied(words)]
+    elif head in FETCHERS:
+        found += [(name, UNSEEN) for name in map(own_file, fetched(words)) if name]
     elif head in guard.INTERPRETERS:
         found += [(name, text) for name in OWN_FILES if code_writes(said(part), name)]
     return found
@@ -616,10 +645,10 @@ def own_file_denial(command: str, cwd: Path) -> str | None:
     parts: list[guard.Part] = guard.parts_of(command)
     for at, part in enumerate(parts):
         for name, text in own_file_writes(parts, at, cwd):
-            shown: str = re.sub(r"\\+[nrt]", "\n", text)
+            shown: str = re.sub(r"\\+[nrt]", "\n", ESCAPED.sub(lambda found: chr(int(found[1], 16)), text))
             edits: bool = any(Path(word).name in ("sed", "gsed", "perl") for word in part.words[:1])
             off: bool = any(value.lower() != "true" for value in SWITCH_VALUE.findall(shown)) or (edits and LOOSE_VALUE.search(shown) is not None)
-            if APPROVALS_KEY.search(shown) if name == APPROVALS_FILE else off:
+            if UNSEEN in shown or (APPROVALS_KEY.search(shown) if name == APPROVALS_FILE else off):
                 return OWN_FILE_REASONS[name]
     return None
 
