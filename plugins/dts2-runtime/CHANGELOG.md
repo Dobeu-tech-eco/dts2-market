@@ -36,6 +36,7 @@ _Released 2026-12-29_
 - The licence's copyright line names the original repository.
 
 ### Fixed
+- The lock that parallel lanes share is never moved while someone holds it, so two callers can no longer hold it at once after an old lock is cleared.
 - Runs merge into the default branch when the remote has no `dev` branch.
 - `/dts2:setup` puts the operations notes in `docs/ops/`, and its CI installs pytest when the tests use it. A Python project's `pip install -e .` keeps working after setup.
 - `/dts2:machine-prep` counts only the synced plugins your account still lists, each once.

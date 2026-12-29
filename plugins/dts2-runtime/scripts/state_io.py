@@ -359,8 +359,8 @@ class FileStore(Store):
         return data.get("token") if isinstance(data, dict) else None
 
     def lock_reclaim(self, path: str, stale_s: float) -> bool:
-        """Reclaim by rename: move the stale lock aside (atomic, so one reclaimer wins), confirm it was the same file
-        that was seen stale, then delete it. One reclaimer at a time, held with a mkdir that is itself reclaimed when old."""
+        """Reclaim by rename: one reclaimer at a time (a mkdir that is itself reclaimed when old) looks again, moves the
+        stale lock aside, confirms it was the same file, then deletes it. A lock that is in use is never moved."""
         target: Path = self.lock_file(path)
         guard: Path = target.with_name(target.name + RECLAIM_SUFFIX)
         try:
@@ -380,6 +380,9 @@ class FileStore(Store):
             return False
         grave: Path = target.with_name(f"{target.name}.stale-{uuid.uuid4().hex}")
         try:
+            now = target.stat()
+            if (now.st_ino, now.st_mtime_ns) != (seen.st_ino, seen.st_mtime_ns):
+                return False  # another reclaimer finished first and this is the next owner's lock: moving it would let a third in
             os.rename(target, grave)
             moved = grave.stat()
             if (moved.st_ino, moved.st_mtime_ns) != (seen.st_ino, seen.st_mtime_ns):
@@ -425,9 +428,11 @@ class FileStore(Store):
         return data.get("token") if isinstance(data, dict) else None
 
     def lock_drop(self, path: str, token: str) -> None:
-        """Move the lock aside first (atomic), then check the token on what was moved: ours is deleted, a
-        successor's is put back, so a stale holder can never free a lock it does not own."""
+        """Leave a successor's lock alone. Move ours aside (atomic) and check the token again on what was moved: ours is
+        deleted, a successor's is put back, so a stale holder can never free a lock it does not own."""
         target: Path = self.lock_file(path)
+        if self.lock_owner(target) != token:
+            return  # gone, or the next owner's
         grave: Path = target.with_name(f"{target.name}.drop-{uuid.uuid4().hex}")
         try:
             os.rename(target, grave)
