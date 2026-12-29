@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ import unittest
 import unittest.mock as mock
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Final
 
 import test_supervisor as base
@@ -212,13 +214,35 @@ class ProcessGroupTests(unittest.TestCase):
 
     def test_timeout_sends_sigint_then_sigkill_and_reports_143(self) -> None:
         code = "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print('ready', flush=True); time.sleep(60)"
-        with mock.patch.object(proc, "INT_GRACE_S", 0.5):
-            started = time.monotonic()
-            out = proc.run_once([sys.executable, "-c", code], ".", 1.0, on_line=lambda _line: False)
+        ready: list[float] = []  # when the child's first line arrived
+        sent: list[int] = []
+        real_signal = proc.signal_group
+
+        def on_line(_line: str) -> bool:
+            ready.append(time.monotonic())
+            return False
+
+        def record(pgid: int, sig: int) -> bool:
+            sent.append(sig)
+            return real_signal(pgid, sig)
+
+        reads: list[None] = []
+
+        def monotonic() -> float:
+            # The first read sets run_streaming's deadline and is always 0, even if the child was ready before it. After
+            # that the clock stands still until the child is ready, then is past the limit: start-up costs nothing.
+            reads.append(None)
+            return 1000.0 if ready and len(reads) > 1 else 0.0
+
+        clock = SimpleNamespace(monotonic=monotonic)
+        with mock.patch.object(proc, "INT_GRACE_S", 0.5), mock.patch.object(proc, "time", clock), \
+                mock.patch.object(proc, "signal_group", record):
+            out = proc.run_once([sys.executable, "-c", code], ".", 1.0, on_line=on_line)
         self.assertTrue(out["timed_out"])
         self.assertEqual(out["code"], proc.EXIT_TERMINATED)
         self.assertIn("ready", out["stdout"])
-        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(sent[:2], [signal.SIGINT, signal.SIGKILL])
+        self.assertLess(time.monotonic() - ready[0], 15, "the kill, not the child's own 60 s, ended it")
 
     def test_sigint_alone_ends_a_child_that_listens(self) -> None:
         code = "import time; print('ready', flush=True); time.sleep(60)"
