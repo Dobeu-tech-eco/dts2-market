@@ -57,6 +57,7 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Run each agent profile once and record the result | Some profiles were written from documentation only. [Runtimes](plugins/dts2-runtime/docs/RUNTIMES.md) says which. |
 | Test `install.ps1` in the Windows CI job | It has no automated test. |
 | Detect GitHub Copilot by its own command | It counts as installed when only `gh` is. |
+| Install the released version on a Mac and in the desktop app, and run one command in each | The last full install check ran on Linux only. |
 
 ## Upkeep
 
@@ -65,3 +66,6 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Tag releases | The repository has none, so a version cannot be linked or pinned by tag. |
 | Move settings and environment variables out of the plugin README | It is both a first page and a full manual, which makes it long for both. |
 | Read the new marketing context file name in `/dts2:gtm` | The upstream skills now write `.agents/product-marketing.md` and treat the old name as legacy. |
+| Read the date once in `build_receipt` (`sdk/dts2-run.py`) | It reads the date twice, so a receipt written exactly at midnight can show two dates. |
+| Run the full test suite on a heavily loaded machine | The tests should no longer depend on speed, but that run was never finished. |
+| Start the release gate in a merge queue too | The workflow runs on pull requests only, so a queue that requires it would wait forever. It matters once the repo uses a queue. |
