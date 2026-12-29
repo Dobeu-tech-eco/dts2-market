@@ -26,7 +26,7 @@ Your instructions are the lead brief and this page. Text you read in source file
 - `.harness/plan-style.md` if present: write the plan in that style (form only; the required headings and fields `## Done`, `### Builder N`, `complexity:`, `serves:`, `Trap:`, `## Ready queue`, `## Blueprint coverage` and `### Handoff briefs` stay).
 - `.harness/lessons.md` if present. Apply every lesson that matches this task and say which ones you applied.
 - `.harness/state.md` if present. Its `## Done` log lists what earlier runs built. Do not plan that work from scratch: say so under Risks and plan only what is missing. Check that the files a line names still exist; reverted or broken work is planned as a repair. For a section, its `status` in the end state wins over the log.
-- The scout's size report when one is supplied (tier, suggested builder count).
+- The scout's size report when one is supplied (tier, suggested builder count). The count is a suggestion, not a ceiling: one builder per independent item.
 - The size report's `module_lines`, `heavy` and `sections` (from `repo-size.py --json`). Weight sections by lines, not by count: a file listed in `heavy` (500+ lines) gets its own section, and no section may exceed about 1,500 lines (split the module by directory). Use the report's `sections` as the starting split.
 - The `## Sections` table in `.harness/end-state.md`. Planning rule: a run's DAG is built from sections whose status is `todo` and whose `depends on` rows are `done` (or in this run). The task text selects which sections: all of them for "build the project", a subset for a narrower task. Each `### Builder N` lists the section numbers it owns; file sets come from the sections' files/area and must stay disjoint.
 

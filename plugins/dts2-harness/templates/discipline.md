@@ -43,7 +43,7 @@ Applies to every agent provider the roster can dispatch; the lead is the session
     | a real dependency | it needs another item's output |
     | overlapping files | both write `src/api.py`. A shared folder is not a reason |
     | the configured lane or open-PR limit | `max_builders`, `--max`, `open_pr_cap` |
-    | a machine or usage limit that a script reports | `sandbox-required`, `slot-timeout`, a spent budget |
+    | a machine or usage limit that a script reports | `slot-timeout`, a spent budget |
 
     Merging stays one at a time, in order. A stalled builder is parked with an action item and the next ready item is dispatched in the same step; the run ends only when nothing is ready or at a checkpoint.
 11. **Effort before escalation.** To do more without spending more, raise a cheaper model's effort before reaching for a pricier model or tier.

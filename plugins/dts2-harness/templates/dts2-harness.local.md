@@ -16,7 +16,7 @@ max_builders: 4
 max_reviewers: 4
 continuous_dispatch: true     # keep max_builders in flight while ready sections exist; park stalled builders and move on
 builder_timeout_min: 20       # minutes without a builder report before it is parked
-son_permission_mode: dontAsk   # dontAsk = never prompt; every tool is allowed, the deny list, guard hook and sandbox still hold. Also acceptEdits | plan | default. Sons commit only, the head pushes
+son_permission_mode: dontAsk   # dontAsk = never prompt; every tool is allowed, the deny list and guard hook still hold. Also acceptEdits | plan | default. Sons commit only, the head pushes
 mailbox_wait_min: 30           # minutes a son waits for the head's answer or a merge-go before it parks as incomplete (mailbox-timeout)
 dpp_full_ask_each_lane: true   # dpp-full outside autopilot asks the user before each new lane is leased
 fullauto_freeze_scope: true    # fullauto freezes the approved item set at its first plan; new check-in items wait in a pending list
