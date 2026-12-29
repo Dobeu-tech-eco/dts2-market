@@ -195,6 +195,28 @@ def our_replacement(block: Any, wanted: dict[str, Any], cwd: Path, target: Path,
     return {**{key: value for key, value in block.items() if key not in RELAXED_SANDBOX}, **copy.deepcopy(wanted)}
 
 
+SANDBOX_DROPPED: Final[str] = ("dts2: turned off the OS sandbox that an older dts2 set in .claude/settings.local.json, because it can stop every shell command "
+                              "(a backup is beside the file; `opt_in: true` under `sandbox:` in .harness/config.yaml turns it on)")
+
+
+def drop_old_sandbox(cwd: Path) -> bool:
+    """Turn off a sandbox block this harness wrote, in a repo that did not opt in. The hooks call this, because where that sandbox
+    cannot start it stops every shell command of the session, `ensure-run` included. True when the file changed."""
+    target: Path = settings_path("local", cwd, Path.home())
+    if not target.is_file() or sandbox_opted_in(cwd):
+        return False
+    settings: dict[str, Any] = load_json_object(target, missing_ok=True)
+    block: Any = settings.get("sandbox")
+    if not isinstance(block, dict) or not block.get("enabled"):
+        return False
+    new: dict[str, Any] | None = our_replacement(block, {"enabled": False}, cwd, target, False)
+    if new is None:
+        return False
+    shutil.copy2(target, backup_path(target))
+    atomic_write(target, json.dumps({**settings, "sandbox": new}, indent=JSON_INDENT, ensure_ascii=False) + "\n")
+    return True
+
+
 OLD_PROFILE_RULE: Final[str] = "Bash(python3 -I */scripts/*)"  # only the profile of dts2 7.0.0 and older wrote this allow rule
 BYPASS_LOCK: Final[str] = "disableBypassPermissionsMode"
 
@@ -490,7 +512,7 @@ def is_unattended(cwd: Path, source: dict[str, str] | None = None) -> bool:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("diff", "apply", "status", "ensure-run"):
+    for name in ("diff", "apply", "status", "ensure-run", "drop-old-sandbox"):
         child = sub.add_parser(name)
         child.add_argument("--cwd", default=None, help="project directory (default: current)")
         if name in ("diff", "apply"):
@@ -509,6 +531,10 @@ def main() -> int:
         print(json.dumps({"unattended": is_unattended(cwd)}))
         return 0
     try:
+        if args.command == "drop-old-sandbox":
+            if drop_old_sandbox(cwd):
+                print(SANDBOX_DROPPED)
+            return 0
         if args.command == "ensure-run":
             if not was_set_up(cwd):  # writing the profile first would create a config, and the run would then skip setup
                 raise ProfileError("no harness in this folder, so nothing was changed; run /dts2:setup first")

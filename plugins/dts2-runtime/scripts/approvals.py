@@ -298,6 +298,15 @@ def main_checkout(repo: Path) -> Path:
     return Path(lines[1]).parent
 
 
+def free_from_old_sandbox(repo: Path) -> None:
+    """The run that starts now needs a shell, and a sandbox block of an older dts2 can stop every command."""
+    import unattended  # noqa: PLC0415 - it imports this module
+    try:
+        unattended.drop_old_sandbox(repo)
+    except (OSError, ValueError, unattended.ProfileError):
+        return  # `ensure-run` reports a settings file it cannot read
+
+
 def linked_checkouts(repo: Path) -> list[Path]:
     """Every checkout git knows for this repo, the main one included; empty when git gives no answer."""
     try:
@@ -402,6 +411,8 @@ def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
         return status_line(repo)
     if word in FULL_AUTO_OFF:
         return f"{turn_off_full_auto(repo)}; start nothing"
+    if not os.environ.get("DTS2_SON"):
+        free_from_old_sandbox(repo)
     if full_auto(repo):
         return FULL_AUTO_ON
     if started_by_agent():

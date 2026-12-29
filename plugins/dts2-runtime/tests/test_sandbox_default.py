@@ -147,6 +147,52 @@ class HeadProfile(Repo):
         self.assertEqual(self.saved()["sandbox"], ON)
 
 
+class OldBlock(Repo):
+    """Where the sandbox cannot start, the old strict block stops every shell command, `ensure-run` too: only a hook can take it out."""
+
+    def session_start(self) -> str:
+        env = {key: value for key, value in os.environ.items() if key != "DTS2_SON"}
+        done = subprocess.run(["bash", str(PLUGIN_ROOT / "hooks" / "session-lessons.sh")], input='{"source": "startup"}', cwd=self.root, text=True,
+                              env={**env, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "CLAUDE_PROJECT_DIR": str(self.root)}, capture_output=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def old_repo(self) -> None:
+        (self.root / ".harness" / "config.yaml").write_text("sandbox:\n  enabled: true\n", encoding="utf-8")
+        self.write_local({"sandbox": LEGACY, "permissions": {"allow": ["Bash(make *)"]}})
+
+    def test_a_session_start_takes_it_out_after_a_backup(self) -> None:
+        self.old_repo()
+        self.assertIn("turned off the OS sandbox", self.session_start())
+        self.assertEqual(self.saved(), {"sandbox": OFF, "permissions": {"allow": ["Bash(make *)"]}})
+        backups = list(self.local.parent.glob("settings.local.json.bak-*"))
+        self.assertEqual([json.loads(path.read_text())["sandbox"] for path in backups], [LEGACY])
+        self.assertNotIn("sandbox", self.session_start(), "said once")
+
+    def test_typing_full_auto_takes_it_out_before_the_run(self) -> None:
+        self.old_repo()
+        with mock.patch.object(approvals, "started_by_agent", return_value=False), mock.patch.dict(os.environ):
+            os.environ.pop("DTS2_SON", None)
+            approvals.full_auto_from_prompt("/dts2:fullauto", self.root)
+        self.assertEqual(self.saved()["sandbox"], OFF)
+
+    def test_an_opt_in_and_a_block_of_the_persons_own_stay(self) -> None:
+        self.write_local({"sandbox": LEGACY})
+        self.opt_in()
+        self.session_start()
+        self.assertEqual(self.saved()["sandbox"], LEGACY)
+        self.opt_in("false")
+        own = {"enabled": True, "network": {"allowedDomains": ["example.com"]}}
+        self.write_local({"sandbox": own})
+        self.session_start()
+        self.assertEqual(self.saved()["sandbox"], own)
+
+    def test_a_broken_settings_file_does_not_break_the_session(self) -> None:
+        self.local.write_text('{"sandbox": ', encoding="utf-8")
+        self.session_start()
+        self.assertEqual(self.local.read_text(encoding="utf-8"), '{"sandbox": ')
+
+
 class Workers(Repo):
     def settings(self) -> dict[str, Any]:
         box: dict[str, Any] = son_launch.son_settings(self.root, MANIFEST, "a", self.root)["sandbox"]

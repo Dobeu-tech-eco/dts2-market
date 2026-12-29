@@ -87,7 +87,7 @@ State reads and writes from the scripts go through `scripts/state_io.py`; see "S
 
 | Event | Script | What it does |
 | --- | --- | --- |
-| SessionStart | `hooks/session-lessons.sh` | puts recent lessons, open state items and open action items into context; after a compact (`source` is `compact`) prints only a short resume pointer |
+| SessionStart | `hooks/session-lessons.sh` | turns off an old sandbox block of ours (`unattended.py drop-old-sandbox`); puts recent lessons, open state items and open action items into context; after a compact (`source` is `compact`) prints only a short resume pointer |
 | SessionStart | `hooks/session-cooldowns.sh` | prints which agents are cooling down after a usage limit and which just came back (`scripts/cooldowns.py session-note`); silent when none |
 | UserPromptSubmit | `hooks/prompt-intake.sh` | appends each prompt typed while the harness works to the intake queue (`scripts/intake.py`), classifies it fold, clarify or steer, and prints a one-line instruction so work continues (the prompt itself is never echoed); never blocks; off with `intake: false` |
 | UserPromptSubmit | `hooks/roadmap-lock.sh` | when the owner types a lock (`lock roadmap <key>`, or a short message in their own words such as "lock it in" while the roadmap waits for approval), records the roadmap approval through `scripts/approvals.py grant-from-prompt`; runs only on typed text; never blocks |

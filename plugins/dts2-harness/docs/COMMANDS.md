@@ -253,7 +253,7 @@ Registered in `hooks/hooks.json` and run by Claude Code. Agents do not call hook
 
 | Event (matcher) | Script | Blocks or allows |
 |---|---|---|
-| SessionStart | `hooks/session-lessons.sh` | Allows. Puts recent lessons, open state and action items into context (inside the untrusted-content fence, capped at 4000 characters). |
+| SessionStart | `hooks/session-lessons.sh` | Allows. Turns off a sandbox block that an older version wrote to `.claude/settings.local.json`, after a backup. Puts recent lessons, open state and action items into context (inside the untrusted-content fence, capped at 4000 characters). |
 | SessionStart | `hooks/session-cooldowns.sh` | Allows. Prints which agents are cooling down after a usage limit and which just came back (`cooldowns.py session-note`); silent when none. |
 | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd | `hooks/fleet-session.sh` | Allows, except one keep-going at Stop for an undelivered `handoff` or `pause` broadcast. Registers the session, tracks state and heartbeat, and delivers fleet broadcasts once per session. |
 | Stop | `hooks/stop-checks.sh` | Allows by default; with `stop_checks_block: true` a red check blocks the stop once. Quick typecheck and lint on changed files; skipped in a son. |
