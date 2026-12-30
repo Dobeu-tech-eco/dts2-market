@@ -26,7 +26,8 @@ Goals
 Non-goals
 
 - A product dashboard, a design-system install, or screens for this repo.
-- Treating a missing dollar cost as zero. A docs-only change may proceed when the cost is logged as unknown. Any execution, pilot, or build stops when the cash allowance or the shared quota headroom is unverified. A pilot also needs an explicit `max_usd` before it starts.
+- Treating a missing dollar cost as zero. A docs-only change may proceed when the cost is logged as unknown. Any execution, pilot, or build stops when the shared quota headroom is unverified.
+- Requiring a dollar cap. Spending limits are between each user and their provider. `max_usd` stays an optional setting, and an unset value never blocks a run.
 - The loaded-machine test suite. It stays outside this finish line.
 - Replacing `.github/workflows/test.yml`, `release-gate.yml`, or any workflow other than a missing `ci.yml` that no current workflow covers.
 - Entering production credentials, changing branch protection from the agent, or detecting a deploy provider from inside the Cursor surface.
@@ -41,7 +42,7 @@ Non-goals
 
 An approval does not carry to a new head, target, permission set, or cost. The run re-reviews when any of those change.
 
-The loop still stops on a stall, a stop file, or a budget. The file `max_fullauto_loops` is 3. Unattended mode currently overwrites that value in code with 1000000. The other bounds stay: `max_turns` 80, `max_wall_minutes` 90, `max_rounds` 4, `no_progress_limit` 3, `loop.max_passes` 200, and `loop.max_hours` 24. A 200-pass, 24-hour outer bound with the loop cap overwritten and no `max_usd` is not a bounded run. No unattended run starts until the owner sets a finite loop cap, or explicitly accepts that outer bound, and sets `max_usd`. The code must not silently replace a YAML cap. The loop guard script is not in the Cursor surface, so that surface cannot run the loop.
+The loop still stops on a stall, a stop file, or a budget. The file `max_fullauto_loops` is 3. Unattended mode currently overwrites that value in code with 1000000. The other bounds stay: `max_turns` 80, `max_wall_minutes` 90, `max_rounds` 4, `no_progress_limit` 3, `loop.max_passes` 200, and `loop.max_hours` 24. A 200-pass, 24-hour outer bound with the loop cap overwritten is not a bounded run. No unattended run starts until the owner sets a finite loop cap or explicitly accepts that outer bound. The code must not silently replace a YAML cap. The loop guard script is not in the Cursor surface, so that surface cannot run the loop.
 
 No unattended run starts until the default branch is protected on the server: a pull request is required, a direct push is refused, and the required checks are required on the exact head. A project deny list does not replace that rule.
 
@@ -84,7 +85,7 @@ For an app the harness builds, setup records the deploy target from the intervie
 
 ## 7. Performance
 
-The optimisation pull request is the performance change. It opens with the before median from two existing successful runs and merges only when the after median, from two existing successful runs of the changed workflow, is lower. A reported dollar cost is recorded. A missing cost is recorded as unknown, never as zero. A missing cost does not block this docs-only record. It does block an execution, a pilot, or a build when the cash allowance or the shared quota headroom is unverified. The loaded-machine suite is not a finish-stage check.
+The optimisation pull request is the performance change. It opens with the before median from two existing successful runs and merges only when the after median, from two existing successful runs of the changed workflow, is lower. A reported dollar cost is recorded. A missing cost is recorded as unknown, never as zero. A missing cost does not block this docs-only record. It does not block an execution, a pilot, or a build either. Unverified shared quota headroom does. The loaded-machine suite is not a finish-stage check.
 
 ## 8. UI
 
@@ -110,7 +111,7 @@ For an app that has screens, the UI review starts with a Mobbin search of that f
 | `/dts2:fullauto` is absent, a council seat does not agree, or the human merge owner has not decided | No merge into the default branch. |
 | The head, target, permissions, or cost changed after approval | The earlier approval is stale. The run re-reviews. |
 | Sandbox is off and the run is not on an isolated machine | The unattended launch is refused. |
-| Cash allowance or shared quota headroom is unverified | No execution, pilot, or build. |
+| Shared quota headroom is unverified | No execution, pilot, or build. |
 | Cursor surface blocks the scaffold script | The surface records the block and does not hand-write the workflow. |
 
 ## 10. Tests
