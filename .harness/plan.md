@@ -13,8 +13,9 @@ Approval or lock logic is a one-way door. It lands alone and gets a review from 
 1. Ordinary gate fixes. Two-way door. Distinct seats, a check-status allowlist, one `FOLD INTO` target, and the budget check before a ballot spend.
 2. Approval gate. One-way door, alone, with a second model family on the diff. Split-vote routing, `check_decision` refusing `APPROVE` against a rejecting majority, the SHA-bound decision record on both merge paths, and the hard-coded 3-0 for the default branch and `merge.deploys_production`.
 3. Credit-pool router, committed disabled. Two-way door. It does not turn on in this stack.
-4. Falsifier, opt-in cross-exam, shadow scores, one research slot. Two-way door. No change to who may approve.
-5. Opt-in decision ladder. One-way door. Last, and alone, with a second model family on the diff.
+4. Falsifier, opt-in cross-exam, shadow scores, one research slot. Two-way door. No change to who may approve, and no change to the roadmap lock.
+5. Roadmap lock. One-way door, alone, with a second model family on the diff. `gap_research.py apply` refuses to edit a locked end state.
+6. Opt-in decision ladder. One-way door. Last, and alone, with a second model family on the diff.
 
 ## Pull request 1
 
@@ -48,9 +49,16 @@ The router exists and stays disabled. `~/.dts2/credit-pools.json` is mode 0600. 
 - Add a nullable required `falsifier` and keep it through `ballot_from_structured`.
 - Ask-expert cross-exam stays on unless `--no-cross-exam` is passed. Autopilot `decision.cross_exam` defaults to false. Round 1 ballots are stored before any cross-exam text is added.
 - `seat_preference` defaults to shadow. Shadow does not change who votes. Votes stay unweighted, and a tie stays REJECT. The key is provider, model, role, and task class. The file is gitignored. Only the head writes it. `PRIVACY.md` names it.
-- Background research takes one slot, or zero when `max_model_calls` is 1 or less, and only when no foreground call is queued. Proposals queue for the head. `gap_research.py apply` does not edit a locked end state. `skills/fullauto/SKILL.md` stays at five lines. The words go in `skills/autopilot/full-auto.md` and `skills/loop/SKILL.md`.
+- Background research takes one slot, or zero when `max_model_calls` is 1 or less, and only when no foreground call is queued. Proposals queue for the head. `skills/fullauto/SKILL.md` stays at five lines. The words go in `skills/autopilot/full-auto.md` and `skills/loop/SKILL.md`. This pull request does not change `gap_research.py apply`.
 
 ## Pull request 5
+
+Files: `scripts/gap_research.py` and the tests for `apply`.
+
+- `apply` refuses to write `.harness/end-state.md` when the roadmap scope is locked.
+- A second model family reviews this diff before merge.
+
+## Pull request 6
 
 Add `decision:` with `checkpoints: vote | risk-tiered | head`. The omitted key keeps vote, including after `unattended.py ensure-run` writes `autonomy: unattended`. Freeze the parsed decision block from the base commit, not from the working tree. Unknown risk goes to a vote. Recompute risk on the real diff. Head mode cannot write a default-branch grant. It still needs green checks, the verifier, and a reviewer from another provider. `do_not_touch` stays outside the trigger list.
 

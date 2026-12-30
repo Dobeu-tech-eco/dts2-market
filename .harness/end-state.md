@@ -179,8 +179,13 @@ Ship the five-seat plan for lead-decides autonomy. Routine work can stay with th
 - [ ] background research uses at most one slot
 - [ ] the research slot is zero when max_model_calls is 1 or less
 - [ ] research is admitted only when no foreground call is queued
-- [ ] gap research queues proposals and does not edit a locked end state
+- [ ] gap research queues proposals for the head
 - [ ] skills/fullauto/SKILL.md stays at five lines
+
+### Roadmap lock
+
+- [ ] gap_research apply refuses to edit a locked end state
+- [ ] a second model family reviews the roadmap-lock diff before merge
 
 ### Decision ladder
 
@@ -198,7 +203,7 @@ Ship the five-seat plan for lead-decides autonomy. Routine work can stay with th
 ## Assumptions
 
 - The worktree is feat/lead-decides-autonomy at 545d9eb, the same tree the five seats reviewed.
-- Pull request 1 is the ordinary gate fixes and does not change who may approve. Pull request 2 is the approval gate, a one-way door with a second model family review. Pull request 3 is the disabled pool. Pull request 4 is the falsifier, the shadow scores, and the research slot. Pull request 5 is the ladder and stands alone.
+- Pull request 1 is the ordinary gate fixes and does not change who may approve. Pull request 2 is the approval gate, a one-way door with a second model family review. Pull request 3 is the disabled pool. Pull request 4 is the falsifier, the shadow scores, and the research slot, and it does not change the roadmap lock. Pull request 5 is the roadmap lock, a one-way door with a second model family review. Pull request 6 is the ladder and stands alone.
 - The five seats agreed: Grok 4.7, Claude Opus 5.6, GPT-6.3 Astra, Muse Wonder 1.0, and Mistral Large 4.
 
 ## Open questions
