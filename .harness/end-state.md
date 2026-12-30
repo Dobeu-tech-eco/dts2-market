@@ -5,7 +5,7 @@
 - threshold: 80
 - thresholdSource: five-seat review
 - roster: grok, claude-api, codex-api, muse, mistral
-- status: pending approval
+- status: approved
 - continuedAnyway: no
 
 ## Deploy
