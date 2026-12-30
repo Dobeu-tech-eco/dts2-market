@@ -6,7 +6,7 @@ The five seats accepted this shape and rejected the raw builder prompt. Grok 4.7
 
 ## Order
 
-Five stacked pull requests, from `plugins/dts2-runtime` only. After each runtime edit, regenerate in order: `directory_edition.py`, then `cursor_surface.py`. Each shipped runtime pull request raises the version and adds a matching changelog heading.
+Six stacked pull requests, from `plugins/dts2-runtime` only. After each runtime edit, regenerate in order: `directory_edition.py`, then `cursor_surface.py`. Each shipped runtime pull request raises the version and adds a matching changelog heading.
 
 Approval or lock logic is a one-way door. It lands alone and gets a review from a second model family. Ordinary fixes do not change who may approve, so they stay a two-way door and land first.
 
@@ -22,7 +22,7 @@ Approval or lock logic is a one-way door. It lands alone and gets a review from 
 Files: `scripts/council.py` (`round_outcomes` only), `scripts/checks.py`, `scripts/ask_expert.py`, `scripts/ballot_dispatch.py`, the tests those files already have, `CHANGELOG.md`, and the version.
 
 - `round_outcomes` counts distinct seats. A passed build ballot does not count as a later risk ballot.
-- `checks.gate` accepts only pass and skip. An unknown head does not accept a record from another commit.
+- `checks.gate` accepts a check only when it is `success` on the exact head. Skipped or neutral counts only with a recorded applicability decision. A skip from a missing tool or an unreadable diff blocks. An unknown head does not accept a record from another commit.
 - `panel_tally` requires the same `FOLD INTO` target. Update `tests/test_ask_expert_botfixes.py` where different targets currently count as one FOLD.
 - `ballot_dispatch` calls `budget_refusal` before `invoke`. A Codex JSON transcript is not saved as the ballot body.
 - Each of these bugs gets a test that fails on the current tree, then the fix. This pull request does not change who may `APPROVE`.
