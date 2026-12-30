@@ -4,6 +4,7 @@ Append entries as `- <date> <text>`.
 
 ## Decisions
 
+- 2026-12-30 unattended fullauto lane configured: autonomy unattended in .harness/config.yaml and .claude/dts2-harness.local.md, loop file at .claude/loop.md
 - 2026-12-29 shipped PR #9 (docs: record the lead-decides autonomy roadmap), receipt .harness/runs/ship-20261229-roadmap/receipt.md; cleanup 0 branches, 0 PRs closed, 0 folded
 
 ## Failures and escalations
