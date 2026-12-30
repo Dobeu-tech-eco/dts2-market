@@ -118,10 +118,15 @@ class EligibilityTest(unittest.TestCase):
         h = History()
         h.round("build", 1, ONE_DISSENT)
         h.round("build", 2, ONE_DISSENT, tiebreak="VOTE: APPROVE\nship it")
-        h.round("build", 3, REJECTED)
         result = h.eligible()
         self.assertFalse(result["eligible"], result)
         self.assertIn("already passed", result["reason"])
+        # A later round is a new ballot: the round-2 pass does not satisfy it.
+        h.round("build", 3, REJECTED)
+        result = h.eligible()
+        self.assertFalse(result["eligible"], result)
+        self.assertNotIn("already passed", result["reason"])
+        self.assertEqual(result["failedRounds"], 1)
 
     def test_failed_tiebreak_is_one_failed_round_not_a_shortcut(self) -> None:
         h = History()
@@ -132,6 +137,33 @@ class EligibilityTest(unittest.TestCase):
         h.round("build", 2, ONE_DISSENT, tiebreak="VOTE: REJECT\nstill racy")
         h.round("build", 3, ONE_DISSENT, tiebreak="VOTE: REJECT\nstill racy")
         self.assertTrue(h.eligible()["eligible"])
+
+    def test_three_files_from_one_seat_is_not_a_complete_round(self) -> None:
+        h = History()
+        for _ in range(3):
+            h.add("plan", 1, "claude-opus", "VOTE: APPROVE\nsame seat three times")
+        result = h.eligible()
+        self.assertFalse(result["eligible"], result)
+        self.assertEqual(result["failedRounds"], 0)
+        self.assertIn("not finished", result["reason"])
+
+    def test_passed_build_does_not_satisfy_a_later_risk_ballot(self) -> None:
+        h = History()
+        h.round("build", 1, APPROVED)
+        for rnd in (1, 2, 3):
+            h.round("risk", rnd, REJECTED)
+        result = h.eligible()
+        self.assertTrue(result["eligible"], result)
+        self.assertEqual((result["ballot"], result["failedRounds"]), ("risk", 3))
+
+    def test_passed_build_does_not_satisfy_later_build_rounds(self) -> None:
+        h = History()
+        h.round("build", 1, APPROVED)
+        for rnd in (2, 3, 4):
+            h.round("build", rnd, REJECTED)
+        result = h.eligible()
+        self.assertTrue(result["eligible"], result)
+        self.assertEqual(result["failedRounds"], 3)
 
     def test_rounds_count_per_ballot(self) -> None:
         """Two failed plan rounds and one failed build round are not three runs of the same vote."""
