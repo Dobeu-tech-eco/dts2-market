@@ -1,0 +1,174 @@
+{
+  "stamp": "roadmap-lanes",
+  "lanes": [
+    {
+      "id": "pr1-gate-fixes",
+      "item": "section 3: Require one FOLD target",
+      "tasks": [
+        "section 1 (distinct seats only)",
+        "section 2 (check allowlist only)",
+        "section 3",
+        "section 6",
+        "section 7"
+      ],
+      "files": [
+        "plugins/dts2-runtime/scripts/council.py",
+        "plugins/dts2-runtime/scripts/checks.py",
+        "plugins/dts2-runtime/scripts/ask_expert.py",
+        "plugins/dts2-runtime/scripts/ballot_dispatch.py",
+        "plugins/dts2-runtime/tests/test_council.py",
+        "plugins/dts2-runtime/tests/test_checks_base.py",
+        "plugins/dts2-runtime/tests/test_ask_expert_botfixes.py",
+        "plugins/dts2-runtime/tests/test_ballot_reports.py",
+        "plugins/dts2-runtime/CHANGELOG.md",
+        "plugins/dts2-runtime/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/dts2-harness/",
+        "plugins/dt-cursor/",
+        ".cursor/",
+        ".cursor-plugin/"
+      ],
+      "depends_on": [],
+      "tier": "standard"
+    },
+    {
+      "id": "pr2-approval-gate",
+      "item": "section 4: Bind merge-go to a decision record",
+      "tasks": [
+        "section 1 (split routing)",
+        "section 2 (Chairman override)",
+        "section 4",
+        "section 5"
+      ],
+      "files": [
+        "plugins/dts2-runtime/scripts/council.py",
+        "plugins/dts2-runtime/scripts/decision_record.py",
+        "plugins/dts2-runtime/scripts/lanes/merge.py",
+        "plugins/dts2-runtime/tests/test_council.py",
+        "plugins/dts2-runtime/tests/test_decision_record.py",
+        "plugins/dts2-runtime/tests/test_batch9_merge.py",
+        "plugins/dts2-runtime/CHANGELOG.md",
+        "plugins/dts2-runtime/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/dts2-harness/",
+        "plugins/dt-cursor/",
+        ".cursor/",
+        ".cursor-plugin/"
+      ],
+      "depends_on": [
+        "pr1-gate-fixes"
+      ],
+      "tier": "standard"
+    },
+    {
+      "id": "pr3-credit-pool",
+      "item": "section 8: Ship the credit-pool router disabled",
+      "tasks": [
+        "section 8"
+      ],
+      "files": [
+        "plugins/dts2-runtime/scripts/credit_pool.py",
+        "plugins/dts2-runtime/scripts/roster.py",
+        "plugins/dts2-runtime/scripts/council.py",
+        "plugins/dts2-runtime/profiles/agents/codex-api.json",
+        "plugins/dts2-runtime/docs/API-AGENTS.md",
+        "plugins/dts2-runtime/tests/test_credit_pool.py",
+        "plugins/dts2-runtime/tests/test_roster.py",
+        "PRIVACY.md",
+        "GLOSSARY.md",
+        "plugins/dts2-runtime/CHANGELOG.md",
+        "plugins/dts2-runtime/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/dts2-harness/",
+        "plugins/dt-cursor/",
+        ".cursor/",
+        ".cursor-plugin/"
+      ],
+      "depends_on": [
+        "pr2-approval-gate"
+      ],
+      "tier": "standard"
+    },
+    {
+      "id": "pr4-falsifier-scores-research",
+      "item": "section 9: Add the falsifier and opt-in cross-exam",
+      "tasks": [
+        "section 9",
+        "section 10",
+        "section 11"
+      ],
+      "files": [
+        "plugins/dts2-runtime/scripts/ballot_dispatch.py",
+        "plugins/dts2-runtime/scripts/ask_expert.py",
+        "plugins/dts2-runtime/scripts/model_scores.py",
+        "plugins/dts2-runtime/scripts/model_call.py",
+        "plugins/dts2-runtime/skills/autopilot/full-auto.md",
+        "plugins/dts2-runtime/skills/loop/SKILL.md",
+        "plugins/dts2-runtime/tests/test_ask_expert.py",
+        "plugins/dts2-runtime/tests/test_ballot_reports.py",
+        "plugins/dts2-runtime/tests/test_model_scores.py",
+        "plugins/dts2-runtime/tests/test_council_research.py",
+        "PRIVACY.md",
+        ".gitignore",
+        "plugins/dts2-runtime/CHANGELOG.md",
+        "plugins/dts2-runtime/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/dts2-harness/",
+        "plugins/dt-cursor/",
+        ".cursor/",
+        ".cursor-plugin/"
+      ],
+      "depends_on": [
+        "pr3-credit-pool"
+      ],
+      "tier": "standard"
+    },
+    {
+      "id": "pr5-roadmap-lock",
+      "item": "section 13: Refuse edits to a locked end state",
+      "tasks": [
+        "section 13"
+      ],
+      "files": [
+        "plugins/dts2-runtime/scripts/gap_research.py",
+        "plugins/dts2-runtime/tests/test_gap_research.py",
+        "plugins/dts2-runtime/CHANGELOG.md",
+        "plugins/dts2-runtime/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/dts2-harness/",
+        "plugins/dt-cursor/",
+        ".cursor/",
+        ".cursor-plugin/"
+      ],
+      "depends_on": [
+        "pr4-falsifier-scores-research"
+      ],
+      "tier": "standard"
+    },
+    {
+      "id": "pr6-decision-ladder",
+      "item": "section 12: Add the opt-in decision ladder",
+      "tasks": [
+        "section 12"
+      ],
+      "files": [
+        "plugins/dts2-runtime/templates/config-supervisor.yaml",
+        "plugins/dts2-runtime/scripts/decision_record.py",
+        "plugins/dts2-runtime/scripts/lanes/merge.py",
+        "plugins/dts2-runtime/tests/test_decision_record.py",
+        "plugins/dts2-runtime/tests/test_decision_ladder.py",
+        "plugins/dts2-runtime/CHANGELOG.md",
+        "plugins/dts2-runtime/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/dts2-harness/",
+        "plugins/dt-cursor/",
+        ".cursor/",
+        ".cursor-plugin/"
+      ],
+      "depends_on": [
+        "pr5-roadmap-lock"
+      ],
+      "tier": "standard"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Implementation plan: lead-decides autonomy
 
-Status: pending approval. This plan does not build. The roadmap is `.harness/end-state.md`. Check-in reads its sections as tasks and its acceptance boxes as subtasks.
+Status: approved by the owner on 2026-12-30. This plan does not build. The roadmap is `.harness/end-state.md`. Check-in reads its sections as tasks and its acceptance boxes as subtasks.
 
 The five seats accepted this shape and rejected the raw builder prompt. Grok 4.7, Claude Opus 5.6, GPT-6.3 Astra, and Muse Wonder 1.0 said agree with changes. Mistral Large 4 said agree, with the same required edits.
 
@@ -73,4 +73,4 @@ From the repository root, after the two generators:
 
 ## What this plan does not do
 
-It does not merge, lock the roadmap, turn the credit pool on, install skills, or mark a section done. The end state stays `pending approval` until the owner accepts these bytes.
+It does not merge, lock the roadmap, turn the credit pool on, install skills, or mark a section done. The owner approved the end state on 2026-12-30. The lanes for these six pull requests are drafted in `.harness/lanes-draft.json`.

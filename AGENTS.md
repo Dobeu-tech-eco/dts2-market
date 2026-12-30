@@ -112,7 +112,7 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 
 ### Branches and pull requests
 
-- `main` is the only long-lived branch. Branch from `main`, open the pull request into `main`, and delete the branch after it merges or closes.
+- `main` and `dev` are the long-lived branches. Roadmap lanes branch from `dev` and open their pull request into `dev`. Other work branches from `main` and opens its pull request into `main`. Delete the branch after it merges or closes.
 - `main` takes changes only through a pull request with passing `test (3.12)` and `lint` checks. Use `.github/pull_request_template.md` and fill in the change receipt.
 - Merge by merge commit only. No squash, no rebase.
 - Ship with `/dts2:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
