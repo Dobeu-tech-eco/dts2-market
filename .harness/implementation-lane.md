@@ -12,7 +12,8 @@ Stage 2 does nothing on this repository: there is no non-default integration bra
 - `max_usd` is unset. A missing dollar cost stays unknown. No execution, pilot, or build.
 - `sandbox.opt_in` is false. An unattended launch needs that opt-in with default-deny egress, or an isolated disposable machine with a scoped non-admin token.
 - The file loop cap is 3 and unattended code overwrites it with 1000000. No unattended run starts until the owner sets a finite cap or accepts the 200-pass, 24-hour outer bound.
-- Server-side protection of the default branch is a precondition. This lane does not read it as satisfied and does not change it.
+- Server-side protection of the default branch is a precondition, and it is absent. On 2026-12-30 GitHub returned `Branch not protected` for `main`, and the only active rules cover repository names and transfers. This lane does not change it.
+- `merge.target` in `.harness/config.yaml` is `dev`, and the remote has no `dev` branch. The comment on that key says a run then merges into the default branch. Section 3 of the spec says to park instead. Settle this before any unattended run.
 - This repository does not gain `.github/workflows/ci.yml`. `test.yml` and `release-gate.yml` stay as they are.
 
 ## Items
