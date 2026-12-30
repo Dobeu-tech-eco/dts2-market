@@ -6,42 +6,51 @@ The five seats accepted this shape and rejected the raw builder prompt. Grok 4.7
 
 ## Order
 
-Four stacked draft pull requests, from `plugins/dts2-runtime` only. After each runtime edit, regenerate in order: `directory_edition.py`, then `cursor_surface.py`. Each shipped runtime pull request raises the version and adds a matching changelog heading.
+Five stacked pull requests, from `plugins/dts2-runtime` only. After each runtime edit, regenerate in order: `directory_edition.py`, then `cursor_surface.py`. Each shipped runtime pull request raises the version and adds a matching changelog heading.
 
-1. Gate fixes and the SHA-bound decision record. Two-way door.
-2. Credit-pool router, committed disabled. Two-way door. It does not turn on in this stack.
-3. Falsifier, opt-in cross-exam, shadow scores, one research slot. Two-way door. No change to who may approve.
-4. Opt-in decision ladder. One-way door. Last, and alone, with a second model family on the diff.
+Approval or lock logic is a one-way door. It lands alone and gets a review from a second model family. Ordinary fixes do not change who may approve, so they stay a two-way door and land first.
+
+1. Ordinary gate fixes. Two-way door. Distinct seats, a check-status allowlist, one `FOLD INTO` target, and the budget check before a ballot spend.
+2. Approval gate. One-way door, alone, with a second model family on the diff. Split-vote routing, `check_decision` refusing `APPROVE` against a rejecting majority, the SHA-bound decision record on both merge paths, and the hard-coded 3-0 for the default branch and `merge.deploys_production`.
+3. Credit-pool router, committed disabled. Two-way door. It does not turn on in this stack.
+4. Falsifier, opt-in cross-exam, shadow scores, one research slot. Two-way door. No change to who may approve.
+5. Opt-in decision ladder. One-way door. Last, and alone, with a second model family on the diff.
 
 ## Pull request 1
 
-Files: `scripts/council.py`, `scripts/checks.py`, `scripts/ask_expert.py`, `scripts/ballot_dispatch.py`, `scripts/decision_record.py` (new), `scripts/lanes/merge.py`, the tests those files already have, `CHANGELOG.md`, and the version.
+Files: `scripts/council.py` (`round_outcomes` only), `scripts/checks.py`, `scripts/ask_expert.py`, `scripts/ballot_dispatch.py`, the tests those files already have, `CHANGELOG.md`, and the version.
 
-- `route` returns fix on a 2-1 REJECT and on the first 2-1 APPROVE. It escalates only on a second consecutive 2-1 APPROVE. A tiebreak APPROVE does not pass a round that is not that split.
 - `round_outcomes` counts distinct seats. A passed build ballot does not count as a later risk ballot.
-- `check_decision` refuses APPROVE when the majority is REJECT, including a 0-5. Empty dissenters are not a free pass.
 - `checks.gate` accepts only pass and skip. An unknown head does not accept a record from another commit.
 - `panel_tally` requires the same `FOLD INTO` target. Update `tests/test_ask_expert_botfixes.py` where different targets currently count as one FOLD.
+- `ballot_dispatch` calls `budget_refusal` before `invoke`. A Codex JSON transcript is not saved as the ballot body.
+- Each of these bugs gets a test that fails on the current tree, then the fix. This pull request does not change who may `APPROVE`.
+
+## Pull request 2
+
+Files: `scripts/council.py` (`route` and `check_decision`), `scripts/decision_record.py` (new), `scripts/lanes/merge.py`, and the tests for those paths.
+
+- `route` returns fix on a 2-1 REJECT and on the first 2-1 APPROVE. It escalates only on a second consecutive 2-1 APPROVE. A tiebreak APPROVE does not pass a round that is not that split.
+- `check_decision` refuses APPROVE when the majority is REJECT, including a 0-5. Empty dissenters are not a free pass.
 - The decision record binds run, step, head sha, base sha, and policy hash. Both merge-go paths refuse without it, and without a vote-eligible check gate for that head.
 - merge-go refuses a diff that hits `do_not_touch` or `sensitive_paths`. Those names are not council triggers.
 - A default-branch merge and `merge.deploys_production` each require a 3-0 panel written in the merge gate. A YAML list cannot remove it.
-- `ballot_dispatch` calls `budget_refusal` before `invoke`. A Codex JSON transcript is not saved as the ballot body.
-- Each bug gets a test that fails on the current tree, then the fix. Regenerate both generated surfaces.
+- A second model family reviews this diff before merge.
 
-## Pull request 2
+## Pull request 3
 
 Files: `scripts/credit_pool.py` (new), `scripts/roster.py`, `scripts/council.py`, `profiles/agents/codex-api.json`, `docs/API-AGENTS.md`, `PRIVACY.md`, `GLOSSARY.md`.
 
 The router exists and stays disabled. `~/.dts2/credit-pools.json` is mode 0600. Reserve and settle take a lock, and a crashed call keeps its reservation. HTTP 402 closes the pool. HTTP 429 falls back for that call only and does not add a seat. `codex` and `codex-api` are one logical provider. `leadEligible` stays false. The forced denials stay. `gpt-6.3-astra` stays blocked from a reviewer seat and allowed for second-opinion. Nothing in this pull request reads an expiry, because `12/5` is not a date.
 
-## Pull request 3
+## Pull request 4
 
 - Add a nullable required `falsifier` and keep it through `ballot_from_structured`.
 - Ask-expert cross-exam stays on unless `--no-cross-exam` is passed. Autopilot `decision.cross_exam` defaults to false. Round 1 ballots are stored before any cross-exam text is added.
 - `seat_preference` defaults to shadow. Shadow does not change who votes. Votes stay unweighted, and a tie stays REJECT. The key is provider, model, role, and task class. The file is gitignored. Only the head writes it. `PRIVACY.md` names it.
 - Background research takes one slot, or zero when `max_model_calls` is 1 or less, and only when no foreground call is queued. Proposals queue for the head. `gap_research.py apply` does not edit a locked end state. `skills/fullauto/SKILL.md` stays at five lines. The words go in `skills/autopilot/full-auto.md` and `skills/loop/SKILL.md`.
 
-## Pull request 4
+## Pull request 5
 
 Add `decision:` with `checkpoints: vote | risk-tiered | head`. The omitted key keeps vote, including after `unattended.py ensure-run` writes `autonomy: unattended`. Freeze the parsed decision block from the base commit, not from the working tree. Unknown risk goes to a vote. Recompute risk on the real diff. Head mode cannot write a default-branch grant. It still needs green checks, the verifier, and a reviewer from another provider. `do_not_touch` stays outside the trigger list.
 

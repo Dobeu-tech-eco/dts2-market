@@ -192,12 +192,13 @@ Ship the five-seat plan for lead-decides autonomy. Routine work can stay with th
 - [ ] risk is recomputed on the real diff before merge
 - [ ] head mode cannot create a default-branch grant
 - [ ] do_not_touch is not a council trigger
+- [ ] a second model family reviews the approval-gate diff before merge
 - [ ] a second model family reviews the ladder diff before merge
 
 ## Assumptions
 
 - The worktree is feat/lead-decides-autonomy at 545d9eb, the same tree the five seats reviewed.
-- Pull request 1 is the gate fixes. Pull request 2 is the disabled pool. Pull request 3 is the falsifier, the shadow scores, and the research slot. Pull request 4 is the ladder and stands alone.
+- Pull request 1 is the ordinary gate fixes and does not change who may approve. Pull request 2 is the approval gate, a one-way door with a second model family review. Pull request 3 is the disabled pool. Pull request 4 is the falsifier, the shadow scores, and the research slot. Pull request 5 is the ladder and stands alone.
 - The five seats agreed: Grok 4.7, Claude Opus 5.6, GPT-6.3 Astra, Muse Wonder 1.0, and Mistral Large 4.
 
 ## Open questions
