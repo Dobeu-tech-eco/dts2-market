@@ -125,7 +125,32 @@ class PanelTallyCase(unittest.TestCase):
 
     def test_fold_with_different_targets_counts_as_one_verdict(self) -> None:
         plans = [self.plan("a", "VERDICT: FOLD INTO x"), self.plan("b", "VERDICT: FOLD INTO y"), self.plan("c", "VERDICT: KEEP")]
-        self.assertEqual(self.tally(plans)[1]["verdict"], "FOLD")
+        code, out = self.tally(plans)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["verdict"], "no-majority")
+        self.assertFalse(out["unanimous"])
+        self.assertFalse(out["pass"])
+
+    def test_fold_with_the_same_target_is_a_majority(self) -> None:
+        plans = [self.plan("a", "VERDICT: FOLD INTO x"), self.plan("b", "VERDICT: FOLD INTO x"), self.plan("c", "VERDICT: KEEP")]
+        code, out = self.tally(plans)
+        self.assertEqual((code, out["verdict"], out["unanimous"]), (0, "FOLD", False))
+
+    def test_fold_with_the_same_target_can_be_unanimous_and_pass(self) -> None:
+        plans = [self.plan(s, "VERDICT: FOLD INTO x") for s in "abc"]
+        votes = [self.votes("a", "VOTE b: AGREE", "VOTE c: AGREE"), self.votes("b", "VOTE a: AGREE", "VOTE c: AGREE"),
+                 self.votes("c", "VOTE a: AGREE", "VOTE b: AGREE")]
+        code, out = self.tally(plans, votes)
+        self.assertEqual((code, out["verdict"], out["unanimous"], out["pass"]), (0, "FOLD", True, True))
+
+    def test_fold_with_different_targets_is_not_unanimous_and_does_not_pass(self) -> None:
+        plans = [self.plan("a", "VERDICT: FOLD INTO x"), self.plan("b", "VERDICT: FOLD INTO y"), self.plan("c", "VERDICT: FOLD INTO x")]
+        votes = [self.votes("a", "VOTE b: AGREE", "VOTE c: AGREE"), self.votes("b", "VOTE a: AGREE", "VOTE c: AGREE"),
+                 self.votes("c", "VOTE a: AGREE", "VOTE b: AGREE")]
+        code, out = self.tally(plans, votes)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(out["unanimous"])
+        self.assertFalse(out["pass"])
 
     def test_cross_review_with_two_votes_per_seat(self) -> None:
         plans = [self.plan(s, "VERDICT: ARCHIVE") for s in "abc"]

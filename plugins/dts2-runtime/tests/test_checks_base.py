@@ -67,5 +67,64 @@ class ResolveBaseTests(unittest.TestCase):
         self.assertIsNone(checks.resolve_base(self.repo, STAMP, None))
 
 
+def check_records(status: str = "pass", head: str | None = "abc", **extra: object) -> list[dict]:
+    rows: list[dict] = []
+    for name in checks.EXPECTED_CHECKS:
+        row: dict = {"kind": "check", "name": name, "status": status, "duration_ms": 1, "log_path": "x", **extra}
+        if head is not None:
+            row["head"] = head
+        rows.append(row)
+    return rows
+
+
+class GateAllowlistTests(unittest.TestCase):
+    def test_success_on_the_exact_head_is_green(self) -> None:
+        self.assertTrue(checks.gate(check_records(), "abc")["ok"])
+
+    def test_success_on_another_head_does_not_count(self) -> None:
+        self.assertFalse(checks.gate(check_records(), "xyz")["ok"])
+
+    def test_unknown_head_does_not_accept_a_head_carrying_record(self) -> None:
+        self.assertFalse(checks.gate(check_records(), None)["ok"])
+        self.assertFalse(checks.gate(check_records())["ok"])
+
+    def test_unknown_status_blocks(self) -> None:
+        for status in ("neutral", "mystery", "cancelled"):
+            rows = check_records()
+            rows[0]["status"] = status
+            self.assertFalse(checks.gate(rows, "abc")["ok"], status)
+
+    def test_skip_without_a_prior_applicability_decision_blocks(self) -> None:
+        rows = check_records()
+        rows[0]["status"] = "skip"
+        self.assertFalse(checks.gate(rows, "abc")["ok"])
+
+    def test_skip_with_a_prior_applicability_decision_counts(self) -> None:
+        rows = check_records()
+        rows[0]["status"] = "skip"
+        decision = {"kind": "check-applicability", "name": rows[0]["name"], "applicable": False, "head": "abc"}
+        self.assertTrue(checks.gate([decision, *rows], "abc")["ok"])
+
+    def test_applicability_decision_after_the_skip_does_not_count(self) -> None:
+        rows = check_records()
+        rows[0]["status"] = "skip"
+        decision = {"kind": "check-applicability", "name": rows[0]["name"], "applicable": False, "head": "abc"}
+        self.assertFalse(checks.gate([*rows, decision], "abc")["ok"])
+
+    def test_skip_from_a_missing_tool_blocks_even_with_a_decision(self) -> None:
+        rows = check_records()
+        rows[3]["status"] = "skip"
+        rows[3]["reason"] = "neither gitleaks nor trufflehog is installed; secret scan skipped"
+        decision = {"kind": "check-applicability", "name": rows[3]["name"], "applicable": False, "head": "abc"}
+        self.assertFalse(checks.gate([decision, *rows], "abc")["ok"])
+
+    def test_skip_from_an_unreadable_diff_blocks_even_with_a_decision(self) -> None:
+        rows = check_records()
+        rows[4]["status"] = "skip"
+        rows[4]["reason"] = "could not list changed files; scope check skipped"
+        decision = {"kind": "check-applicability", "name": rows[4]["name"], "applicable": False, "head": "abc"}
+        self.assertFalse(checks.gate([decision, *rows], "abc")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
