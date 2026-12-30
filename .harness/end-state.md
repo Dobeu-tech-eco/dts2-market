@@ -58,18 +58,18 @@ plugins/dts2-runtime is the source. directory_edition.py writes the instruction 
 
 | # | section | serves component | files / area | depends on | complexity | status |
 |---|---|---|---|---|---|---|
-| 1 | Fix council split routing and distinct seats | council | plugins/dts2-runtime/scripts/council.py | - | normal | todo |
-| 2 | Fix the Chairman override and the check allowlist | gates | plugins/dts2-runtime/scripts/council.py, checks.py | 1 | normal | todo |
-| 3 | Require one FOLD target | ask-expert | plugins/dts2-runtime/scripts/ask_expert.py | - | mechanical | todo |
-| 4 | Bind merge-go to a decision record | merge | plugins/dts2-runtime/scripts/lanes/merge.py | 2 | normal | todo |
-| 5 | Hard-code the production merge gate | merge | plugins/dts2-runtime/scripts/lanes/merge.py | 4 | design | todo |
-| 6 | Check the budget before a ballot | spend | plugins/dts2-runtime/scripts/ballot_dispatch.py | - | mechanical | todo |
-| 7 | Prove the gate fixes and regenerate | release | plugins/dts2-runtime/tests, CHANGELOG.md | 1, 2, 3, 4, 5, 6 | mechanical | todo |
-| 8 | Ship the credit-pool router disabled | spend | plugins/dts2-runtime/scripts/credit_pool.py | 7 | design | todo |
-| 9 | Add the falsifier and opt-in cross-exam | ballots | plugins/dts2-runtime/scripts/ballot_dispatch.py | 7 | normal | todo |
-| 10 | Add shadow scores with equal votes | seats | plugins/dts2-runtime/scripts/model_scores.py | 7 | normal | todo |
-| 11 | Admit one non-blocking research slot | research | plugins/dts2-runtime/scripts/model_call.py | 7 | normal | todo |
-| 12 | Add the opt-in decision ladder | autonomy | plugins/dts2-runtime/templates/config-supervisor.yaml | 7, 8, 9, 10, 11 | design | todo |
+| 1 | Fix council split routing and distinct seats | council | plugins/dts2-runtime/scripts/council.py | - | normal | in-progress |
+| 2 | Fix the Chairman override and the check allowlist | gates | plugins/dts2-runtime/scripts/council.py, checks.py | 1 | normal | in-progress |
+| 3 | Require one FOLD target | ask-expert | plugins/dts2-runtime/scripts/ask_expert.py | - | mechanical | in-progress |
+| 4 | Bind merge-go to a decision record | merge | plugins/dts2-runtime/scripts/lanes/merge.py | 2 | normal | in-progress |
+| 5 | Hard-code the production merge gate | merge | plugins/dts2-runtime/scripts/lanes/merge.py | 4 | design | in-progress |
+| 6 | Check the budget before a ballot | spend | plugins/dts2-runtime/scripts/ballot_dispatch.py | - | mechanical | in-progress |
+| 7 | Prove the gate fixes and regenerate | release | plugins/dts2-runtime/tests, CHANGELOG.md | 1, 2, 3, 4, 5, 6 | mechanical | in-progress |
+| 8 | Ship the credit-pool router disabled | spend | plugins/dts2-runtime/scripts/credit_pool.py | 7 | design | in-progress |
+| 9 | Add the falsifier and opt-in cross-exam | ballots | plugins/dts2-runtime/scripts/ballot_dispatch.py | 7 | normal | in-progress |
+| 10 | Add shadow scores with equal votes | seats | plugins/dts2-runtime/scripts/model_scores.py | 7 | normal | in-progress |
+| 11 | Admit one non-blocking research slot | research | plugins/dts2-runtime/scripts/model_call.py | 7 | normal | in-progress |
+| 12 | Add the opt-in decision ladder | autonomy | plugins/dts2-runtime/templates/config-supervisor.yaml | 7, 8, 9, 10, 11 | design | in-progress |
 
 ## Production readiness
 
