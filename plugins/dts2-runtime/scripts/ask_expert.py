@@ -481,6 +481,18 @@ def plan_verdict(text: str) -> str | None:
     return None if match is None else ("FOLD" if match.group(1).upper().startswith("FOLD") else match.group(1).upper().split()[-1])
 
 
+def plan_fold_target(text: str) -> str | None:
+    """The FOLD INTO target a plan names: on its first line, else a `FOLD_TARGET:` line; None when it names none."""
+    first: str = mdparse.first_line(text)
+    match = PLAN_LINE.match(first)
+    if match is not None and match.group(1).upper().startswith("FOLD"):
+        parts: list[str] = re.split(r"\bINTO\b", match.group(1), flags=re.IGNORECASE, maxsplit=1)
+        if len(parts) == 2 and parts[1].strip():
+            return " ".join(parts[1].split())
+    found = FOLD_TARGET_LINE.search(text)
+    return " ".join(found.group(1).split()) if found else None
+
+
 def seat_files(pairs: list[str]) -> tuple[dict[str, Path], list[str]]:
     files: dict[str, Path] = {}
     problems: list[str] = []
@@ -531,12 +543,16 @@ def panel_tally(plans: dict[str, Path], votes: dict[str, Path], blind_key: dict[
     disagrees."""
     problems: list[str] = [] if len(plans) >= PANEL_MIN else [f"need at least {PANEL_MIN} plans, got {len(plans)}"]
     verdicts: dict[str, str] = {}
+    fold_targets: dict[str, str] = {}
     for seat, path in plans.items():
-        verdict: str | None = plan_verdict(path.read_text(encoding=ENCODING)) if path.is_file() else None
+        text: str = path.read_text(encoding=ENCODING) if path.is_file() else ""
+        verdict: str | None = plan_verdict(text) if path.is_file() else None
         if verdict is None:
             problems.append(f"plan of {seat!r} has no strict first line 'VERDICT: KEEP|FOLD INTO <repo>|SELL AS TEMPLATE|ARCHIVE|DELETE'")
         else:
             verdicts[seat] = verdict
+            if verdict == "FOLD" and (target := plan_fold_target(text)) is not None:
+                fold_targets[seat] = target
     agree = disagree = self_ignored = 0
     if votes:
         for voter in plans:
@@ -561,11 +577,20 @@ def panel_tally(plans: dict[str, Path], votes: dict[str, Path], blind_key: dict[
             disagree += sum(1 for _, how in cast if how.upper() == "DISAGREE")
     if problems:
         return {"ok": False, "problems": problems}
-    counts: dict[str, int] = {v: list(verdicts.values()).count(v) for v in VERDICTS if v in verdicts.values()}
-    top: str = max(counts, key=lambda v: counts[v])
-    majority: bool = counts[top] * 2 > len(verdicts) and sum(1 for n in counts.values() if n == counts[top]) == 1
-    unanimous: bool = len(counts) == 1
-    return {"ok": True, "verdict": top if majority else NO_MAJORITY, "unanimous": unanimous, "counts": counts, "plans": verdicts,
+    groups: dict[tuple[str, ...], dict[str, Any]] = {}
+    for seat, verdict in verdicts.items():
+        if verdict == "FOLD":
+            target: str | None = fold_targets.get(seat)
+            key: tuple[str, ...] = ("FOLD", "target", target.lower()) if target else ("FOLD", "none", seat)
+            label: str = f"FOLD INTO {target}" if target else f"FOLD (no target: {seat})"
+        else:
+            key, label = (verdict,), verdict
+        groups.setdefault(key, {"verdict": verdict, "label": label, "count": 0})["count"] += 1
+    counts: dict[str, int] = {g["label"]: g["count"] for g in groups.values()}
+    top_group: dict[str, Any] = max(groups.values(), key=lambda g: g["count"])
+    majority: bool = top_group["count"] * 2 > len(verdicts) and sum(1 for g in groups.values() if g["count"] == top_group["count"]) == 1
+    unanimous: bool = len(groups) == 1
+    return {"ok": True, "verdict": top_group["verdict"] if majority else NO_MAJORITY, "unanimous": unanimous, "counts": counts, "plans": verdicts, "foldTargets": fold_targets,
             "agree": agree, "disagree": disagree, "selfVotesIgnored": self_ignored,
             "pass": bool(votes) and unanimous and disagree == 0}
 

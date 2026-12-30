@@ -103,7 +103,7 @@ def build_phase(repo: Path, env: dict[str, str], stamp: str, rounds: list[dict[s
         tokens += int(builder_round(repo, env, stamp, index)["tokens"])
         final = str(spec["check"])
         record_checks(ledger, final)
-        gate: dict[str, Any] = script("checks.py", ["gate", "--stamp", stamp, "--cwd", str(repo)], env, repo)
+        gate: dict[str, Any] = script("checks.py", ["gate", "--stamp", stamp, "--cwd", str(repo), "--head", "eval"], env, repo)
         if final == "fail":
             fix_rounds += 1
             blocked = blocked or gate.get("votes_allowed") is False
@@ -163,7 +163,7 @@ def drive(fixture: Path, work: Path, env: dict[str, str]) -> dict[str, Any]:
         observed[key] = built[key]
     if built["fix_rounds"]:
         observed["red_blocked_votes"] = built["red_blocked_votes"]
-    route: dict[str, Any] = script("council.py", ["route", "--ledger", str(built["ledger"]), "--votes", ",".join(scenario["votes"])], env, repo)
+    route: dict[str, Any] = script("council.py", ["route", "--ledger", str(built["ledger"]), "--head", "eval", "--votes", ",".join(scenario["votes"])], env, repo)
     observed["route"] = route.get("action") if route.get("ok") else "blocked"
     observed.update(council_phase(repo, env, built["ledger"], scenario, route))
     return {"observed": observed, "tokens": built["tokens"], "fix_rounds": built["fix_rounds"]}

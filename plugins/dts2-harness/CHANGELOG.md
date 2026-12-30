@@ -7,6 +7,16 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.2.0]
+
+_Released 2026-12-30_
+
+### Fixed
+- Council rounds count distinct seats, and a passed ballot no longer satisfies a later ballot (a later `risk` ballot, or later rounds of the same kind, must pass on their own).
+- `checks.gate` is an allowlist: green is a success (`pass`) on the exact head, a skip counts only with a `check-applicability` decision recorded before it, a skip from a missing tool or an unreadable diff blocks, any unknown status blocks, and a head-carrying record does not count when the head is unknown.
+- `ask_expert panel_tally` counts FOLD votes together only when they name the same `FOLD INTO` target, for the majority, for unanimous and for pass.
+- `ballot_dispatch` consults `budget_refusal` (with `spend_state`) before `invoke`, with no dollar refusal when no `max_usd` is set, and saves only the final agent message from a Codex `exec --json` transcript (refusing the ballot when there is none).
+
 ## [7.1.1]
 
 _Released 2026-12-29_

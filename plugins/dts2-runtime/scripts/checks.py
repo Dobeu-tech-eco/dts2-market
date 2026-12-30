@@ -41,6 +41,12 @@ BASE_NAME: Final[str] = "base"
 DEFAULT_BASES: Final[tuple[str, ...]] = ("origin/HEAD", "origin/main", "origin/master")
 PASS: Final[str] = "pass"
 FAIL: Final[str] = "fail"
+SUCCESS_STATUSES: Final[frozenset[str]] = frozenset({PASS, "success"})
+FAIL_STATUSES: Final[frozenset[str]] = frozenset({FAIL, "failure"})
+SKIP_STATUSES: Final[frozenset[str]] = frozenset({"skip", "skipped", "neutral"})
+APPLICABILITY_KIND: Final[str] = "check-applicability"
+NOT_APPLICABLE: Final[frozenset[str]] = frozenset({"not-applicable", "not_applicable", "skip", "skipped", "exempt"})
+BLOCKING_SKIP_MARKERS: Final[tuple[str, ...]] = ("missing tool", "tool missing", "not installed", "is installed", "could not list", "cannot list", "unreadable")
 STUCK_STREAK: Final[int] = 3  # same check failing this many runs in a row -> escalate
 SKIP: Final[str] = "skip"
 TIMEOUT_S: Final[int] = 900
@@ -168,17 +174,20 @@ def load_config(cwd: Path) -> dict[str, Any]:
     return parse_config(path.read_text(encoding="utf-8")) if path.is_file() else {"commands": {}, "do_not_touch": [], "unreadable": False}
 
 
-def finish(name: str, status: str, started: float, log: Path, output: str, cwd: Path) -> dict[str, Any]:
+def finish(name: str, status: str, started: float, log: Path, output: str, cwd: Path, reason: str | None = None) -> dict[str, Any]:
     log.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(log, redact(output))
-    return {"kind": "check", "name": name, "status": status, "duration_ms": int((time.monotonic() - started) * 1000),
-            "log_path": str(log.relative_to(cwd)) if log.is_relative_to(cwd) else str(log)}
+    record: dict[str, Any] = {"kind": "check", "name": name, "status": status, "duration_ms": int((time.monotonic() - started) * 1000),
+                              "log_path": str(log.relative_to(cwd)) if log.is_relative_to(cwd) else str(log)}
+    if reason is not None:
+        record["reason"] = reason
+    return record
 
 
 def run_command(name: str, command: str, cwd: Path, log: Path) -> dict[str, Any]:
     started: float = time.monotonic()
     if not command:
-        return finish(name, SKIP, started, log, f"no `{name}` command configured\n", cwd)
+        return finish(name, SKIP, started, log, f"no `{name}` command configured\n", cwd, reason="no command configured")
     try:
         done = subprocess.run(command, shell=True, cwd=str(cwd), capture_output=True, text=True, timeout=TIMEOUT_S, check=False)
     except subprocess.TimeoutExpired:
@@ -230,7 +239,7 @@ def secret_scan(cwd: Path, log: Path) -> dict[str, Any]:
         if tool == "trufflehog":
             return finish("secret-scan", status, started, log, f"trufflehog exit {done.returncode}\n" + trufflehog_report(done.stdout), cwd)
         return finish("secret-scan", status, started, log, done.stdout + done.stderr, cwd)
-    return finish("secret-scan", SKIP, started, log, "warning: neither gitleaks nor trufflehog is installed; secret scan skipped\n", cwd)
+    return finish("secret-scan", SKIP, started, log, "warning: neither gitleaks nor trufflehog is installed; secret scan skipped\n", cwd, reason="missing tool: neither gitleaks nor trufflehog is installed")
 
 
 def git_lines(cwd: Path, *args: str) -> list[str] | None:
@@ -291,7 +300,7 @@ def scope_check(cwd: Path, forbidden: list[str], log: Path, base: str | None = N
     if files is None:
         if forbidden:
             return finish("scope-check", FAIL, started, log, "could not list changed files (pass --base <ref> or record the base); do_not_touch is set, so this fails closed\n", cwd)
-        return finish("scope-check", SKIP, started, log, "could not list changed files; nothing is protected, scope check skipped\n", cwd)
+        return finish("scope-check", SKIP, started, log, "could not list changed files; nothing is protected, scope check skipped\n", cwd, reason="unreadable diff: could not list changed files")
     hits: list[str] = [f for f in files if any(matches_forbidden(f, pat) for pat in forbidden)]
     body: str = "".join(f"touches do_not_touch: {f}\n" for f in hits) or f"{len(files)} changed files, none protected\n"
     return finish("scope-check", FAIL if hits else PASS, started, log, body, cwd)
@@ -308,23 +317,58 @@ def run_checks(cwd: Path, stamp: str, base: str | None = None) -> dict[str, Any]
     for record in results:
         if head:
             record["head"] = head
+        if record["name"] in COMMAND_CHECKS and record["status"] == SKIP and not config["commands"].get(record["name"]):
+            # The config that was read before the run is the recorded applicability decision for a check with no command.
+            decision: dict[str, Any] = {"kind": APPLICABILITY_KIND, "name": record["name"], "applicable": False}
+            if head:
+                decision["head"] = head
+            append_ledger(path, decision)
         append_ledger(path, record)
     return gate(read_ledger(path), head) | {"checks": results, "ledger": str(path)}
 
 
+def _head_matches(record_head: Any, head: str | None) -> bool:
+    return record_head == head if head is not None else not record_head
+
+
+def _is_applicability_decision(record: dict[str, Any]) -> bool:
+    if record.get("kind") != APPLICABILITY_KIND or not isinstance(record.get("name"), str):
+        return False
+    if record.get("applicable") is False:
+        return True
+    return any(str(record.get(k, "")).strip().lower() in NOT_APPLICABLE for k in ("decision", "applicability", "status"))
+
+
+def _blocking_skip(record: dict[str, Any]) -> bool:
+    text: str = " ".join(str(record.get(k, "")) for k in ("reason", "detail", "skip_reason", "cause")).lower()
+    return any(marker in text for marker in BLOCKING_SKIP_MARKERS)
+
+
 def gate(records: list[dict[str, Any]], head: str | None = None) -> dict[str, Any]:
-    latest: dict[str, dict[str, Any]] = latest_checks(records, head)
-    red: list[str] = red_checks(records, head)
+    latest_with_index: dict[str, tuple[dict[str, Any], int]] = {}
+    for index, record in enumerate(records):
+        if record.get("kind") == "check" and isinstance(record.get("name"), str) and _head_matches(record.get("head"), head):
+            latest_with_index[record["name"]] = (record, index)
+    latest: dict[str, dict[str, Any]] = {name: rec for name, (rec, _) in latest_with_index.items()}
+    decisions: list[tuple[dict[str, Any], int]] = [(r, i) for i, r in enumerate(records) if _is_applicability_decision(r)]
+    red: list[str] = sorted(name for name, (rec, _) in latest_with_index.items() if rec.get("status") in FAIL_STATUSES)
     missing: list[str] = [name for name in EXPECTED_CHECKS if name not in latest]
+    blocked: list[str] = sorted(name for name, (rec, index) in latest_with_index.items()
+                                if rec.get("status") not in SUCCESS_STATUSES and rec.get("status") not in FAIL_STATUSES
+                                and not (rec.get("status") in SKIP_STATUSES and not _blocking_skip(rec) and any(
+                                    d.get("name") == name and di < index and _head_matches(d.get("head"), head) for d, di in decisions)))
     if red:
-        return {"ok": False, "votes_allowed": False, "red": red, "missing": missing, "action": "fix",
+        return {"ok": False, "votes_allowed": False, "red": red, "missing": missing, "blocked": blocked, "action": "fix",
                 "reason": f"red checks: {', '.join(red)}; fix round with zero votes"}
     if missing:
         reason: str = ("no deterministic check results on record; run them before any vote" if not latest
                        else f"missing checks: {', '.join(missing)}; run all five before any vote")
-        return {"ok": False, "votes_allowed": False, "red": [], "missing": missing, "action": "run-checks", "reason": reason}
-    return {"ok": True, "votes_allowed": True, "red": [], "missing": [], "action": "vote",
-            "reason": "every deterministic check is green or skipped"}
+        return {"ok": False, "votes_allowed": False, "red": [], "missing": missing, "blocked": blocked, "action": "run-checks", "reason": reason}
+    if blocked:
+        return {"ok": False, "votes_allowed": False, "red": [], "missing": [], "blocked": blocked, "action": "run-checks",
+                "reason": f"checks not green: {', '.join(blocked)}; a skip counts only with a recorded applicability decision, and any unknown status blocks"}
+    return {"ok": True, "votes_allowed": True, "red": [], "missing": [], "blocked": [], "action": "vote",
+            "reason": "every deterministic check is green or skipped with a recorded applicability decision"}
 
 
 def fail_streaks(records: list[dict[str, Any]]) -> dict[str, int]:

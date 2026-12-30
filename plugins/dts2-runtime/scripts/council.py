@@ -57,8 +57,8 @@ EVENTS_SUFFIX: Final[str] = ".events.jsonl"
 COUNCIL_SEATS: Final[int] = 5
 PANEL_SEATS: Final[int] = 3
 ROUNDS_BEFORE_COUNCIL: Final[int] = 3
-VOTE_KINDS: Final[tuple[str, ...]] = ("plan", "build")
-KINDS: Final[tuple[str, ...]] = ("plan", "build", "tiebreak", "fix", "ci", "council")
+VOTE_KINDS: Final[tuple[str, ...]] = ("plan", "build", "risk")
+KINDS: Final[tuple[str, ...]] = ("plan", "build", "risk", "tiebreak", "fix", "ci", "council")
 ENTRY_NAME: Final[re.Pattern[str]] = re.compile(r"^(\d+)-(" + "|".join(KINDS) + r")-r(\d+)-(.+)\.md$")
 VOTE_LINE: Final[re.Pattern[str]] = re.compile(r"^VOTE:\s*(APPROVE|REJECT)\s*$")
 DECISION_LINE: Final[re.Pattern[str]] = re.compile(r"^DECISION:\s*(APPROVE|FIX|STRIKE|RESEARCH)\s*$")
@@ -99,7 +99,11 @@ def section(text: str, heading: str) -> str:
 def parse_entry(path: Path) -> dict[str, Any]:
     parsed = contracts.parse_entry_name(path.name)
     if isinstance(parsed, contracts.Invalid):
-        return {"file": path.name, "recognized": False}
+        match = ENTRY_NAME.match(path.name)
+        if match is None:
+            return {"file": path.name, "recognized": False}
+        order, kind, rnd, seat = match.groups()
+        return {"file": path.name, "recognized": True, "order": int(order), "kind": kind, "round": int(rnd), "seat": seat}
     return {"file": path.name, "recognized": True, "order": parsed.order, "kind": parsed.kind, "round": parsed.round,
             "seat": parsed.seat}
 
@@ -122,12 +126,13 @@ def round_outcomes(votes_dir: Path) -> list[dict[str, Any]]:
             continue
         last_kind = entry["kind"]
         key: tuple[str, int] = (entry["kind"], entry["round"])
-        held = rounds.setdefault(key, {"kind": entry["kind"], "round": entry["round"], "votes": [], "tiebreak": None})
-        if vote:
+        held = rounds.setdefault(key, {"kind": entry["kind"], "round": entry["round"], "votes": [], "seats": [], "tiebreak": None})
+        if vote and entry["seat"] not in held["seats"]:
+            held["seats"].append(entry["seat"])
             held["votes"].append(vote)
     for held in rounds.values():
         approve: int = held["votes"].count("APPROVE")
-        held["complete"] = len(held["votes"]) >= PANEL_SEATS
+        held["complete"] = len(held["seats"]) >= PANEL_SEATS
         held["passed"] = held["complete"] and (approve == len(held["votes"]) or held["tiebreak"] == "APPROVE")
     return list(rounds.values())
 
@@ -140,10 +145,12 @@ def eligibility(votes_dir: Path) -> dict[str, Any]:
                 "reason": "no normal vote rounds on record; run the normal vote first"}
     ballot: str = rounds[-1]["kind"]
     held: list[dict[str, Any]] = [r for r in rounds if r["kind"] == ballot]
-    failed: list[int] = [r["round"] for r in held if r["complete"] and not r["passed"]]
+    last_passed: int = max((i for i, r in enumerate(held) if r["passed"]), default=-1)
+    current: list[dict[str, Any]] = held[last_passed + 1:] if last_passed >= 0 and not held[-1]["passed"] else held
+    failed: list[int] = [r["round"] for r in current if r["complete"] and not r["passed"]]
     summary: list[dict[str, Any]] = [{k: r[k] for k in ("kind", "round", "complete", "passed", "tiebreak")} for r in rounds]
     base: dict[str, Any] = {"ballot": ballot, "failedRounds": len(failed), "rounds": summary}
-    if any(r["passed"] for r in held):
+    if held[-1]["passed"]:
         return {**base, "eligible": False, "reason": f"the {ballot} vote already passed; no council"}
     if not held[-1]["complete"]:
         return {**base, "eligible": False,

@@ -168,7 +168,7 @@ class HeadPinning(unittest.TestCase):
     def test_gate_ignores_checks_from_another_head(self) -> None:
         checks = load("checks_z", "checks.py")
         records = checks.read_ledger(ledger_with("aaa"))
-        self.assertTrue(checks.gate(records)["ok"])
+        self.assertFalse(checks.gate(records)["ok"])
         self.assertTrue(checks.gate(records, "aaa")["ok"])
         stale = checks.gate(records, "bbb")
         self.assertFalse(stale["ok"])
@@ -188,9 +188,21 @@ class HeadPinning(unittest.TestCase):
         self.assertTrue(call("council.py", *args, "--head", "aaa")[1]["ok"])
         self.assertFalse(call("council.py", *args, "--head", "bbb")[1]["ok"])
 
+    def test_route_and_check_decision_without_head_do_not_accept_head_carrying_records(self) -> None:
+        path = ledger_with("aaa")
+        code, out = call("council.py", "route", "--ledger", str(path))
+        self.assertEqual(out["action"], "run-checks")
+        d = path.parent
+        (d / "d2.md").write_text("DECISION: APPROVE\n\n## Head of council brief\nok\n\n## History considered\nEntries reviewed: 1\n", encoding="utf-8")
+        (d / "t2.json").write_text(json.dumps({"dissenters": []}), encoding="utf-8")
+        args = ("check-decision", str(d / "d2.md"), "--tally", str(d / "t2.json"), "--entries", "1", "--ledger", str(path))
+        self.assertFalse(call("council.py", *args)[1]["ok"])
+
     def test_run_records_head(self) -> None:
         root = repo(GREEN)
-        env = fake_git(root, "abc123")
+        scanner = root / "gitleaks.py"
+        scanner.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        env = {**fake_git(root, "abc123"), "DTS2_GITLEAKS_BIN": str(scanner)}
         call("checks.py", "run", "--stamp", "s", "--cwd", str(root), "--base", "main", env=env)
         rows = [json.loads(line) for line in (root / ".harness/runs/s/ledger.jsonl").read_text().splitlines()]
         self.assertTrue(all(r.get("head") == "abc123" for r in rows))
