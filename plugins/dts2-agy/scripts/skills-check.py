@@ -690,7 +690,8 @@ def published_version(home: Path, cwd: Path, allow_remote: bool, plugin_root: Pa
 
 def check_harness(repo: Path, home: Path, plugin_root: Path, fix: bool, daily: bool) -> dict[str, Any]:
     upgrade = load_upgrade_check()
-    plugin_json: Path = plugin_root / ".claude-plugin" / "plugin.json"
+    claude_manifest: Path = plugin_root / ".claude-plugin" / "plugin.json"
+    plugin_json: Path = claude_manifest if claude_manifest.is_file() else plugin_root / "plugin.json"
     installed_v: str = upgrade.read_version(plugin_json)
     marker: Path = state_io.harness_path(repo, "upgrade-from.txt")
     result: dict[str, Any] = {"installed": installed_v, "published": None, "upgrade_available": False,

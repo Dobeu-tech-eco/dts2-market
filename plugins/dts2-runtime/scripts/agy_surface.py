@@ -347,6 +347,15 @@ def _readme_md() -> str:
 
 **DTS2: Init to Ship Auto Agent Orchestrator** (`{PLUGIN_NAME}` v{VERSION}) for Google Antigravity.
 
+## For people
+
+Install this plugin in Google Antigravity using the macOS/Linux or Windows commands in [Install](#install), restart Antigravity, and start with `/dh:onboard` or `/dh:setup` in your repository.
+
+## For agents
+
+- This entire folder (`plugins/dts2-agy/`) is generated from `plugins/dts2-runtime/` by `plugins/dts2-runtime/scripts/agy_surface.py`. Never edit generated files here by hand; edit the source under `plugins/dts2-runtime/` and regenerate.
+- Guarded by `python3 plugins/dts2-runtime/scripts/agy_surface.py --check` and `plugins/dts2-runtime/tests/test_agy_surface.py`.
+
 ## What is included
 
 - **30 skills + all phase/mode guides** under `skills/` (invoked as `/dh:<skill>`)
@@ -641,6 +650,8 @@ def write(out_dir: Path = OUT) -> int:
     # Prune stale files not in expected set.
     for existing in sorted(out_dir.rglob("*")):
         if existing.is_file():
+            if "__pycache__" in existing.parts or existing.suffix == ".pyc":
+                continue
             rel = existing.relative_to(out_dir).as_posix()
             if rel not in expected:
                 existing.unlink()
@@ -669,6 +680,8 @@ def check(out_dir: Path = OUT) -> list[str]:
             diffs.append(f"not executable: {rel}")
     for existing in sorted(out_dir.rglob("*")):
         if existing.is_file():
+            if "__pycache__" in existing.parts or existing.suffix == ".pyc":
+                continue
             rel = existing.relative_to(out_dir).as_posix()
             if rel not in expected:
                 diffs.append(f"extra: {rel}")
