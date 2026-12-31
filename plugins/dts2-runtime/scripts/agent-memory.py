@@ -20,10 +20,10 @@ LEGACY_END_MARKER: Final[str] = "<!-- dts2-harness:end -->"
 DEFAULT_RULES_FILE: Final[str] = "AGENTS.md"
 DEFAULT_AGENTS: Final[str] = "claude"
 LIST_SEPARATOR: Final[str] = ","
-LEGACY_RESUME_COMMANDS: Final[tuple[str, ...]] = ("/dts2-harness:run resume", "/dt:run resume")
-CURRENT_RESUME_COMMAND: Final[str] = "/dts2:run resume"
+LEGACY_RESUME_COMMANDS: Final[tuple[str, ...]] = ("/dts2-harness:run resume", "/dt:run resume", "/dts2:run resume")
+CURRENT_RESUME_COMMAND: Final[str] = "/dh:run resume"
 HANDOFF_POINTER: Final[str] = (
-    "Harness state for any agent: .harness/handoff/latest.md (resume with /dts2:run resume)."
+    "Harness state for any agent: .harness/handoff/latest.md (resume with /dh:run resume)."
 )
 
 

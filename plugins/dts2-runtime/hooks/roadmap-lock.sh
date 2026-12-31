@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # UserPromptSubmit: when the owner types a lock (`lock roadmap <key>`, or a short message in their own words such as "lock it in"
-# while the roadmap waits for approval) or `/dts2:fullauto`, record the approval. Text Claude Code marks as machine-made is dropped first. The model never writes the approvals file itself (G-63). Prints one confirmation line as context. Never blocks a prompt.
+# while the roadmap waits for approval) or `/dh:fullauto`, record the approval. Text Claude Code marks as machine-made is dropped first. The model never writes the approvals file itself (G-63). Prints one confirmation line as context. Never blocks a prompt.
 set -uo pipefail
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)}"
 [ -n "$PLUGIN_ROOT" ] || exit 0
@@ -13,7 +13,7 @@ HOOK_INPUT=""
 [[ -n "$HOOK_INPUT" ]] || exit 0
 # Every lock says "lock" or "approve" and full auto is one exact command, so any other prompt ends here without starting python3.
 FULL_AUTO_TYPED=false
-FULL_AUTO_PROMPT='"[[:space:]]*/[Dd][Tt][Ss]2:[Ff][Uu][Ll][Ll][Aa][Uu][Tt][Oo]'
+FULL_AUTO_PROMPT='"[[:space:]]*/[Dd][Hh]:[Ff][Uu][Ll][Ll][Aa][Uu][Tt][Oo]'
 [[ "$HOOK_INPUT" =~ $FULL_AUTO_PROMPT ]] && FULL_AUTO_TYPED=true
 [[ "$FULL_AUTO_TYPED" == true || "$HOOK_INPUT" == *[Ll][Oo][Cc][Kk]* || "$HOOK_INPUT" == *[Aa][Pp][Pp][Rr][Oo][Vv]* ]] || exit 0
 # A lock needs a roadmap. Go to the project that has one: the session's project first, then the folder the session is in now, each

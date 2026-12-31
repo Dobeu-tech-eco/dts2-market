@@ -51,7 +51,7 @@ class EarlyExitTests(unittest.TestCase):
 
     def test_the_policy_gate_always_judges_an_agent_and_an_odd_payload(self) -> None:
         body: dict[str, Any] = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
-        self.assertEqual(self.python_runs("policy-gate.sh", body, DTS2_AGENT="dts2:builder"), 1)
+        self.assertEqual(self.python_runs("policy-gate.sh", body, DTS2_AGENT="dh:builder"), 1)
         self.assertEqual(self.python_runs("policy-gate.sh", '{"tool_name": "Bash", "tool_input": {"command": "ls", "command": "env"}}'), 1)
         self.assertEqual(self.python_runs("policy-gate.sh", {**body, "tool_input": {"command": "env", "description": '"command": "ls"'}}), 1)
         self.assertEqual(self.python_runs("policy-gate.sh", "not json"), 1)
@@ -160,13 +160,13 @@ class EarlyExitTests(unittest.TestCase):
         for folder in (self.repo, deep):
             self.assertEqual(self.python_runs("session-lessons.sh", {"source": "startup"}, folder), 0)
             self.assertEqual(self.session_start(folder), f"dts2-harness scope: you are inside {folder.name}, a member of workspace {self.tmp}. "
-                             f"Run /dts2:run from {self.tmp} (run pivots there automatically).\n")
+                             f"Run /dh:run from {self.tmp} (run pivots there automatically).\n")
         self.assertEqual(self.session_start(self.tmp), "")
 
     def test_a_session_start_scope_line_needs_a_half_set_up_repo(self) -> None:
         (self.repo / ".harness" / "runs").mkdir(parents=True)
         self.assertEqual(self.python_runs("session-lessons.sh", {"source": "startup"}), 0)
-        self.assertIn("/dts2:setup to start", self.session_start(self.repo))
+        self.assertIn("/dh:setup to start", self.session_start(self.repo))
         (self.repo / ".harness" / "config.yaml").write_text("project: x\n", encoding="utf-8")
         self.assertEqual(self.session_start(self.repo), "")
 

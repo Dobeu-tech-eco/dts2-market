@@ -2,7 +2,7 @@
 """Optional team charter. Maps charter roles onto the seats the harness already uses.
 
 TEAM.md is optional. When it is absent, resolve reports mode "harness" and the
-caller keeps /dts2:model, lanes and the autopilot vote. A missing file, a probe
+caller keeps /dh:model, lanes and the autopilot vote. A missing file, a probe
 that cannot run, or a provider whose CLI, MCP server or other connector does
 not answer is a one-line warning and the next listed provider, or the harness
 roster. Exit 0 in every one of those cases. This script never starts a provider,
@@ -30,7 +30,7 @@ from profiles import ADVISORY_ROLES  # noqa: E402
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 BRIEF_TEMPLATE: Final[Path] = PLUGIN_ROOT / "templates" / "brief.md"
 ROOT_CHARTER: Final[str] = "TEAM.md"
-# Where a roster is read from, in order: the harness config (where /dts2:setup writes it), then the
+# Where a roster is read from, in order: the harness config (where /dh:setup writes it), then the
 # local settings file older setups used. The first file that declares a `roster:` list wins.
 LEGACY_ROSTER: Final[str] = ".claude/dts2-harness.local.md"
 ROSTER_FILES: Final[tuple[str, ...]] = (state_io.CONFIG_REL, LEGACY_ROSTER)
@@ -62,7 +62,7 @@ DEFAULT_SEAT: Final[dict[str, str]] = {
     "copywriter": "advisory",
     "dispatcher": "lead",
 }
-# Profile roles that may fill a charter seat. Lead matches /dts2:model (a lead, a reviewer, or a
+# Profile roles that may fill a charter seat. Lead matches /dh:model (a lead, a reviewer, or a
 # second opinion, and never an API-key agent). Sign-off is the verifier, which the same agents
 # are also refused.
 SEAT_ROLES: Final[dict[str, frozenset[str]]] = {

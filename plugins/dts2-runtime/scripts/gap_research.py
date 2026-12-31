@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gap research: roadmap suggestions kept in `.harness/research/gaps.jsonl`.
 
-The /dts2:loop research step and /dts2:learn record gaps, missed items and possible features here. A suggestion joins the
+The /dh:loop research step and /dh:learn record gaps, missed items and possible features here. A suggestion joins the
 roadmap only through `apply`, which edits `.harness/end-state.md`. That changes the roadmap scope key, so the roadmap
 needs a new lock, and the lock gate in approvals.py decides who may lock it. This script never locks anything.
 `apply` refuses to edit the end state while the roadmap scope is locked (approvals.py holds that lock).

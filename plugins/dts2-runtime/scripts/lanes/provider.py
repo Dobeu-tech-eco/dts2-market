@@ -1,4 +1,4 @@
-"""Lane agent choice: which roster provider builds a lane. `pick_agent` reads the project roster the way `/dts2:run` picks
+"""Lane agent choice: which roster provider builds a lane. `pick_agent` reads the project roster the way `/dh:run` picks
 builders (`roster.resolve` for the build task class, `roster.probe` for cooldowns, exhausted budgets, missing installs and
 keys) and rotates the lanes of one batch over the eligible agents in roster order. Claude is the fallback, so a project
 without a roster, an unreadable roster or `rotate_providers: false` spawns exactly as before."""

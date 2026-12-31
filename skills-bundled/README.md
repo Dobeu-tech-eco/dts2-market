@@ -49,7 +49,7 @@ Two things to leave out:
 | `diagnosing-bugs` | Fix round 2, and again at the five-round cap |
 | `ask-matt` | When the user asks a question |
 | `research` | When the question is still open after `ask-matt` |
-| `loop-me` | At the start of `/dts2:run`, before builders are dispatched |
+| `loop-me` | At the start of `/dh:run`, before builders are dispatched |
 | `setup-pre-commit` | Once per repo, before the first commit |
 | `code-review` | First contact with a repo that has no `.harness/` |
 
@@ -66,7 +66,7 @@ Two things to leave out:
 
 - Repo: [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills)
 - License: MIT. Copyright (c) 2025 Corey Haines. [marketingskills license](https://github.com/coreyhaines31/marketingskills/blob/main/LICENSE)
-- Use: not bundled. `/dts2:gtm` installs the repo and runs the publisher's skills. It does not reimplement them. `.agents/product-marketing-context.md` is the context file the harness may create for that pack.
+- Use: not bundled. `/dh:gtm` installs the repo and runs the publisher's skills. It does not reimplement them. `.agents/product-marketing-context.md` is the context file the harness may create for that pack.
 
 Skills the harness calls: [`product-marketing`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/product-marketing), [`competitor-profiling`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/competitor-profiling), [`seo-audit`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/seo-audit), [`cro`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/cro), [`copywriting`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/copywriting), [`copy-editing`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/copy-editing), [`launch`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/launch), [`analytics`](https://github.com/coreyhaines31/marketingskills/tree/main/skills/analytics).
 
@@ -74,7 +74,7 @@ Skills the harness calls: [`product-marketing`](https://github.com/coreyhaines31
 
 - Repo: [pbakaus/impeccable](https://github.com/pbakaus/impeccable)
 - License: Apache-2.0. [impeccable license](https://github.com/pbakaus/impeccable/blob/main/LICENSE)
-- Use: not bundled. When the plugin is installed, `/dts2:run` calls `/impeccable critique`, `polish`, `harden`, `clarify`, `optimize`, and setup may call `/impeccable init`. The reviewer's own critique section is a short original rubric (0 to 4 usability checks, two simulated users, preserve / fix / open questions). It follows the shape of Impeccable's review and does not contain Impeccable's text.
+- Use: not bundled. When the plugin is installed, `/dh:run` calls `/impeccable critique`, `polish`, `harden`, `clarify`, `optimize`, and setup may call `/impeccable init`. The reviewer's own critique section is a short original rubric (0 to 4 usability checks, two simulated users, preserve / fix / open questions). It follows the shape of Impeccable's review and does not contain Impeccable's text.
 
 ### Yeachan Heo: interview pattern
 

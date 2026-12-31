@@ -1,10 +1,10 @@
 # autopilot - full auto
 
-`/dts2:fullauto off` and `/dts2:fullauto status`: the hook has done it; print its line and stop. No `.harness/` in this repo: run `/dts2:setup` first, the one part that needs the owner.
+`/dh:fullauto off` and `/dh:fullauto status`: the hook has done it; print its line and stop. No `.harness/` in this repo: run `/dh:setup` first, the one part that needs the owner.
 
-`python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/approvals.py" full-auto status` says `on`: this page applies. It says `off`: print the reason the hook gave, or `Full auto is off: type /dts2:fullauto in Claude Code, or run approvals.py full-auto on in your own terminal`, and run with the one upfront confirmation of section 0.
+`python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/approvals.py" full-auto status` says `on`: this page applies. It says `off`: print the reason the hook gave, or `Full auto is off: type /dh:fullauto in Claude Code, or run approvals.py full-auto on in your own terminal`, and run with the one upfront confirmation of section 0.
 
-The owner turned it on for this repo by typing `/dts2:fullauto`. That one act is the approval for every plan, build, pull request and merge of the run, the default branch included.
+The owner turned it on for this repo by typing `/dh:fullauto`. That one act is the approval for every plan, build, pull request and merge of the run, the default branch included.
 
 Never ask, wait or end the turn for an answer. Where another file of this plugin says ask, confirm, show and wait, or fall back to a person, do what this table says.
 
@@ -32,4 +32,4 @@ Never ask, wait or end the turn for an answer. Where another file of this plugin
 
 The run ends only when every item is done or parked, `loop_guard.py` returns a stall or STOP, or the owner stops it. Then print the final report (section 5), parked items first, each with the one thing the owner has to do.
 
-The owner turns it off with `/dts2:fullauto off`.
+The owner turns it off with `/dh:fullauto off`.

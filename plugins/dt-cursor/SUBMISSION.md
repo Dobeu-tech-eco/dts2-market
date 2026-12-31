@@ -74,4 +74,4 @@ The 29 procedures are skills named `dt-<skill>`, so they do not take Cursor's `/
 
 ## Smoke test
 
-After installing as the [README](README.md#install) says, open a new session and run `/dts2-check-in` only. In a repository with no `.harness/end-state.md`, expect the missing end state sentence. A file on disk does not count: the command must be selectable.
+After installing as the [README](README.md#install) says, open a new session and run `/dh-check-in` only. In a repository with no `.harness/end-state.md`, expect the missing end state sentence. A file on disk does not count: the command must be selectable.

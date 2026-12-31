@@ -173,7 +173,7 @@ class OldBlock(Repo):
         self.old_repo()
         with mock.patch.object(approvals, "started_by_agent", return_value=False), mock.patch.dict(os.environ):
             os.environ.pop("DTS2_SON", None)
-            approvals.full_auto_from_prompt("/dts2:fullauto", self.root)
+            approvals.full_auto_from_prompt("/dh:fullauto", self.root)
         self.assertEqual(self.saved()["sandbox"], OFF)
 
     def test_an_opt_in_and_a_block_of_the_persons_own_stay(self) -> None:

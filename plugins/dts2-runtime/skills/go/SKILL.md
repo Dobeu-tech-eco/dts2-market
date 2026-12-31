@@ -14,16 +14,16 @@ The first rung that applies wins.
 | Rung | State | Next command |
 |---|---|---|
 | 0 | `stopped` (`.harness/STOP` exists) | none: a person deletes the file |
-| 1 | `no-composio-decision` | `/dts2:composio` (the user types it) |
-| 2 | `no-end-state` | `/dts2:setup` |
-| 3 | `end-state-not-approved` | `/dts2:setup` to revise and approve |
+| 1 | `no-composio-decision` | `/dh:composio` (the user types it) |
+| 2 | `no-end-state` | `/dh:setup` |
+| 3 | `end-state-not-approved` | `/dh:setup` to revise and approve |
 | 4 | `roadmap-not-approved` | none: the owner says "lock it in" in chat, or runs `approvals.py lock-roadmap` in their own terminal; an agent may run `approvals.py lock-roadmap <key>` with the current key |
-| 5 | `sections-outstanding` | `/dts2:dpp` when two or more sections are `todo`, else `/dts2:run` |
-| 6 | `open-pull-requests` | `/dts2:pr-sweep` |
-| 7 | `action-items-open` | `/dts2:action-items` |
-| 8 | `deploy-planned` | `/dts2:run` for the planned deploy |
-| 9 | `acceptance-outstanding` | `/dts2:run` for the unmet acceptance criteria |
-| 10 | `complete` | `/dts2:learn` |
+| 5 | `sections-outstanding` | `/dh:dpp` when two or more sections are `todo`, else `/dh:run` |
+| 6 | `open-pull-requests` | `/dh:pr-sweep` |
+| 7 | `action-items-open` | `/dh:action-items` |
+| 8 | `deploy-planned` | `/dh:run` for the planned deploy |
+| 9 | `acceptance-outstanding` | `/dh:run` for the unmet acceptance criteria |
+| 10 | `complete` | `/dh:learn` |
 
 ## Steps
 
@@ -31,9 +31,9 @@ The first rung that applies wins.
 2. **Ask for the next step.** `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/next_step.py" --repo . [--open-prs <n>] next`. It prints one JSON object: `rung`, `state`, `next_command`, `reason`, `blocked_on`.
 3. **Act on it.**
    - `blocked_on` is set: print `Stopped at rung <rung> (<state>): <blocked_on>` and stop. Do not look for another way forward.
-   - `next_command` is `composio`: that skill starts only when the user types it. Print `Next: type /dts2:composio. <reason>` and stop.
+   - `next_command` is `composio`: that skill starts only when the user types it. Print `Next: type /dh:composio. <reason>` and stop.
    - Before dispatching a work run (`run` or `dpp`), run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/unattended.py" ensure-run` from the run's repo. Only when the repo opted in to the OS sandbox and the session itself runs sandboxed: run it outside the session sandbox, because one cannot start inside another. Stop if it fails. Include its changed paths in the first run status.
-   - Otherwise print `Next: /dts2:<next_command>. <reason>` and run that skill now. Its own checkpoints and gates apply unchanged.
+   - Otherwise print `Next: /dh:<next_command>. <reason>` and run that skill now. Its own checkpoints and gates apply unchanged.
 4. **Repeat from step 1** when the command finishes. Stop when the script returns the same rung twice in a row, and report that rung as stalled with what the command left undone.
 
 ## Roadmap approval (rung 4)
@@ -51,8 +51,8 @@ A changed scope needs a new approval. Say so when rung 4 returns after the roadm
 
 ## Other forms
 
-- `/dts2:go status`: run `next_step.py --repo . [--open-prs <n>] status` and show the ladder as printed. The current rung is marked `>`. Read-only.
-- `/dts2:go stop <reason>`: run `next_step.py --repo . stop --reason "<reason>"`. Every later `/dts2:go` returns rung 0 until a person deletes `.harness/STOP`. The loop guard for `fullauto` reads the same file. Never delete it yourself.
+- `/dh:go status`: run `next_step.py --repo . [--open-prs <n>] status` and show the ladder as printed. The current rung is marked `>`. Read-only.
+- `/dh:go stop <reason>`: run `next_step.py --repo . stop --reason "<reason>"`. Every later `/dh:go` returns rung 0 until a person deletes `.harness/STOP`. The loop guard for `fullauto` reads the same file. Never delete it yourself.
 
 ## Any seat can start it
 

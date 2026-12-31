@@ -12,7 +12,7 @@ REPO: Final[Path] = PLUGIN_ROOT.parent.parent
 MARKETPLACE: Final[Path] = REPO / ".claude-plugin" / "marketplace.json"
 PLUGINS: Final[Path] = REPO / "plugins"
 RUNTIME_SOURCE: Final[str] = "./plugins/dts2-runtime"
-LISTED_NAME: Final[str] = "dts2"
+LISTED_NAME: Final[str] = "dh"
 MANIFEST: Final[str] = ".claude-plugin/plugin.json"
 EDITION: Final[Path] = PLUGINS / "dts2-harness"
 

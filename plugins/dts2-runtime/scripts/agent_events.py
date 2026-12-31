@@ -26,7 +26,7 @@ import state_io  # noqa: E402
 from hook_util import opted_in, project_dir  # noqa: E402
 from state_ids import STAMP_PATTERN  # noqa: E402
 
-PREFIX: Final[str] = "dts2:"
+PREFIX: Final[str] = "dh:"
 GATED_AGENT: Final[str] = "verifier"
 LEDGER_GROUP: Final[str] = "Handoff"
 ACTION_ITEMS_SCRIPT: Final[str] = "action-items.py"

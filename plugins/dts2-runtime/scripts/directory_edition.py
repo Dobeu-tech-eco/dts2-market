@@ -326,7 +326,7 @@ def _rewrite_markdown(rel: str, text: str) -> str:
 
 def _rewrite_manifest(text: str) -> str:
     data = json.loads(text)
-    data["displayName"] = "DTS2"
+    data["displayName"] = "DH"
     data.pop("icon", None)
     data["privacyPolicyUrl"] = "https://dobeu.net/privacy"
     data["userConfig"] = {
@@ -351,7 +351,7 @@ def _rewrite_manifest(text: str) -> str:
     }
     data["description"] = (
         "Instruction edition of the init-to-ship orchestrator. Skills and roles Claude follows "
-        "with its own tools. The full harness, with hooks and scripts, installs from the GitHub marketplace dts2."
+        "with its own tools. The full harness, with hooks and scripts, installs from the GitHub marketplace dts2-market."
     )
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 

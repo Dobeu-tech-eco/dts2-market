@@ -107,7 +107,7 @@ class ShipGuardWiringTests(unittest.TestCase):
     def test_old_ship_name_is_a_user_only_alias_for_deliver(self) -> None:
         text = read_rel("skills/ship/SKILL.md")
         self.assertIn("disable-model-invocation: true", text)
-        self.assertIn("run the `/dts2:deliver` skill", text)
+        self.assertIn("run the `/dh:deliver` skill", text)
         self.assertIn("name: deliver\n", read_rel("skills/deliver/SKILL.md"))
 
     def test_marketplace_repo_is_guarded(self) -> None:

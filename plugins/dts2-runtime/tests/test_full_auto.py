@@ -1,4 +1,4 @@
-"""Full auto: only the owner turns it on, by typing `/dts2:fullauto` or a yes at their own terminal, and it carries a run through the
+"""Full auto: only the owner turns it on, by typing `/dh:fullauto` or a yes at their own terminal, and it carries a run through the
 merge into the default branch."""
 from __future__ import annotations
 
@@ -52,37 +52,37 @@ class TypedApprovalTests(FullAutoCase):
 
     def test_typing_the_command_turns_it_on_and_keeps_other_settings(self) -> None:
         self.write({"permissions": {"allow": ["Bash"]}, "dts2_approvals": {"merge": ["42"]}})
-        self.assertIn("full auto is on", self.typed("/dts2:fullauto"))
+        self.assertIn("full auto is on", self.typed("/dh:fullauto"))
         self.assertTrue(approvals.full_auto(self.repo))
         self.assertTrue(approvals.standing_auto_merge(self.repo))
         data = json.loads(self.human.read_text(encoding="utf-8"))
         self.assertEqual((data["permissions"], data["dts2_approvals"]["merge"]), ({"allow": ["Bash"]}, ["42"]))
 
     def test_words_after_the_command_do_not_matter(self) -> None:
-        self.typed("/dts2:fullauto finish the billing page")
+        self.typed("/dh:fullauto finish the billing page")
         self.assertTrue(approvals.full_auto(self.repo))
 
     def test_status_and_talk_about_it_turn_nothing_on(self) -> None:
-        for prompt in ("/dts2:fullauto stop after phase 1", "/dts2:fullauto?", "/dts2:fullauto? what does this do?", "/dts2:fullauto --help", "/dts2:fullauto -h", "/dts2:fullauto status?",
-                       "/dts2:fullauto off.", "/dts2:fullauto off!", "/dts2:fullauto disable", "/dts2:fullauto what does this do?",
-                       "/dts2:fullauto status", "should I run /dts2:fullauto?", "run /dts2:fullauto", "/dts2:fullautos", "/dts2:autopilot 3"):
+        for prompt in ("/dh:fullauto stop after phase 1", "/dh:fullauto?", "/dh:fullauto? what does this do?", "/dh:fullauto --help", "/dh:fullauto -h", "/dh:fullauto status?",
+                       "/dh:fullauto off.", "/dh:fullauto off!", "/dh:fullauto disable", "/dh:fullauto what does this do?",
+                       "/dh:fullauto status", "should I run /dh:fullauto?", "run /dh:fullauto", "/dts2:fullautos", "/dh:autopilot 3"):
             self.typed(prompt)
             self.assertFalse(approvals.full_auto(self.repo), prompt)
 
     def test_off_takes_it_back_and_keeps_the_other_grants(self) -> None:
         self.write({"dts2_approvals": {"merge_policy": ["auto-when-green", "full-auto"], "merge": ["7"]}})
-        self.assertIn("is off", self.typed("/dts2:fullauto OFF!"))
+        self.assertIn("is off", self.typed("/dh:fullauto OFF!"))
         self.assertFalse(approvals.full_auto(self.repo))
         self.assertTrue(approvals.standing_auto_merge(self.repo))
         self.assertTrue(approvals.is_human_approved("merge", "7", self.repo))
 
     def test_a_prompt_from_another_agent_is_not_the_owner_typing(self) -> None:
-        self.assertIn("another agent started this session", self.typed("/dts2:fullauto", nested=True))
+        self.assertIn("another agent started this session", self.typed("/dh:fullauto", nested=True))
         self.assertFalse(self.human.exists())
 
     def test_a_worker_cannot_turn_it_on(self) -> None:
         with patch.dict(os.environ, {"DTS2_SON": "1"}):
-            self.assertIn("not turned on", self.typed("/dts2:fullauto"))
+            self.assertIn("not turned on", self.typed("/dh:fullauto"))
         self.assertFalse(approvals.full_auto(self.repo))
 
     def test_a_grant_that_came_with_the_repo_does_not_count(self) -> None:
@@ -110,13 +110,13 @@ class TypedApprovalTests(FullAutoCase):
                               (("claude", "claude", "zsh"), False), (("node", "claude", "zsh"), False), (("claude", "bash", "droid"), True),
                               (("claude", "bash", "codex", "zsh"), True), (("claude", "bash", "agy"), True), (("claude", "zsh", "antigravity"), False)):
             self.assertEqual(judge(names), nested, names)
-        self.assertTrue(judge(("claude", "zsh"), "claude -p /dts2:fullauto"))
-        self.assertTrue(judge(("claude", "zsh"), "claude --print /dts2:fullauto"))
+        self.assertTrue(judge(("claude", "zsh"), "claude -p /dh:fullauto"))
+        self.assertTrue(judge(("claude", "zsh"), "claude --print /dh:fullauto"))
         self.assertFalse(judge(("claude", "t3-server", "zsh"), "claude -p --input-format stream-json --output-format stream-json"))
         self.assertTrue(judge(("claude",), marked=True), "a session left behind by an agent's shell")
         self.assertFalse(approvals.hosts_sessions(["claude", "restart the daemon"]), "a prompt that names a host is no host")
         self.assertTrue(approvals.hosts_sessions(["claude", "--dangerously-skip-permissions", "daemon", "run"]))
-        self.assertTrue(approvals.is_one_shot(["claude", "-p", "/dts2:fullauto --input-format stream-json"]), "a flag inside the prompt is text")
+        self.assertTrue(approvals.is_one_shot(["claude", "-p", "/dh:fullauto --input-format stream-json"]), "a flag inside the prompt is text")
         self.assertFalse(approvals.is_one_shot(["claude", "explain the -p flag"]))
         lines["rc-host"] = "/home/u/.local/share/claude/versions/2.1.354 remote-control --name x"
         self.assertFalse(judge(("claude", "sh", "rc-host", "zsh")), "the owner types from the app through `claude remote-control`")
@@ -136,15 +136,15 @@ class HookTests(FullAutoCase):
     def test_the_hook_answers_the_command_from_a_subfolder_without_a_roadmap(self) -> None:
         sub = self.repo / "src"
         sub.mkdir()
-        self.assertIn("full auto is off", self.hook("/dts2:fullauto status", sub))
+        self.assertIn("full auto is off", self.hook("/dh:fullauto status", sub))
 
     def test_the_hook_does_nothing_in_a_repo_that_was_never_set_up(self) -> None:
         shutil.rmtree(self.repo / ".harness")
-        self.assertEqual(self.hook("/dts2:fullauto"), "")
+        self.assertEqual(self.hook("/dh:fullauto"), "")
         self.assertFalse(self.human.exists())
 
     def test_a_machine_made_prompt_is_dropped(self) -> None:
-        self.hook("/dts2:fullauto <task-notification>x</task-notification>")
+        self.hook("/dh:fullauto <task-notification>x</task-notification>")
         self.assertFalse(approvals.full_auto(self.repo))
 
 
@@ -224,11 +224,11 @@ class MergeTests(FullAutoCase):
         for place in (one, two):
             subprocess.run([*git, "worktree", "add", "-q", "--detach", str(place)], check=True)
         with mock.patch.object(approvals, "started_by_agent", return_value=False):
-            approvals.full_auto_from_prompt("/dts2:fullauto", one)
+            approvals.full_auto_from_prompt("/dh:fullauto", one)
         self.assertEqual([approvals.full_auto(place) for place in (self.repo, one, two)], [True] * 3, "typed in one worktree, on for the repo")
         self.assertTrue(approvals.grant(two, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
         unattended.apply("local", two, self.repo.parent, False)
-        line = approvals.full_auto_from_prompt("/dts2:fullauto off", self.repo) or ""
+        line = approvals.full_auto_from_prompt("/dh:fullauto off", self.repo) or ""
         self.assertIn("full auto is off", line)
         self.assertEqual([approvals.full_auto(place) for place in (self.repo, one, two)], [False] * 3, "typed in the main checkout, off for the repo")
         left = json.loads((two / ".claude" / "settings.local.json").read_text())
@@ -243,7 +243,7 @@ class MergeTests(FullAutoCase):
         (bad / ".claude" / "settings.local.json").write_text("{", encoding="utf-8")
         self.assertTrue(approvals.grant(self.repo, approvals.MERGE_POLICY_KIND, approvals.FULL_AUTO))
         unattended.apply("local", self.repo, self.repo.parent, False)
-        line = approvals.full_auto_from_prompt("/dts2:fullauto off", self.repo) or ""
+        line = approvals.full_auto_from_prompt("/dh:fullauto off", self.repo) or ""
         self.assertIn(str(bad), line, "the owner is told which file to look at")
         self.assertFalse(approvals.full_auto(self.repo))
         self.assertNotIn("defaultMode", json.loads((self.repo / ".claude" / "settings.local.json").read_text())["permissions"])

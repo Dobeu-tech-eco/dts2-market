@@ -35,7 +35,7 @@ class DirectoryEditionTests(unittest.TestCase):
         listing = json.loads((LISTING / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         runtime = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(listing["version"], runtime["version"])
-        self.assertEqual(listing["name"], "dts2")
+        self.assertEqual(listing["name"], "dh")
         self.assertNotIn("hooks", listing)
 
     def test_knowledge_credential_is_only_bound_to_the_remote_mcp_header(self) -> None:

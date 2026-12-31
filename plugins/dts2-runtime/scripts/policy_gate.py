@@ -414,7 +414,7 @@ def required_checks_refusal(base: str, repo: str, head: str, cwd: Path, pr: str 
     if not names:
         return (f"{base} has no required status checks (or they cannot be read), so a direct merge would skip CI; add a GitHub "
                 "ruleset or branch protection on the base that requires the test and lint checks, or the owner turns full auto on by "
-                "typing /dts2:fullauto")
+                "typing /dh:fullauto")
     found = head_checks(slug, head, cwd)
     if found is None:
         return f"cannot read the checks on {head[:10]} from gh, so the merge fails closed; retry, or add the PR under dts2_approvals.merge"

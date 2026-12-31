@@ -5,7 +5,16 @@ Command reference for agents: `docs/COMMANDS.md`.
 All notable changes to dts2-harness are recorded here, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 Released versions live in this file. Work that has not been released yet lives in `changelog.d/` fragments (one file per batch) and in the `## Unreleased` section of the plugin `README.md`, until the release step joins it here.
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
-The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
+The plugin was renamed four times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, `dt` became `dts2` in 7.0.0, and `dts2` became `dh` in 8.0.0. Older entries keep the command names that were current at the time.
+
+## [8.0.0]
+
+_Released 2026-12-31_
+
+### Changed
+- **Breaking:** Renamed the plugin from `dts2` to `dh` inside the `dts2-market` marketplace (`dh@dts2-market`). All 30 skills are preserved under `/dh:<skill>` in Claude Code and `/dh-<skill>` (with hub `/dh`) in Cursor; subagent types are now `dh:<role>`.
+- Updated `cursor_surface.py` to emit `dh-*` skills and commands, prune stale generated files on write, and fail `--check` when unexpected files remain in generated Cursor directories.
+- Added `dts2@dts2-market`, `dh@*`, `/dts2:run resume`, and `dts2` to the legacy migration allowlists (`state_io.py`, `composio-setup.py`, `agent-memory.py`, `lead_skills.py`, `profiles/blueprint.json`). Internal state paths (`.harness/`, `~/.dts2/`, `.claude/dts2-harness.local.md`, `dts2_approvals`), `DTS2_*` env vars, and `dts2/<stamp>/...` git branches stay backward-compatible.
 
 ## [7.10.0]
 

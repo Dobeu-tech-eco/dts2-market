@@ -1,8 +1,8 @@
 {
-  "name": "dts2",
-  "displayName": "DTS2",
-  "version": "7.10.0",
-  "description": "Instruction edition of the init-to-ship orchestrator. Skills and roles Claude follows with its own tools. The full harness, with hooks and scripts, installs from the GitHub marketplace dts2.",
+  "name": "dh",
+  "displayName": "DH",
+  "version": "8.0.0",
+  "description": "Instruction edition of the init-to-ship orchestrator. Skills and roles Claude follows with its own tools. The full harness, with hooks and scripts, installs from the GitHub marketplace dts2-market.",
   "author": {
     "name": "Dobeu Tech Solutions LLC",
     "url": "https://dobeu.net"

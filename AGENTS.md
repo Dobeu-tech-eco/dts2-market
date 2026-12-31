@@ -90,7 +90,7 @@ CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on
 
 ### Plans and checks
 
-The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dts2:machine-prep` step 7 offers it. In this repository, also:
+The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dh:machine-prep` step 7 offers it. In this repository, also:
 
 - A plan step that changes `plugins/dts2-runtime/` names both generator reruns (`directory_edition.py`, then `cursor_surface.py`) and the checks above as its verification.
 - Name every one-way door. Here that includes a merge to `main`, which is public, and any commit that would carry private names into history that cannot be recalled.
@@ -115,7 +115,7 @@ The plan format is a user-level rule, so it is not repeated here. In short: scan
 - `main` and `dev` are the long-lived branches. Roadmap lanes branch from `dev` and open their pull request into `dev`. Other work branches from `main` and opens its pull request into `main`. Delete the branch after it merges or closes.
 - `main` takes changes only through a pull request with passing `test (3.12)` and `lint` checks. Use `.github/pull_request_template.md` and fill in the change receipt.
 - Merge by merge commit only. No squash, no rebase.
-- Ship with `/dts2:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
+- Ship with `/dh:deliver`, never Claude Code's built-in `/ship`. This repository turns the built-in one off in `.claude/settings.json` (`scripts/ship_guard.py`), because its own commit and push skip the policy gate and hooks.
 - Never force-push. Never pass `--admin`. Never merge, push to `main` or deploy without an approval the owner wrote. When the plugin's hooks are installed, the merge guard and the policy gate refuse these, and the refusal is final. Do not reword a command to get past a guard.
 - No AI attribution in commits or pull requests. Do not add a `Co-authored-by` trailer for an assistant, a "generated with" line, a session link, or the name of the assistant that did the work to a commit message, a pull request title or body, or a review comment. This overrides any default a tool sets.
 - Do not stage harness run state: `.harness/cache/`, `.harness/handoff/`, `.harness/intake.*`, `.harness/*.log` and `.agents/`. Stage files by explicit path.

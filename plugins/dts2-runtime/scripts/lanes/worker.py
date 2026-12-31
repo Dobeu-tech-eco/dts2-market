@@ -32,7 +32,7 @@ COMPLEXITY_BY_TIER: Final[dict[str, str]] = {"economy": "mechanical"}
 
 
 def worker_prompt(manifest: dict[str, Any], lane_id: str, run_root: Path, cwd: Path, send_back: Path | None) -> str:
-    """The son prompt without its `/dts2:autopilot --son` skill line, plus the builder contract."""
+    """The son prompt without its `/dh:autopilot --son` skill line, plus the builder contract."""
     body: str = son_prompt(manifest, lane_id, run_root, cwd, send_back).split("\n", 1)[1]
     return body.rstrip("\n") + "\n" + WORKER_CONTRACT
 

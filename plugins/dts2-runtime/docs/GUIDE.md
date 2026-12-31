@@ -4,7 +4,7 @@ How to talk to the harness, which command to reach for, and the rules every role
 
 The exhaustive reference is `INVENTORY.md` (every skill, agent file, hook, script and `lanes.py` subcommand). Exact syntax is in `COMMANDS.md`. Internals are in `../ARCHITECTURE.md`. Full release notes are in `../CHANGELOG.md`.
 
-> Next to `dt` from dts2-marketplace: Both plugins can be installed. The commands do not clash: here they are `/dts2:<command>`, there `/dt:<command>`. They share the `.harness/` folder, `.claude/dts2-harness.local.md` and `~/.dts2/`. While both are enabled, the hooks of both run. To use only this one in a repo, run `claude plugin disable dt@dts2 --scope local` there.
+> Next to `dt` from dts2-marketplace: Both plugins can be installed. The commands do not clash: here they are `/dh:<command>`, there `/dt:<command>`. They share the `.harness/` folder, `.claude/dts2-harness.local.md` and `~/.dts2/`. While both are enabled, the hooks of both run. To use only this one in a repo, run `claude plugin disable dt@dts2 --scope local` there.
 
 Contents:
 
@@ -30,7 +30,7 @@ Sections 1 and 2 are written for you: how to phrase a request, and which command
 
 ## 1. Talking to the harness
 
-The harness is a Claude Code plugin. Every entry point is a slash command `/dts2:<skill>`. There is no other interface. The plugin has 29 commands (section 2), plus `/dts2:ship`, the old name of `/dts2:deliver`, kept for one release. Eight agents (`lead`, `builder`, `fixer`, `reviewer`, `verifier`, `scout`, `auditor`, `incident-reviewer`) are dispatched by the skills and never typed by the user. To dispatch one, call the Agent tool with `subagent_type: dts2:<name>`.
+The harness is a Claude Code plugin. Every entry point is a slash command `/dh:<skill>`. There is no other interface. The plugin has 29 commands (section 2), plus `/dh:ship`, the old name of `/dh:deliver`, kept for one release. Eight agents (`lead`, `builder`, `fixer`, `reviewer`, `verifier`, `scout`, `auditor`, `incident-reviewer`) are dispatched by the skills and never typed by the user. To dispatch one, call the Agent tool with `subagent_type: dh:<name>`.
 
 Nine skills run only when you type them (`disable-model-invocation: true`): `composio`, `dpp-full`, `fullauto`, `knowledge`, `machine-prep`, `model`, `onboard`, `sdk` and the old name `ship`. The model may start the others when the conversation calls for them.
 
@@ -38,27 +38,27 @@ Install and update:
 
 ```
 /plugin marketplace add Dobeu-tech-eco/dts2-market
-/plugin install dts2@dts2-market
+/plugin install dh@dts2-market
 /plugin marketplace update dts2-market
-claude plugin update dts2@dts2-market          # in your shell, then /reload-plugins
+claude plugin update dh@dts2-market          # in your shell, then /reload-plugins
 ```
 
 Arguments go after the command name, separated by spaces. Quote a task that contains spaces. Examples:
 
 ```
-/dts2:run add rate limiting to the public API
-/dts2:run section 4
-/dts2:run resume
-/dts2:run add secret STRIPE_KEY
-/dts2:run review-pr 52
-/dts2:autopilot 3-5
-/dts2:autopilot feature "export orders to CSV"
-/dts2:autopilot --son 20261105T0412/lane-b
-/dts2:dpp dry-run
-/dts2:deliver dev
-/dts2:feature "nightly report emailer"
-/dts2:action-items done S-3
-/dts2:learn promote L-012
+/dh:run add rate limiting to the public API
+/dh:run section 4
+/dh:run resume
+/dh:run add secret STRIPE_KEY
+/dh:run review-pr 52
+/dh:autopilot 3-5
+/dh:autopilot feature "export orders to CSV"
+/dh:autopilot --son 20261105T0412/lane-b
+/dh:dpp dry-run
+/dh:deliver dev
+/dh:feature "nightly report emailer"
+/dh:action-items done S-3
+/dh:learn promote L-012
 ```
 
 You never type scripts. Skills call them as `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" <subcommand> ...`; each prints one JSON object on stdout. `INVENTORY.md` section 4 lists every script and flag.
@@ -67,8 +67,8 @@ The harness answers in a fixed shape:
 
 - A run ends with a receipt (`.harness/runs/<stamp>/receipt.md`) and a PR link, or a parked state with the reason.
 - A checkpoint is a question with the plan or the ship summary and the words `approve`, `edit` or `stop`. Under `run` you answer. Under `autopilot` three frontier providers vote and the latest frontier Claude Chairman breaks a tie.
-- Anything that needs a person is an action item (`/dts2:action-items`): a missing secret, a decision, a handoff, a deploy step. The item names the command that resolves it.
-- Progress is always readable without side effects: `/dts2:check-in`.
+- Anything that needs a person is an action item (`/dh:action-items`): a missing secret, a decision, a handoff, a deploy step. The item names the command that resolves it.
+- Progress is always readable without side effects: `/dh:check-in`.
 
 ### Talking while it works
 
@@ -76,7 +76,7 @@ A prompt typed while a run is going is not lost. The `UserPromptSubmit` hook app
 
 - **fold**: an addition ("also add a CSV export"). It goes into the ledger and the agent keeps working.
 - **clarify**: words that may conflict with the plan ("stop", "cancel", "instead", "revert", "don't", "change direction"). The agent asks at the next safe point, before it acts. Clarity below 60 of 100 allows at most two short questions; then the item is set on the best reading, with the assumption stated, and work continues.
-- **steer**: `/dts2:steer <new direction>` (or a `steer:` prefix). It is the only thing that stops running work: the current atomic step finishes, nothing new is dispatched, a handoff is checkpointed, open intake items are reviewed, the plan is redone for the new direction, and the run resumes after one short confirmation.
+- **steer**: `/dh:steer <new direction>` (or a `steer:` prefix). It is the only thing that stops running work: the current atomic step finishes, nothing new is dispatched, a handoff is checkpointed, open intake items are reviewed, the plan is redone for the new direction, and the run resumes after one short confirmation.
 
 Other slash commands are ignored by intake, and a prompt is never blocked. Turn intake off with `intake: false` in `.claude/dts2-harness.local.md`. See the queue with `intake.py list`.
 
@@ -133,7 +133,7 @@ Decision shortcuts:
 
 ### Adding the planning and PR rules to your CLAUDE.md
 
-`/dts2:machine-prep` ends by offering three rules for your own `~/.claude/CLAUDE.md`: short scannable plans, a Merge danger line on every pull request, and a check instead of a new prose rule when a mistake recurs. It shows the exact lines first and writes nothing unless you say yes. To do it by hand:
+`/dh:machine-prep` ends by offering three rules for your own `~/.claude/CLAUDE.md`: short scannable plans, a Merge danger line on every pull request, and a check instead of a new prose rule when a mistake recurs. It shows the exact lines first and writes nothing unless you say yes. To do it by hand:
 
 ```
 python3 <plugin>/scripts/claude-md-rules.py plan    # show the diff, write nothing
@@ -150,7 +150,7 @@ Usage limits belong to the account, so the harness keeps one shared list of paus
 - The first agent that hits a limit is recorded automatically. If the message carries no reset date, the harness asks you once and uses a five-hour pause until you answer.
 - A paused agent is skipped by the roster probe and by lead failover, and is never re-probed; it comes back by itself when the time passes.
 - Each new session starts with a one-line note of who is paused and until when.
-- Set or lift a pause by hand with `/dts2:cooldown set <agent> <date or duration>`, `clear <agent>` and `list`.
+- Set or lift a pause by hand with `/dh:cooldown set <agent> <date or duration>`, `clear <agent>` and `list`.
 
 ### Per-agent rules
 
@@ -172,7 +172,7 @@ roster:
 - Task classes are fixed: review, build, test, docs, research, deploy, merge, release, secrets, delete, infra (`templates/policy.json`, `taskClasses`, maps each to the commands it covers). Also `deny_tasks` and `no_secrets`.
 - An API-key agent with no `rules:` is read-only, may do review, docs and research, stays at `standard` or below, and has $0.50 a run and $5 a day. deploy, merge, release, secrets and delete are always denied for it, even if you allow them. A subscription agent has no rules unless you add some.
 - Four places enforce them. Dispatch skips an agent whose rules deny the task or tier and tries the next one (`roster.py resolve --task-class`, `delegate.py --task-class`; nothing eligible is an error naming each reason). Launch passes `DTS2_AGENT=<name>`, `--max-budget-usd` where the CLI has it, no secret env with `no_secrets`, and refuses a read-only agent whose profile has no read-only command. The policy gate denies a tool call whose class or path the rules forbid. The spend ledger (`.harness/spend.jsonl`) sums each run's cost and takes the agent out of dispatch for the day at its daily cap.
-- Edit with `/dts2:model` ("Edit agent rules") or `roster.py rules <name> --show | --set key=value | --reset`. A bad block (unknown key, a class in both lists) is reported at session start and by `doctor.py`.
+- Edit with `/dh:model` ("Edit agent rules") or `roster.py rules <name> --show | --set key=value | --reset`. A bad block (unknown key, a class in both lists) is reported at session start and by `doctor.py`.
 
 ### API agents (claude-api, codex-api, grok-api)
 
@@ -189,9 +189,9 @@ Three built-in profiles run the same CLIs on a pay-as-you-go API key instead of 
 
 If you run many sessions at once (for example one per terminal tab):
 
-- See them all: `/dts2:fleet list`. Read one without interrupting it: `/dts2:fleet show <ref>` and `/dts2:fleet logs <ref>`.
-- Tell them all something: `/dts2:fleet broadcast --kind handoff --text "..."`. You are shown how many sessions match and asked first. Kinds: `note`, `handoff`, `pause`, `knowledge`, `checkin`. `/dts2:fleet status` shows who has picked it up.
-- Ask them all where they stand: `/dts2:check-in all` makes one report across the machine, with what needs you at the top.
+- See them all: `/dh:fleet list`. Read one without interrupting it: `/dh:fleet show <ref>` and `/dh:fleet logs <ref>`.
+- Tell them all something: `/dh:fleet broadcast --kind handoff --text "..."`. You are shown how many sessions match and asked first. Kinds: `note`, `handoff`, `pause`, `knowledge`, `checkin`. `/dh:fleet status` shows who has picked it up.
+- Ask them all where they stand: `/dh:check-in all` makes one report across the machine, with what needs you at the top.
 - Limit: a session idle at the prompt gets the message only when it is next touched; a crashed one shows `stale`.
 
 ### Incidents and learning
@@ -200,25 +200,25 @@ The harness watches its own agents without spending model tokens.
 
 - **What fires automatically.** Every subagent start and stop is recorded. A thin brief, an empty or partial report, a missing section, an agent editing a file another agent wrote, or an agent that never stops (20 minutes by default) is logged as an incident, and the lead is told on its next turn. At spawn, up to 3 matching lessons are added to the agent's context. At the end of a session a one-page brief is written.
 - **Where the files live.** `.harness/agents.jsonl` (events and incidents), `.harness/injections.jsonl` (which lessons were injected), `.harness/briefs/<session>.md` (end-of-run brief), `.harness/lessons.md` and `.harness/lessons-inbox.md` (lessons). Turn capture off with `incident_capture: false` in `.claude/dts2-harness.local.md`.
-- **How to run a review.** `/dts2:incidents list --open` shows what is open and `/dts2:incidents live` shows agents still running. `/dts2:incidents review` sends the open incidents to a read-only reviewer once, then records root causes, queues lessons for `learn`, promotes repeat trends one tier up and lists plugin-wide fixes for `evolve`. Nothing edits the plugin without your yes.
+- **How to run a review.** `/dh:incidents list --open` shows what is open and `/dh:incidents live` shows agents still running. `/dh:incidents review` sends the open incidents to a read-only reviewer once, then records root causes, queues lessons for `learn`, promotes repeat trends one tier up and lists plugin-wide fixes for `evolve`. Nothing edits the plugin without your yes.
 
 ### Composio
 
-`/dts2:composio` (also offered as a step in `/dts2:onboard`) asks once whether you have a Composio account and records the answer in `~/.dts2/composio.json` (no secrets, never in a repo).
+`/dh:composio` (also offered as a step in `/dh:onboard`) asks once whether you have a Composio account and records the answer in `~/.dts2/composio.json` (no secrets, never in a repo).
 
 - On yes, the plugin (`composio@composio`) is the default connection; MCP or the CLI only if you ask. Credentials stay with the Composio CLI and are never read or copied.
 - The full toolkit catalog and your connected accounts are mapped into `~/.dts2/composio-tools.json`, so agents check the map before searching.
-- `/dts2:machine-prep` and `/dts2:composio` list plugins, MCP servers and user skills that a connected toolkit already covers and offer to disable them. Nothing is deleted: plugins and MCP entries are switched off with a settings backup, skills move to `skills-archive/`. `/dts2:find-skills` also stops recommending MCP servers a connected toolkit covers.
+- `/dh:machine-prep` and `/dh:composio` list plugins, MCP servers and user skills that a connected toolkit already covers and offer to disable them. Nothing is deleted: plugins and MCP entries are switched off with a settings backup, skills move to `skills-archive/`. `/dh:find-skills` also stops recommending MCP servers a connected toolkit covers.
 - Routing once always-use is on: map first, one `COMPOSIO_SEARCH_TOOLS` per workflow, `COMPOSIO_MULTI_EXECUTE_TOOL` for independent calls, the remote workbench for bulk results, and never the plugin and a hosted MCP server together.
-- Memory stays in `/dts2:knowledge`; Composio is a tools integration only.
+- Memory stays in `/dh:knowledge`; Composio is a tools integration only.
 
 ### Personal knowledge across devices
 
-`/dts2:knowledge` keeps your own standing preferences ("my standard team is 6 agents"), glossary terms (a brand and the repos in it) and cross-project lessons in a private store that is never part of the plugin.
+`/dh:knowledge` keeps your own standing preferences ("my standard team is 6 agents"), glossary terms (a brand and the repos in it) and cross-project lessons in a private store that is never part of the plugin.
 
-- First time (once per person): `/dts2:knowledge setup` asks where it should live (cloud: a private GitHub repo, the default; a Cloudflare Worker + D1 for bearer-token clients; or a OneDrive/Google Drive/Dropbox folder. Or this machine only) and an owner label. Each new computer: `/dts2:knowledge join`. Sign-in comes from `gh`/git or the drive app; no API keys are asked for or stored. The Cloudflare choice is the one exception to "no token": you deploy `templates/knowledge-cloudflare/` with wrangler, set its `KNOWLEDGE_TOKEN` secret, and export the same value as `DTS2_KNOWLEDGE_TOKEN` on each device. The token lives only in your environment, never in the store or the profile. A client that sends that bearer token can read and write the store. claude.ai web and phone cannot connect until the template supports OAuth, which it does not yet (see its README). A local `rm` is not pushed: the next sync copies a remote entry back if the remote still has it.
+- First time (once per person): `/dh:knowledge setup` asks where it should live (cloud: a private GitHub repo, the default; a Cloudflare Worker + D1 for bearer-token clients; or a OneDrive/Google Drive/Dropbox folder. Or this machine only) and an owner label. Each new computer: `/dh:knowledge join`. Sign-in comes from `gh`/git or the drive app; no API keys are asked for or stored. The Cloudflare choice is the one exception to "no token": you deploy `templates/knowledge-cloudflare/` with wrangler, set its `KNOWLEDGE_TOKEN` secret, and export the same value as `DTS2_KNOWLEDGE_TOKEN` on each device. The token lives only in your environment, never in the store or the profile. A client that sends that bearer token can read and write the store. claude.ai web and phone cannot connect until the template supports OAuth, which it does not yet (see its README). A local `rm` is not pushed: the next sync copies a remote entry back if the remote still has it.
 - Use plain phrases: "remember my standard is 6 agents" (set), "what is acme" (get), "anything about releases" (find), "sync my knowledge" (sync).
-- `/dts2:setup` reads it, shows what matches the repo, and asks before applying a preference such as the agent count.
+- `/dh:setup` reads it, shows what matches the repo, and asks before applying a preference such as the agent count.
 - Nothing else reads it: no hook, no other skill.
 - Do not store secrets; the script refuses tokens, passwords and keys.
 - It is separate from cooldowns: those are live per-account state and do not go through git.
@@ -257,7 +257,7 @@ Three roles run parallel work. The skills use these words the same way every tim
 - Branch names: `dts2/<stamp>/main`, `main-b<n>`, `lane-<x>`, `lane-<x>-b<n>`, `step-<step>`. Never nested; git 2.38 or newer.
 - Builders run the cheapest capable model at a complexity-scaled effort (`delegate.py` owns the policy; mechanical sections dispatch `haiku, low`). Frontier models sit only in advisory, review, sign-off and council seats.
 - Rules 9.15 to 9.17 in `.harness/discipline.md`: run the tests for what changed once, and the full suite once before the push; think independently instead of obeying another agent, with every approval gate still in place; run the lead and the head of a long unattended run on Fable, and hard builds and visual or mouse work on Opus.
-- An optional `TEAM.md` (template `templates/TEAM.md`) names which roster provider fills the lead, builder, reviewer, playtester, copywriter and dispatcher seats. `scripts/team_charter.py resolve` is the reader. No file means `/dts2:model`, lanes and the autopilot vote are unchanged. A seat that does not answer falls back to the next name, or to that roster, with one warning line. While the file is present, `team_charter.py review-cap` stops a review loop after 3 rounds and asks the person. The five-round fix cap for a red check stays. A charter never approves a merge, a deploy or a spend.
+- An optional `TEAM.md` (template `templates/TEAM.md`) names which roster provider fills the lead, builder, reviewer, playtester, copywriter and dispatcher seats. `scripts/team_charter.py resolve` is the reader. No file means `/dh:model`, lanes and the autopilot vote are unchanged. A seat that does not answer falls back to the next name, or to that roster, with one warning line. While the file is present, `team_charter.py review-cap` stops a review loop after 3 rounds and asks the person. The five-round fix cap for a red check stays. A charter never approves a merge, a deploy or a spend.
 - One PR bundles at most 5 tasks. A reviewer never edits; a verifier never fixes; a builder never reviews its own work; `fixer` takes fix round 2 with an escalation seat.
 - Every model call outside the Agent tool goes through `model_call.py` (machine-wide call cap, 429 backoff, strict JSON).
 - Companion skills pinned in `.harness/keep.yaml` with `pin: <sha>` are never updated without `--fix --apply-update NAME=SHA` after an explicit yes.
@@ -317,7 +317,7 @@ Release history before 3.10: 3.9 parallel autopilot (`dpp`, `dpp-full`, `fullaut
 
 ## 6. Where state lives
 
-For bounded instruction research, use `/dts2:loop <experiment.json>` with the inert example at `../templates/loop-experiment.example.json`. Freeze one role file, a past-month receipt batch, evaluator, metric, model/settings and both token and wall-clock caps before baseline. The runtime must enforce those caps; unsupported accounting stops before execution. Strict improvement keeps a proposal; ties, errors and over-budget attempts revert. No production experiment is started by installing this skill. Publication goes through `/dts2:deliver` and existing approvals and merge policy.
+For bounded instruction research, use `/dh:loop <experiment.json>` with the inert example at `../templates/loop-experiment.example.json`. Freeze one role file, a past-month receipt batch, evaluator, metric, model/settings and both token and wall-clock caps before baseline. The runtime must enforce those caps; unsupported accounting stops before execution. Strict improvement keeps a proposal; ties, errors and over-budget attempts revert. No production experiment is started by installing this skill. Publication goes through `/dh:deliver` and existing approvals and merge policy.
 
 | Path | Holds | Written by |
 |---|---|---|
@@ -342,17 +342,17 @@ For bounded instruction research, use `/dts2:loop <experiment.json>` with the in
 
 ## 7. Unattended mode
 
-This is the normal way to use the plugin once setup is done: type `/dts2:fullauto` and it plans, builds, reviews and merges until nothing is left.
+This is the normal way to use the plugin once setup is done: type `/dh:fullauto` and it plans, builds, reviews and merges until nothing is left.
 
-- **One approval.** Typing `/dts2:fullauto` is your approval for the repo. It is kept as `"merge_policy": ["full-auto"]` under `dts2_approvals` in `.claude/settings.local.json`. A model cannot type it, and it does not count when it came with the repo or when another agent started the session. In another agent tool, run `python3 -I scripts/approvals.py full-auto on` in your own terminal.
+- **One approval.** Typing `/dh:fullauto` is your approval for the repo. It is kept as `"merge_policy": ["full-auto"]` under `dts2_approvals` in `.claude/settings.local.json`. A model cannot type it, and it does not count when it came with the repo or when another agent started the session. In another agent tool, run `python3 -I scripts/approvals.py full-auto on` in your own terminal.
 - **What it covers.** Plans, builds, pull requests and merges, the default branch included, which may deploy. The merge gate still pins the commit and needs every check on it to be green. With no required checks on the branch it needs all reported checks green.
 - **What it never does.** Force-push, `--admin`, deploy commands, `gh secret`, deleting a repository, merging red, or merging a change to CI workflows, settings files, the policy file or `.env` files. Such a step parks, and the run goes on.
 - **The sandbox.** Unattended runs are not sandboxed by default: a command can reach anything your user account can (files, network, Docker, the keychain). To turn Claude Code's OS sandbox on, set `opt_in: true` under `sandbox:` in `.harness/config.yaml`. Where an opted-in sandbox cannot start (some Ubuntu versions block it, and native Windows has none), full auto runs without it and says so; without full auto the run stops and tells you how to turn the setting off. `python3 scripts/doctor.py` says what is missing.
-- **Turn it off.** `/dts2:fullauto off` takes the approval back and puts Claude Code's permission prompts back in this repo. See it with `/dts2:fullauto status`.
+- **Turn it off.** `/dh:fullauto off` takes the approval back and puts Claude Code's permission prompts back in this repo. See it with `/dh:fullauto status`.
 
 Unattended mode, which every run turns on, lets a lane work for hours without permission prompts.
 
-- **Turn it on.** `/dts2:setup` offers it (step 9b). Or run `python3 -I scripts/unattended.py diff` to see the change and `apply` to merge it into `.claude/settings.json`. Then set `autonomy: unattended` in both `.claude/dts2-harness.local.md` (the permission hook and `unattended.py`) and `.harness/config.yaml` (this lifts the `max_fullauto_loops` cap of 3). Setting it in only one of those files leaves the other half attended.
+- **Turn it on.** `/dh:setup` offers it (step 9b). Or run `python3 -I scripts/unattended.py diff` to see the change and `apply` to merge it into `.claude/settings.json`. Then set `autonomy: unattended` in both `.claude/dts2-harness.local.md` (the permission hook and `unattended.py`) and `.harness/config.yaml` (this lifts the `max_fullauto_loops` cap of 3). Setting it in only one of those files leaves the other half attended.
 - **What it adds.** `permissions.defaultMode: dontAsk`, which never prompts and refuses what is not allowed; an allow rule for every built-in tool, so an ordinary command is never refused; `permissions.deny` rules that mirror every deny rule in `templates/policy.json` plus the human approvals file; and a `sandbox` entry that is off unless your config turns it on. MCP tools need their own allow rule (`mcp__<server>__*`), or start Claude Code with `claude --permission-mode bypassPermissions`. Claude Code ignores that mode in a project's settings file.
 - **Append-only.** `apply` adds list entries and missing keys. A value you already set is kept and reported. The old file is saved as `settings.json.bak-<stamp>`.
 - **When something is blocked.** The PermissionDenied hook still adds a Handoff action item. In unattended mode a lane also gets a `need-human` item in its mailbox and parks (`incomplete`, reason `permission-denied`), so the run goes on and a person answers later. Without full auto, a push to the default branch and `gh pr merge` still need the person's approval.

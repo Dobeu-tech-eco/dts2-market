@@ -5,7 +5,7 @@
 [<img src="brand/dobeu-horizontal.png" alt="Dobeu Tech Solutions LLC" width="180">](https://dobeu.net)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-5A4FAB)
-![Version 7.10.0](https://img.shields.io/badge/version-7.10.0-6B5CE7)
+![Version 8.0.0](https://img.shields.io/badge/version-8.0.0-6B5CE7)
 
 ## For people
 
@@ -17,7 +17,7 @@ Begin with [Quick start](#quick-start). After that, the [guide](plugins/dts2-run
 
 ## Quick start
 
-You need Claude Code with plugin support, `git` 2.38 or newer, Python 3.10 or newer, and the `gh` CLI signed in to GitHub. On Linux, WSL and Docker, `/dts2:run` also needs `bubblewrap` and `socat` (Debian or Ubuntu: `sudo apt install bubblewrap socat`).
+You need Claude Code with plugin support, `git` 2.38 or newer, Python 3.10 or newer, and the `gh` CLI signed in to GitHub. On Linux, WSL and Docker, `/dh:run` also needs `bubblewrap` and `socat` (Debian or Ubuntu: `sudo apt install bubblewrap socat`).
 
 Type these inside Claude Code, one at a time:
 
@@ -26,13 +26,13 @@ Type these inside Claude Code, one at a time:
 ```
 
 ```
-/plugin install dts2@dts2-market
+/plugin install dh@dts2-market
 ```
 
 Restart Claude Code. **Your next step is one command:**
 
 ```
-/dts2:onboard
+/dh:onboard
 ```
 
 It explains the roles and commands, then tells you where to start. It asks before it adds anything to your project. If you also have other AI coding tools installed, it offers to copy the current `dts2` skills to them and asks first ([details](#what-it-changes-on-your-machine)).
@@ -41,18 +41,18 @@ Then set a project up and let it work:
 
 | Step | Type | What happens |
 |---|---|---|
-| 1. Once per project | `/dts2:setup` | It asks what "done" means for this project and writes it down. This is the part that needs you. |
-| 2. From then on | `/dts2:fullauto` | It plans, builds, reviews, tests and merges everything on that list, without stopping to ask. |
-| When you want to watch | `/dts2:run <task>` | One task. You approve the plan and the result. |
+| 1. Once per project | `/dh:setup` | It asks what "done" means for this project and writes it down. This is the part that needs you. |
+| 2. From then on | `/dh:fullauto` | It plans, builds, reviews, tests and merges everything on that list, without stopping to ask. |
+| When you want to watch | `/dh:run <task>` | One task. You approve the plan and the result. |
 
-**Typing `/dts2:fullauto` is your approval.** In that project it uses every tool without asking, and merges its own pull requests when every check is green, into your main branch too. If a merge there puts your site live, it will go live. It never force-pushes, runs deploy commands, reads GitHub secrets or merges a failing change. Anything it cannot do is left for you in a list. Unattended runs are not sandboxed by default: a command can reach anything your user account can. To turn Claude Code's sandbox on, set `opt_in: true` under `sandbox:` in `.harness/config.yaml`. `/dts2:fullauto off` ends it.
+**Typing `/dh:fullauto` is your approval.** In that project it uses every tool without asking, and merges its own pull requests when every check is green, into your main branch too. If a merge there puts your site live, it will go live. It never force-pushes, runs deploy commands, reads GitHub secrets or merges a failing change. Anything it cannot do is left for you in a list. Unattended runs are not sandboxed by default: a command can reach anything your user account can. To turn Claude Code's sandbox on, set `opt_in: true` under `sandbox:` in `.harness/config.yaml`. `/dh:fullauto off` ends it.
 
 ## See real output
 
 This is what three of the scripts inside `dts2` print. No AI model ran, so this shows the checks around the work, not a full session. It was captured on 2026-12-28, from the root of a clone of this repository.
 
 ```console
-# 1. How far along is the project? This is the script behind /dts2:check-in.
+# 1. How far along is the project? This is the script behind /dh:check-in.
 $ python3 plugins/dts2-runtime/scripts/check-in.py --from docs/assets/demo/end-state.md
 3 of 7 complete (42%)
 [x] section 1: data model
@@ -84,10 +84,10 @@ The sample project is made up and lives in [docs/assets/demo](docs/assets/demo).
 | When | What changes |
 |---|---|
 | You install it | Its hooks run in every project. They check git and deploy commands, and run your type check and lint on changed files when a turn ends. In a repo where someone set up `dts2` they also save a handoff note, and log the reason for each refused command, in `.harness/`. If version 7.0.0 or older turned the sandbox on in `.claude/settings.local.json`, the next session turns it off, after a backup. Some state goes in `~/.dts2/`. |
-| You run `/dts2:onboard` | It copies the `dts2` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It asks first, and moves any skill it replaces into that tool's `skills-archive` folder. |
-| You run `/dts2:setup` in a repo | The first time, it installs a code review skill and shows what it finds. After you approve the end state, it writes `.harness/`, `.claude/dts2-harness.local.md`, lines in `.gitignore`, a marked block in `CLAUDE.md` or `AGENTS.md`, and starter CI and runbook files where none exist. |
-| You run `/dts2:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dts2` version and installs it. It also writes a permission profile to `.claude/settings.local.json`, so nothing in this repo asks for permission any more: every tool is allowed, and a short list of dangerous commands is refused. Commands are not sandboxed by default, so one can reach anything your user account can; `opt_in: true` under `sandbox:` in `.harness/config.yaml` turns Claude Code's sandbox on. It keeps a backup next to it. |
-| You type `/dts2:fullauto` in a repo | It also saves your approval in `.claude/settings.local.json`: runs may merge green pull requests, into the default branch too. `/dts2:fullauto off` removes it and puts the permission prompts back. |
+| You run `/dh:onboard` | It copies the `dts2` plugin and your personal skills to other AI coding tools it finds, in `~/.codex/` for Codex and `~/.dts2/agent-plugins/` for the rest. It asks first, and moves any skill it replaces into that tool's `skills-archive` folder. |
+| You run `/dh:setup` in a repo | The first time, it installs a code review skill and shows what it finds. After you approve the end state, it writes `.harness/`, `.claude/dts2-harness.local.md`, lines in `.gitignore`, a marked block in `CLAUDE.md` or `AGENTS.md`, and starter CI and runbook files where none exist. |
+| You run `/dh:run` | It installs companion skills into the project with `npx`, if you have Node.js. About once a day it checks for a new `dts2` version and installs it. It also writes a permission profile to `.claude/settings.local.json`, so nothing in this repo asks for permission any more: every tool is allowed, and a short list of dangerous commands is refused. Commands are not sandboxed by default, so one can reach anything your user account can; `opt_in: true` under `sandbox:` in `.harness/config.yaml` turns Claude Code's sandbox on. It keeps a backup next to it. |
+| You type `/dh:fullauto` in a repo | It also saves your approval in `.claude/settings.local.json`: runs may merge green pull requests, into the default branch too. `/dh:fullauto off` removes it and puts the permission prompts back. |
 
 It does not send your code, prompts or usage to Dobeu ([privacy](PRIVACY.md)). To turn the hooks off in one repo, set `enabled: false` in `.claude/dts2-harness.local.md`. That works only while git does not track the file.
 
@@ -95,7 +95,7 @@ It does not send your code, prompts or usage to Dobeu ([privacy](PRIVACY.md)). T
 
 ```
 /plugin marketplace update dts2-market
-claude plugin update dts2@dts2-market
+claude plugin update dh@dts2-market
 /reload-plugins
 ```
 
@@ -104,17 +104,17 @@ The first line refreshes the catalog. The second one, typed in a terminal, moves
 ### Undo
 
 ```
-/plugin uninstall dts2@dts2-market
+/plugin uninstall dh@dts2-market
 /plugin marketplace remove dts2-market
 ```
 
 This removes the plugin and its hooks. The files in the table above stay until you delete them. In `CLAUDE.md` and `AGENTS.md`, delete the block between `<!-- dts2:start -->` and `<!-- dts2:end -->`.
 
-Uninstalling does not remove the permission profile that `/dts2:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (use the oldest one; this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
+Uninstalling does not remove the permission profile that `/dh:run` wrote. In each repo where you ran it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over `.claude/settings.local.json` (use the oldest one; this drops anything added to the file since), or delete the `permissions` and `sandbox` entries the run added. If there is no backup, the run created the file. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
 
 ### Next to `dt` from dts2-marketplace
 
-Both plugins can be installed. The commands do not clash: here they are `/dts2:<command>`, there `/dt:<command>`. They share the `.harness/` folder, `.claude/dts2-harness.local.md` and `~/.dts2/`. While both are enabled, the hooks of both run. To use only this one in a repo, run `claude plugin disable dt@dts2 --scope local` there.
+Both plugins can be installed. The commands do not clash: here they are `/dh:<command>`, there `/dt:<command>`. They share the `.harness/` folder, `.claude/dts2-harness.local.md` and `~/.dts2/`. While both are enabled, the hooks of both run. To use only this one in a repo, run `claude plugin disable dt@dts2 --scope local` there.
 
 ## What it costs
 
@@ -138,7 +138,7 @@ If you are an AI coding assistant working in this repository, read [AGENTS.md](A
 
 - Edit `plugins/dts2-runtime`. `plugins/dts2-harness`, `.cursor/` and the skills and commands under `plugins/dt-cursor` are generated from it. Regenerate them; do not edit them by hand.
 - Run the tests and both generator checks before you commit.
-- Branch from `main` and open a pull request to `main` with the template. Only roadmap lanes use `dev`. `/dts2:deliver` picks `dev` when it exists, so name the base for other work: `/dts2:deliver main`.
+- Branch from `main` and open a pull request to `main` with the template. Only roadmap lanes use `dev`. `/dh:deliver` picks `dev` when it exists, so name the base for other work: `/dh:deliver main`.
 - Merge by merge commit only. Never force-push.
 - This repository is public. Keep private repository names, client names and credentials out of files, commit messages and pull request text.
 
@@ -146,23 +146,23 @@ Most documentation pages also have a "For agents" section with the rules that ap
 
 ## How it works
 
-1. **Agree what done means.** `/dts2:setup` interviews you and writes the end state, the description of done that you approve once per repo.
-2. **Plan.** `/dts2:run <task>` sizes the job, and a lead splits it into sections with separate files. You answer `approve`, `edit` or `stop`.
+1. **Agree what done means.** `/dh:setup` interviews you and writes the end state, the description of done that you approve once per repo.
+2. **Plan.** `/dh:run <task>` sizes the job, and a lead splits it into sections with separate files. You answer `approve`, `edit` or `stop`.
 3. **Build.** Builders work on their own files, at the same time when the job is big enough.
 4. **Check.** Reviewers read the change and a verifier runs your build, type, lint and test commands. Builders never review their own work.
 5. **Commit.** You see a receipt: what was tested, what could break, and how to roll back. It commits only on your yes, and it does not push.
-6. **Open the pull request.** `/dts2:deliver` checks the branch again, scans for secrets, pushes it and opens the pull request with the receipt. It never merges.
+6. **Open the pull request.** `/dh:deliver` checks the branch again, scans for secrets, pushes it and opens the pull request with the receipt. It never merges.
 
-With `/dts2:run`, merging stays with you: the hooks refuse a merge until you have approved it. With `/dts2:fullauto`, a vote of three AI models replaces your answers at the plan and before the merge, and typing the command was the approval. `/dts2:autopilot` and `/dts2:dpp` work the same way on the steps you name.
+With `/dh:run`, merging stays with you: the hooks refuse a merge until you have approved it. With `/dh:fullauto`, a vote of three AI models replaces your answers at the plan and before the merge, and typing the command was the approval. `/dh:autopilot` and `/dh:dpp` work the same way on the steps you name.
 
-If a session closes, `/dts2:run resume` continues from the handoff file. `/dts2:check-in` shows `N of M complete` at any time and changes nothing.
+If a session closes, `/dh:run resume` continues from the handoff file. `/dh:check-in` shows `N of M complete` at any time and changes nothing.
 
-There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and incident-reviewer. There are 29 commands. The `skills/` folder holds 30, because `/dts2:ship`, the old name of `/dts2:deliver`, still works for one more release. The [glossary](GLOSSARY.md) explains the words.
+There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and incident-reviewer. There are 29 commands. The `skills/` folder holds 30, because `/dh:ship`, the old name of `/dh:deliver`, still works for one more release. The [glossary](GLOSSARY.md) explains the words.
 
 ## Known limits
 
 - The hooks help an honest agent avoid mistakes. They are not a lock. Protect your main branch on GitHub too.
-- `/dts2:fullauto` is as good as your list of what "done" means and your tests. Start with a project that has both, and that you can roll back.
+- `/dh:fullauto` is as good as your list of what "done" means and your tests. Start with a project that has both, and that you can roll back.
 - The vote is strongest with three AI providers signed in. With fewer, the seats go to different models of the ones you have.
 - In a new, empty repo, do the first push yourself in your own terminal (`git push -u origin main`). The hooks can refuse it, and no approval covers it.
 - The hooks need `python3`. If it is missing, the merge and command checks do not run, and `dts2` says so when a session starts.
@@ -173,7 +173,7 @@ There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and 
 
 ## Other editions
 
-- **Cursor:** [plugins/dt-cursor](plugins/dt-cursor/README.md) is a separate, smaller package. Commands are written `/dts2-<name>` there, not `/dts2:<name>`. It does not merge, install hooks or start paid runs.
+- **Cursor:** [plugins/dt-cursor](plugins/dt-cursor/README.md) is a separate, smaller package. Commands are written `/dh-<name>` there, not `/dh:<name>`. It does not merge, install hooks or start paid runs.
 - **Instruction edition:** `plugins/dts2-harness` is a generated copy for the Claude plugin directory, where the plugin is listed as DTS2: Init to Ship Auto Agent Orchestrator. It has the skills and roles, without hooks or scripts.
 
 ## Where to go next

@@ -336,7 +336,7 @@ class ClaudePathTests(SpawnRig):
         (argv, env), = seen
         self.assertEqual(argv[0], str(self.bin / "claude"))
         prompt = argv[argv.index("-p") + 1]
-        self.assertTrue(prompt.startswith("/dts2:autopilot --son "), prompt)
+        self.assertTrue(prompt.startswith("/dh:autopilot --son "), prompt)
         self.assertIn("--plugin-dir", argv)
         self.assertEqual(env["DTS2_SON"], "1")
         self.assertEqual(self.status()["agent"], "claude")
@@ -361,7 +361,7 @@ class WorkerPathTests(SpawnRig):
         self.assertEqual(env["DTS2_SON_RUNS_DIR"], self.runs.resolve().as_posix())
         self.assertIn("PORT", env)
         prompt = (self.lane_dir / "worker-prompt.md").read_text(encoding="utf-8")
-        self.assertNotIn("/dts2:autopilot --son", prompt)
+        self.assertNotIn("/dh:autopilot --son", prompt)
         self.assertIn(f"Read your brief at {(self.lane_dir / 'brief.md').resolve().as_posix()}", prompt)
         self.assertIn("Do not commit, push or open pull requests", prompt)
         status = self.status()

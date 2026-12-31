@@ -2,7 +2,7 @@
 
 [![Dobeu Tech Solutions LLC](https://dobeu.net/brand/dobeu-horizontal.png)](https://dobeu.net)
 
-A **Dobeu Tech Solutions LLC** product. The command stays `/dts2:<command>`. The listing title is “DTS2: Init to Ship Auto Agent Orchestrator.”
+A **Dobeu Tech Solutions LLC** product. The command is `/dh:<command>`. The listing title is “DTS2: Init to Ship Auto Agent Orchestrator.”
 
 `dts2` turns one task into a planned, built, reviewed and verified pull request, with you approving at the points that matter.
 
@@ -18,7 +18,7 @@ It is for developers and small teams who already use Claude Code and want a repe
 
 ## For people
 
-New here: follow [Install](#install), then [Quick start](#quick-start), then run `/dts2:onboard`. Use [All commands](#all-commands) to find a command, [Configuration](#configuration) for settings and [Troubleshooting](#troubleshooting) when a run stops. The best next read is [docs/GUIDE.md](docs/GUIDE.md).
+New here: follow [Install](#install), then [Quick start](#quick-start), then run `/dh:onboard`. Use [All commands](#all-commands) to find a command, [Configuration](#configuration) for settings and [Troubleshooting](#troubleshooting) when a run stops. The best next read is [docs/GUIDE.md](docs/GUIDE.md).
 
 ## For agents
 
@@ -34,10 +34,10 @@ Inside Claude Code:
 
 ```
 /plugin marketplace add Dobeu-tech-eco/dts2-market
-/plugin install dts2@dts2-market
+/plugin install dh@dts2-market
 ```
 
-Restart Claude Code (or run `/reload-plugins`), then run `/dts2:onboard`. The plugin is named `dts2`, so commands are `/dts2:<command>` and roles are `dts2:<role>`. The marketplace is named `dts2-market`.
+Restart Claude Code (or run `/reload-plugins`), then run `/dh:onboard`. The plugin is named `dh`, so commands are `/dh:<command>` and roles are `dh:<role>`. The marketplace is named `dts2-market`.
 
 If `claude` in WSL wraps the Windows `claude.exe`, both shells share the Windows Claude home. Install once from Windows. Install inside WSL only if you run the native Linux CLI there.
 
@@ -47,7 +47,7 @@ Update:
 
 ```
 /plugin marketplace update dts2-market
-claude plugin update dts2@dts2-market
+claude plugin update dh@dts2-market
 /reload-plugins
 ```
 
@@ -58,17 +58,17 @@ The check that runs before every run command also refreshes marketplaces and upg
 Uninstall:
 
 ```
-/plugin uninstall dts2@dts2-market
+/plugin uninstall dh@dts2-market
 /plugin marketplace remove dts2-market
 ```
 
 Uninstalling leaves your repos alone. `.harness/` folders, `.claude/dts2-harness.local.md` and `~/.dts2/` stay until you delete them.
 
-It also leaves the permission profile that `/dts2:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (use the oldest one; this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
+It also leaves the permission profile that `/dh:run` wrote to `.claude/settings.local.json`. To undo it, copy the `.claude/settings.local.json.bak-<time>` file from before your first run back over that file (use the oldest one; this drops anything added to it since), or delete the `permissions` and `sandbox` entries the run added. Also remove the line `autonomy: unattended` from `.claude/dts2-harness.local.md` and from `.harness/config.yaml`.
 
 ### Next to `dt` from dts2-marketplace
 
-Both plugins can be installed. The commands do not clash: here they are `/dts2:<command>`, there `/dt:<command>`. They share the `.harness/` folder, `.claude/dts2-harness.local.md` and `~/.dts2/`. While both are enabled, the hooks of both run. To use only this one in a repo, run `claude plugin disable dt@dts2 --scope local` there.
+Both plugins can be installed. The commands do not clash: here they are `/dh:<command>`, there `/dt:<command>`. They share the `.harness/` folder, `.claude/dts2-harness.local.md` and `~/.dts2/`. While both are enabled, the hooks of both run. To use only this one in a repo, run `claude plugin disable dt@dts2 --scope local` there.
 
 ## Requirements
 
@@ -84,17 +84,17 @@ To check all of this on your machine, run `python3 scripts/doctor.py` from the p
 
 ## Quick start
 
-1. `/dts2:onboard` explains the roles and commands and recommends where to start. If it finds other agent tools, it offers to copy the plugin and your `~/.claude/skills` into them and asks first. A skill it replaces there is moved to that tool's `skills-archive` folder. For Codex it also edits `~/.codex/config.toml`.
-2. `/dts2:setup` (in a repo) interviews you until you approve an end state, then scaffolds `.harness/`. Pass several paths, or a workspace file, for a multi-repo project.
-3. `/dts2:run add rate limiting to the public API` plans the work. You answer `approve`, `edit` or `stop` at the plan, let it build, then answer again at the ship summary.
-4. `/dts2:check-in` shows progress against the end state, such as `3 of 8 complete`. It is read-only.
-5. `/dts2:action-items` lists secrets, decisions and handoffs that wait on you, each with the command that resolves it.
+1. `/dh:onboard` explains the roles and commands and recommends where to start. If it finds other agent tools, it offers to copy the plugin and your `~/.claude/skills` into them and asks first. A skill it replaces there is moved to that tool's `skills-archive` folder. For Codex it also edits `~/.codex/config.toml`.
+2. `/dh:setup` (in a repo) interviews you until you approve an end state, then scaffolds `.harness/`. Pass several paths, or a workspace file, for a multi-repo project.
+3. `/dh:run add rate limiting to the public API` plans the work. You answer `approve`, `edit` or `stop` at the plan, let it build, then answer again at the ship summary.
+4. `/dh:check-in` shows progress against the end state, such as `3 of 8 complete`. It is read-only.
+5. `/dh:action-items` lists secrets, decisions and handoffs that wait on you, each with the command that resolves it.
 
 Optional first steps:
 
-- `/dts2:machine-prep` audits your machine's context budget against a blueprint and trims synced plugins by tier. It backs up your settings first and never deletes. Duplicate plugins, skills, agents and MCP servers are scrubbed for every rostered agent in `/dts2:setup` once the roster is confirmed.
-- `/dts2:model` switches which provider leads (Claude by default).
-- `/dts2:composio`, `/dts2:sdk`, `/dts2:knowledge` and `/dts2:gtm` set up optional integrations (see the table below).
+- `/dh:machine-prep` audits your machine's context budget against a blueprint and trims synced plugins by tier. It backs up your settings first and never deletes. Duplicate plugins, skills, agents and MCP servers are scrubbed for every rostered agent in `/dh:setup` once the roster is confirmed.
+- `/dh:model` switches which provider leads (Claude by default).
+- `/dh:composio`, `/dh:sdk`, `/dh:knowledge` and `/dh:gtm` set up optional integrations (see the table below).
 
 Which command to use when: [docs/GUIDE.md](docs/GUIDE.md). Exact invocation of every command: [docs/COMMANDS.md](docs/COMMANDS.md).
 
@@ -110,18 +110,18 @@ Which command to use when: [docs/GUIDE.md](docs/GUIDE.md). Exact invocation of e
 | `reviewer` | Reviews the diff and returns findings by severity. Never edits. |
 | `verifier` | Runs build, type, lint and test commands and checks for stubs. Never fixes. |
 | `fixer` | Takes the second fix round on a failure, with fresh context. |
-| `auditor` | Inventories your installed tooling for `/dts2:machine-prep`. Read-only. |
+| `auditor` | Inventories your installed tooling for `/dh:machine-prep`. Read-only. |
 | `incident-reviewer` | Finds a root cause for each open incident. Read-only. |
 
-**Checkpoints.** A checkpoint is a question with the plan or the ship summary and the words `approve`, `edit` or `stop`. `/dts2:run` asks you. `/dts2:fullauto`, `/dts2:dpp-full` and `/dts2:autopilot` replace your answer with a vote across three providers.
+**Checkpoints.** A checkpoint is a question with the plan or the ship summary and the words `approve`, `edit` or `stop`. `/dh:run` asks you. `/dh:fullauto`, `/dh:dpp-full` and `/dh:autopilot` replace your answer with a vote across three providers.
 
-**Full auto.** The normal way to work once setup is done. Type `/dts2:fullauto` once in a repo: that is your approval for its runs to plan, build, review and merge green pull requests on their own, into the default branch too, which may deploy. `/dts2:fullauto off` takes it back. Details: [docs/GUIDE.md](docs/GUIDE.md), section 7.
+**Full auto.** The normal way to work once setup is done. Type `/dh:fullauto` once in a repo: that is your approval for its runs to plan, build, review and merge green pull requests on their own, into the default branch too, which may deploy. `/dh:fullauto off` takes it back. Details: [docs/GUIDE.md](docs/GUIDE.md), section 7.
 
-**Lanes.** A lane is one stream of work on its own git branch and worktree (a separate checkout of the repo). `/dts2:dpp` runs several lanes in parallel. A head session plans them, supervises them, merges them in order and writes one report. Each lane is run by a headless worker that commits but never pushes. The docs call these workers "sons".
+**Lanes.** A lane is one stream of work on its own git branch and worktree (a separate checkout of the repo). `/dh:dpp` runs several lanes in parallel. A head session plans them, supervises them, merges them in order and writes one report. Each lane is run by a headless worker that commits but never pushes. The docs call these workers "sons".
 
 **Receipts.** A receipt is the written record of a run: what was planned, built, checked and shipped. It is saved as `.harness/runs/<stamp>/receipt.md` and added to the pull request. Run records and receipts stay out of git.
 
-**Lessons.** Reviewer findings become per-repo lessons in `.harness/lessons.md`. Later runs read them. `/dts2:learn` consolidates them.
+**Lessons.** Reviewer findings become per-repo lessons in `.harness/lessons.md`. Later runs read them. `/dh:learn` consolidates them.
 
 **Cost control.** The lead plans and signs off with a frontier model. Builders use the cheapest capable model and raise effort for harder work instead of switching to a pricier model. The receipt records a `Delegation policy` line, and the final review blocks on it. If the lead hits a usage limit or stalls, the harness writes a handoff and fails over to the next eligible provider.
 
@@ -138,7 +138,7 @@ The full module map is in [ARCHITECTURE.md](ARCHITECTURE.md). Every skill, hook 
 
 | Skill | What it does |
 | --- | --- |
-| `dpp` | `/dts2:dpp [dry-run]` plans lanes from the check-in list and estimates spend per lane. After you approve, it starts one headless worker per lane in its own worktree, supervises them (status, answers to questions, two send-backs, a second opinion), merges in order with `merge-go.md`, rolls lessons up, and ends with `dpp-report.md` and the task ledger. |
+| `dpp` | `/dh:dpp [dry-run]` plans lanes from the check-in list and estimates spend per lane. After you approve, it starts one headless worker per lane in its own worktree, supervises them (status, answers to questions, two send-backs, a second opinion), merges in order with `merge-go.md`, rolls lessons up, and ends with `dpp-report.md` and the task ledger. |
 | `dpp-full` | `dpp --full`: adds a delegation scan. Outside autopilot it asks before each new lane while `dpp_full_ask_each_lane` is true (the default). Autopilot and `fullauto` skip that ask. |
 | `fullauto` | `dpp-full` with autopilot forced on. It re-runs check-in between rounds until nothing is outstanding and every lane is done or blocked. |
 
@@ -167,50 +167,50 @@ Effort levels beyond `medium` are verified only for claude and codex. Every othe
 
 ## All commands
 
-All 29 commands are below. `/dts2:ship` also still works: it is the old name of `/dts2:deliver`, kept for one release. Commands marked "never starts on its own" run only when you type them. Exact flags are in [docs/COMMANDS.md](docs/COMMANDS.md).
+All 29 commands are below. `/dh:ship` also still works: it is the old name of `/dh:deliver`, kept for one release. Commands marked "never starts on its own" run only when you type them. Exact flags are in [docs/COMMANDS.md](docs/COMMANDS.md).
 
 | Command | What it does | Example |
 |---|---|---|
 | **Getting started** | | |
-| `/dts2:onboard` | Tour of the plugin, its roles and commands. Offers to copy the plugin and your skills into other agent tools, and asks first (see Quick start). Optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dts2:onboard` |
-| `/dts2:machine-prep` | Audits installed plugins, tools and skills, then disables overlap (never deletes; settings backed up first). Never starts on its own. | `/dts2:machine-prep` |
-| `/dts2:composio` | Optional Composio setup: connects your account, maps toolkits, offers to disable tools Composio already covers. Never starts on its own. | `/dts2:composio` |
-| `/dts2:setup` | Interviews you until the end state is approved, then scaffolds `.harness/` for one repo, several repos or a workspace. | `/dts2:setup` or `/dts2:setup --scaffold-only` |
-| `/dts2:model` | Chooses which provider (Claude, Codex, Gemini) leads, advises and signs off; adds and renames roster providers. Never starts on its own. | `/dts2:model` |
+| `/dh:onboard` | Tour of the plugin, its roles and commands. Offers to copy the plugin and your skills into other agent tools, and asks first (see Quick start). Optional Composio and extra-hooks steps at the end. Never starts on its own. | `/dh:onboard` |
+| `/dh:machine-prep` | Audits installed plugins, tools and skills, then disables overlap (never deletes; settings backed up first). Never starts on its own. | `/dh:machine-prep` |
+| `/dh:composio` | Optional Composio setup: connects your account, maps toolkits, offers to disable tools Composio already covers. Never starts on its own. | `/dh:composio` |
+| `/dh:setup` | Interviews you until the end state is approved, then scaffolds `.harness/` for one repo, several repos or a workspace. | `/dh:setup` or `/dh:setup --scaffold-only` |
+| `/dh:model` | Chooses which provider (Claude, Codex, Gemini) leads, advises and signs off; adds and renames roster providers. Never starts on its own. | `/dh:model` |
 | **Everyday work** | | |
-| `/dts2:run` | One task end to end: plan, parallel build, review, verify, receipt and PR. You approve the plan and the ship. Writes a permission profile to `.claude/settings.local.json` so a run does not stop at every permission prompt, and keeps a backup next to it (see Update and uninstall). | `/dts2:run add rate limiting to the API`, `/dts2:run resume` |
-| `/dts2:steer` | Redirects a running task without losing work: checkpoint, re-plan, resume. | `/dts2:steer use the Postgres schema instead` |
-| `/dts2:feature` | Puts a feature on the roadmap and opens a plan PR. Builds nothing. | `/dts2:feature "nightly report email"` |
-| `/dts2:deliver` | Turns your branch into a checked PR (checks, secret scan, review, receipt). Never merges. | `/dts2:deliver` |
-| `/dts2:pr-sweep` | Clears open and stale PRs: merges green ones, triages red CI, closes dead ones, lists what waits on you. | `/dts2:pr-sweep` |
-| `/dts2:gtm` | One go-to-market pass ending in a launch-readiness scorecard. | `/dts2:gtm` |
+| `/dh:run` | One task end to end: plan, parallel build, review, verify, receipt and PR. You approve the plan and the ship. Writes a permission profile to `.claude/settings.local.json` so a run does not stop at every permission prompt, and keeps a backup next to it (see Update and uninstall). | `/dh:run add rate limiting to the API`, `/dh:run resume` |
+| `/dh:steer` | Redirects a running task without losing work: checkpoint, re-plan, resume. | `/dh:steer use the Postgres schema instead` |
+| `/dh:feature` | Puts a feature on the roadmap and opens a plan PR. Builds nothing. | `/dh:feature "nightly report email"` |
+| `/dh:deliver` | Turns your branch into a checked PR (checks, secret scan, review, receipt). Never merges. | `/dh:deliver` |
+| `/dh:pr-sweep` | Clears open and stale PRs: merges green ones, triages red CI, closes dead ones, lists what waits on you. | `/dh:pr-sweep` |
+| `/dh:gtm` | One go-to-market pass ending in a launch-readiness scorecard. | `/dh:gtm` |
 | **Unattended and parallel** | | |
-| `/dts2:autopilot` | Runs chosen steps with no human checkpoints, behind a three-provider vote. One PR per step. | `/dts2:autopilot 3-5` |
-| `/dts2:dpp` | Runs several autopilot lanes in parallel under one head session and merges them in order. | `/dts2:dpp dry-run` |
-| `/dts2:dpp-full` | `dpp` that also fills lanes from a backlog scan and keeps dispatching. Never starts on its own. | `/dts2:dpp-full` |
-| `/dts2:fullauto` | `dpp-full` looping until nothing is outstanding, within budget and stall guards. Never starts on its own. | `/dts2:fullauto` |
-| `/dts2:sdk` | Sets up headless runs with the Claude Agent SDK for CI, cron or servers. Never starts on its own. | `/dts2:sdk` |
-| `/dts2:cooldown` | Pauses a provider that hit a usage limit until it resets; shared by every session on the machine. | `/dts2:cooldown set codex 2d` |
+| `/dh:autopilot` | Runs chosen steps with no human checkpoints, behind a three-provider vote. One PR per step. | `/dh:autopilot 3-5` |
+| `/dh:dpp` | Runs several autopilot lanes in parallel under one head session and merges them in order. | `/dh:dpp dry-run` |
+| `/dh:dpp-full` | `dpp` that also fills lanes from a backlog scan and keeps dispatching. Never starts on its own. | `/dh:dpp-full` |
+| `/dh:fullauto` | `dpp-full` looping until nothing is outstanding, within budget and stall guards. Never starts on its own. | `/dh:fullauto` |
+| `/dh:sdk` | Sets up headless runs with the Claude Agent SDK for CI, cron or servers. Never starts on its own. | `/dh:sdk` |
+| `/dh:cooldown` | Pauses a provider that hit a usage limit until it resets; shared by every session on the machine. | `/dh:cooldown set codex 2d` |
 | **Status and memory** | | |
-| `/dts2:check-in` | Read-only progress against the end state, `N of M complete`; `all` covers every session on this computer. | `/dts2:check-in`, `/dts2:check-in all` |
-| `/dts2:go` | Picks the next command from the repo's state and runs it, then repeats until a person is needed. `status` shows where the repo stands. | `/dts2:go`, `/dts2:go status` |
-| `/dts2:action-items` | What is waiting on a person (secrets, decisions, handoffs, deploys), with the command that resolves each. | `/dts2:action-items` |
-| `/dts2:fleet` | Lists every dts2 session on this computer and broadcasts a note, handoff or pause to them. | `/dts2:fleet` |
-| `/dts2:incidents` | Misfires recorded by hooks (hung spawns, missing reports), what is running now, and a root-cause review of open incidents. | `/dts2:incidents review` |
-| `/dts2:learn` | Turns reviewer findings into per-repo lessons later runs read. | `/dts2:learn promote L-012` |
-| `/dts2:knowledge` | Your private, synced store of preferences and terms across devices. Never stores secrets. Never starts on its own. | `/dts2:knowledge setup` |
+| `/dh:check-in` | Read-only progress against the end state, `N of M complete`; `all` covers every session on this computer. | `/dh:check-in`, `/dh:check-in all` |
+| `/dh:go` | Picks the next command from the repo's state and runs it, then repeats until a person is needed. `status` shows where the repo stands. | `/dh:go`, `/dh:go status` |
+| `/dh:action-items` | What is waiting on a person (secrets, decisions, handoffs, deploys), with the command that resolves each. | `/dh:action-items` |
+| `/dh:fleet` | Lists every dts2 session on this computer and broadcasts a note, handoff or pause to them. | `/dh:fleet` |
+| `/dh:incidents` | Misfires recorded by hooks (hung spawns, missing reports), what is running now, and a root-cause review of open incidents. | `/dh:incidents review` |
+| `/dh:learn` | Turns reviewer findings into per-repo lessons later runs read. | `/dh:learn promote L-012` |
+| `/dh:knowledge` | Your private, synced store of preferences and terms across devices. Never stores secrets. Never starts on its own. | `/dh:knowledge setup` |
 | **Maintenance** | | |
-| `/dts2:find-skills` | Rescans the repo and recommends a ranked set of skills, hooks, MCP servers and other tooling; adds only your picks. | `/dts2:find-skills` |
-| `/dts2:ask-expert` | Reviews one repo and returns a keep, fold, template, archive or delete memo with a scorecard. Changes nothing. | `/dts2:ask-expert my-old-repo` |
-| `/dts2:repo-sweep` | A quick ask-expert pass on every repo of an owner, then one cleanup screen. Delete is never bulk. | `/dts2:repo-sweep Dobeu-tech-eco` |
-| `/dts2:evolve` | Changes the plugin at its source repo: edit, test, bump the version, commit. Pushes only on your yes. For maintainers. | `/dts2:evolve` |
-| `/dts2:loop` | Researches one role instruction on a frozen receipt batch with fixed token and time caps, one metric, mechanical keep/revert, and a harness ledger. Proposes through ship. | `/dts2:loop <experiment.json>` |
+| `/dh:find-skills` | Rescans the repo and recommends a ranked set of skills, hooks, MCP servers and other tooling; adds only your picks. | `/dh:find-skills` |
+| `/dh:ask-expert` | Reviews one repo and returns a keep, fold, template, archive or delete memo with a scorecard. Changes nothing. | `/dh:ask-expert my-old-repo` |
+| `/dh:repo-sweep` | A quick ask-expert pass on every repo of an owner, then one cleanup screen. Delete is never bulk. | `/dh:repo-sweep Dobeu-tech-eco` |
+| `/dh:evolve` | Changes the plugin at its source repo: edit, test, bump the version, commit. Pushes only on your yes. For maintainers. | `/dh:evolve` |
+| `/dh:loop` | Researches one role instruction on a frozen receipt batch with fixed token and time caps, one metric, mechanical keep/revert, and a harness ledger. Proposes through ship. | `/dh:loop <experiment.json>` |
 
 ### Bounded role research
 
-`/dts2:loop` adapts [Karpathy autoresearch](https://github.com/karpathy/autoresearch) to role instructions: one editable file, a fixed token cap and wall-clock cap, and one metric on a batch frozen from past-month receipts. A change survives only when the metric strictly improves; ties and invalid runs revert. Every attempt, including failures, is logged under `.harness/research/<series>/` and indexed in `.harness/state.md`.
+`/dh:loop` adapts [Karpathy autoresearch](https://github.com/karpathy/autoresearch) to role instructions: one editable file, a fixed token cap and wall-clock cap, and one metric on a batch frozen from past-month receipts. A change survives only when the metric strictly improves; ties and invalid runs revert. Every attempt, including failures, is logged under `.harness/research/<series>/` and indexed in `.harness/state.md`.
 
-Start with the [inert experiment definition](templates/loop-experiment.example.json) and read the [loop skill](skills/loop/SKILL.md). It is a workflow specification, not a bundled runner: the runtime must prove both budget controls and complete token accounting before any run. This release runs no production experiment and does not launch GPU training. Kept changes remain proposals for `/dts2:deliver`; existing review, CI, approvals and `merge_policy` still control effects.
+Start with the [inert experiment definition](templates/loop-experiment.example.json) and read the [loop skill](skills/loop/SKILL.md). It is a workflow specification, not a bundled runner: the runtime must prove both budget controls and complete token accounting before any run. This release runs no production experiment and does not launch GPU training. Kept changes remain proposals for `/dh:deliver`; existing review, CI, approvals and `merge_policy` still control effects.
 
 ## Configuration
 
@@ -243,7 +243,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `profile` | `blueprint` | Blueprint file under `profiles/`, or a path, used by `machine-prep`. |
 | `end_state_threshold` | `80` | Clarity score the end-state interview must reach. |
 | `auto_learn` | `true` | Runs `learn` after the ship checkpoint. |
-| `learn_env` | `notebooklm` | Learn environment chosen in `/dts2:setup`: `notebooklm`, `gemini-notebook-api` or `none`. Holds no credentials. |
+| `learn_env` | `notebooklm` | Learn environment chosen in `/dh:setup`: `notebooklm`, `gemini-notebook-api` or `none`. Holds no credentials. |
 | `context_guard` | `true` | Stops a run and re-runs setup on a context spike. Only in a repo you set up. |
 | `context_guard_tool_calls` | `250` | Tool calls in a session before the guard fires. |
 | `context_guard_mb` | `12` | Transcript size in MB before the guard fires. |
@@ -252,7 +252,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `merge_from_chat` | `true` | Typing `merge PR 42` as a message of its own approves that PR at its current commit. |
 | `max_execution_effort` | `high` | Cap on builder effort (`low`, `medium`, `high`, `max`). |
 | `delegation_strict` | `true` | Blocks ship if any builder ran a frontier model. |
-| `lead_provider` | `claude` | Provider that leads, advises and signs off. Set it with `/dts2:model`. |
+| `lead_provider` | `claude` | Provider that leads, advises and signs off. Set it with `/dh:model`. |
 
 More keys, not in the template:
 
@@ -270,7 +270,7 @@ Approvals are not a setting. They are a top-level `dts2_approvals` key in `.clau
 
 ### Team charter
 
-Copy `templates/TEAM.md` to `TEAM.md` at the repo root (or `.harness/TEAM.md`) when you want named providers on the seats `/dts2:model`, lanes and the autopilot vote already use: lead, builder, reviewer, playtester (the verifier), copywriter and dispatcher. Leave it out and those seats stay as they are. `scripts/team_charter.py` reads it. If a named provider, CLI, MCP server or other connector does not answer, the run warns once and uses the next name, or the usual roster. Handoffs then use `templates/brief.md` (objective, context, scope, authorized and prohibited actions, inputs, deliverable and evidence, deadline and dependencies). A review loop stops after 3 rounds and asks you. The charter does not approve a merge, a deploy or a spend. Details are in [docs/RUNTIMES.md](docs/RUNTIMES.md).
+Copy `templates/TEAM.md` to `TEAM.md` at the repo root (or `.harness/TEAM.md`) when you want named providers on the seats `/dh:model`, lanes and the autopilot vote already use: lead, builder, reviewer, playtester (the verifier), copywriter and dispatcher. Leave it out and those seats stay as they are. `scripts/team_charter.py` reads it. If a named provider, CLI, MCP server or other connector does not answer, the run warns once and uses the next name, or the usual roster. Handoffs then use `templates/brief.md` (objective, context, scope, authorized and prohibited actions, inputs, deliverable and evidence, deadline and dependencies). A review loop stops after 3 rounds and asks you. The charter does not approve a merge, a deploy or a spend. Details are in [docs/RUNTIMES.md](docs/RUNTIMES.md).
 
 ### Environment variables
 
@@ -279,7 +279,7 @@ Copy `templates/TEAM.md` to `TEAM.md` at the repo root (or `.harness/TEAM.md`) w
 | `DTS2_BIN_AGY` | Full path to the `agy` binary (Gemini through Antigravity) when it is off your PATH. | No |
 | `DTS2_BIN_GROK` | Full path to the `grok` binary when it is off your PATH. | No |
 | `DTS2_UNATTENDED` | Set to `1` to enable unattended mode, same as `autonomy: unattended`. | No |
-| `DTS2_KNOWLEDGE_TOKEN` | Token for the Cloudflare knowledge backend of `/dts2:knowledge`. | Yes |
+| `DTS2_KNOWLEDGE_TOKEN` | Token for the Cloudflare knowledge backend of `/dh:knowledge`. | Yes |
 | `DTS2_PR_RECEIPT_KEY_FILE` | Path to the key file for `scripts/receipts_sign.py`, which you run by hand to sign or check a receipt. It stops when the file is unreadable or empty. No hook signs receipts. | Yes (the file) |
 
 Keep secrets out of chat, repos and the roster file. Secrets never go into logs or action items, and missing variables are recorded by name only. For API-key providers, store the key in your keyring and reference it with `apiKeyRef` (see [docs/API-AGENTS.md](docs/API-AGENTS.md)).
@@ -298,20 +298,20 @@ Keep secrets out of chat, repos and the roster file. Secrets never go into logs 
 
 ## Safety and limits
 
-What it does without asking: the hooks run as soon as the plugin is installed, each honoring `enabled`. Extra hooks (command guard, auto-format, tests on stop, notifications, database guards) are added only when you pick them in the last step of `/dts2:onboard`, with a backup and a dry run first.
+What it does without asking: the hooks run as soon as the plugin is installed, each honoring `enabled`. Extra hooks (command guard, auto-format, tests on stop, notifications, database guards) are added only when you pick them in the last step of `/dh:onboard`, with a backup and a dry run first.
 
 What it will not do without you:
 
 - **Treat a team charter as permission.** `TEAM.md` chooses providers. It does not approve a merge, a deploy or a spend.
-- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, when you approved that PR at that commit in chat, or when you turned full auto on by typing `/dts2:fullauto` (`merge_policy: full-auto`) or set `auto-when-green`, and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dts2:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log` and `.harness/policy-gate.log`.
+- **Merge or push to a protected branch.** The policy gate allows `gh pr merge` only when that PR number is in `dts2_approvals`, when you approved that PR at that commit in chat, or when you turned full auto on by typing `/dh:fullauto` (`merge_policy: full-auto`) or set `auto-when-green`, and the command is `gh pr merge <n> --merge --match-head-commit <sha>`. Under `dpp`, `merge-go.md` satisfies the lane's merge guard. It does not replace that approval. `/dh:deliver` never merges. If `python3` is missing, the merge guard and policy gate do not run. Refusals are logged in `.harness/merge-guard.log` and `.harness/policy-gate.log`.
 - **Run risky commands.** The policy gate denies force-push, `--admin`, the deploy commands of Vercel, Wrangler, Fly, Netlify and Supabase, `gh secret`, `gh repo delete`, `vercel env`, and `env` or `printenv` when it prints the values, for the head session and every worker. The list is in `templates/policy.json`.
 - **Approve itself.** Workers cannot write `dts2_approvals`. Under `dpp`, workers commit a branch, and only the head pushes and opens PRs.
-- **Delete.** `/dts2:machine-prep` disables and never deletes. `/dts2:repo-sweep` never deletes in bulk. `/dts2:evolve` pushes only on your yes.
+- **Delete.** `/dh:machine-prep` disables and never deletes. `/dh:repo-sweep` never deletes in bulk. `/dh:evolve` pushes only on your yes.
 - **Update companion skills.** Skills pinned in `.harness/keep.yaml` stay put without your explicit yes. `npx skills update` never runs; updates arrive as proposals in `.harness/skill-updates.json`.
 
 Tradeoffs:
 
-- Model calls that the harness scripts start go through `scripts/model_call.py` (one machine-wide limit, `supervisor.max_model_calls`). Agent-tool seats (`dts2:reviewer`) run inside the host session and cannot be gated by that limit.
+- Model calls that the harness scripts start go through `scripts/model_call.py` (one machine-wide limit, `supervisor.max_model_calls`). Agent-tool seats (`dh:reviewer`) run inside the host session and cannot be gated by that limit.
 - The `max_usd` cap covers Claude spend only. A call from another provider's CLI prints no cost, is counted as `unreported_calls` in `budget.json`, shows in `lanes.py budget`, and never stops a run.
 - Login state for gemini, grok, muse and opencode is self-reported by you. The harness cannot verify it.
 - Impeccable and marketing-skills are separate plugins. The harness uses them when installed and does not bundle them.
@@ -324,13 +324,13 @@ Tradeoffs:
 
 Run `python3 scripts/doctor.py` first. It reports Python, git, the `claude` CLI, sandbox tools, the auth method (named, never the value) and the platform. Add `--json` for machine-readable output.
 
-- **`/dts2:` commands do not appear.** Restart Claude Code or run `/reload-plugins`, then check that `/plugin` shows `dts2` as enabled.
-- **Every role shows up twice.** An older `harness`, `harness-ops` or `dts2` copy is still enabled. Disable it under `/plugin`, Installed, or run `/dts2:machine-prep`.
-- **Settings changes do nothing.** Hooks read `.claude/dts2-harness.local.md` each time they run. If switching something off has no effect, check that git does not track the file: `git ls-files .claude`. A running `/dts2:run` keeps the settings it started with.
+- **`/dh:` commands do not appear.** Restart Claude Code or run `/reload-plugins`, then check that `/plugin` shows `dts2` as enabled.
+- **Every role shows up twice.** An older `harness`, `harness-ops` or `dts2` copy is still enabled. Disable it under `/plugin`, Installed, or run `/dh:machine-prep`.
+- **Settings changes do nothing.** Hooks read `.claude/dts2-harness.local.md` each time they run. If switching something off has no effect, check that git does not track the file: `git ls-files .claude`. A running `/dh:run` keeps the settings it started with.
 - **A merge or push was denied.** The policy gate or the merge guard is working as designed. Read the reason in `.harness/policy-gate.log` or `.harness/merge-guard.log`. To approve one PR, type `merge owner/repo#42` as a message of its own, or add your approval under `dts2_approvals` in `.claude/settings.local.json`. Details: [docs/GUIDE.md](docs/GUIDE.md).
 - **The first push to a new, empty repo is refused.** If the remote has no default branch yet, do the first push yourself in your own terminal: `git push -u origin main`.
 - **`dpp` on native Windows asks for `unsafe_no_sandbox`.** That happens only with the sandbox turned on: Claude Code has no OS sandbox there. Remove `opt_in: true` under `sandbox:` in `.harness/config.yaml`, or give the approval (or `--unsafe-no-sandbox`). The deny hook, tool allowlist and minimal env apply either way ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
-- **A run stopped midway, or a provider hit a usage limit.** `/dts2:check-in` shows what is outstanding, `/dts2:action-items` shows what waits on you, and `/dts2:run resume` continues from the handoff file. `/dts2:cooldown set <provider> <date or duration>` skips a limited provider everywhere until it resets.
+- **A run stopped midway, or a provider hit a usage limit.** `/dh:check-in` shows what is outstanding, `/dh:action-items` shows what waits on you, and `/dh:run resume` continues from the handoff file. `/dh:cooldown set <provider> <date or duration>` skips a limited provider everywhere until it resets.
 - **WSL cannot find your Claude settings.** If `claude` in WSL wraps `claude.exe`, the Windows home is the live one. `python3 scripts/env-detect.py` shows which.
 
 ## Documentation

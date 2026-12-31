@@ -226,10 +226,10 @@ class BlueprintDefaultTests(unittest.TestCase):
         sys.path.insert(0, str(SCRIPTS))
         import _load
         tiers = _load.load("prep-tiers")
-        profile = {"claude": {"enabledPlugins": ["dts2@dts2-market", "absent@mkt", "off@mkt"]}}
-        settings = {"enabledPlugins": {"dts2@dts2-market": True}}
+        profile = {"claude": {"enabledPlugins": ["dh@dts2-market", "absent@mkt", "off@mkt"]}}
+        settings = {"enabledPlugins": {"dh@dts2-market": True}}
         for tier in ("standard", "strict"):
-            plan = tiers.tier_plan(settings, profile, [], {}, tier, installed={"dts2@dts2-market", "off@mkt"})
+            plan = tiers.tier_plan(settings, profile, [], {}, tier, installed={"dh@dts2-market", "off@mkt"})
             flags = plan["settings"]["enabledPlugins"]
             self.assertNotIn("absent@mkt", flags, tier)
             self.assertTrue(flags["off@mkt"], tier)
@@ -252,7 +252,7 @@ class EntrySkillTests(unittest.TestCase):
     def test_setup_ends_with_a_next_step(self) -> None:
         text = read("skills/setup/phase-2-scaffold.md")
         self.assertIn("## What next", text)
-        self.assertIn("/dts2:run <task>", text)
+        self.assertIn("/dh:run <task>", text)
         self.assertIn("first push", text)
 
 
