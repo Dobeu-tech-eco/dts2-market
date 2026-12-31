@@ -2,7 +2,7 @@
 
 > Generated from `https://github.com/Dobeu-tech-eco/dts2-market` (`plugins/dts2-runtime/`) by `scripts/agy_surface.py`. Do not edit this repository by hand; open changes against `dts2-market` and regenerate.
 
-**DTS2: Init to Ship Auto Agent Orchestrator** (`dh` v8.1.0) for Google Antigravity.
+**DTS2: Init to Ship Auto Agent Orchestrator** (`dh` v8.1.1) for Google Antigravity.
 
 ## For people
 

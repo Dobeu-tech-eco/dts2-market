@@ -6,6 +6,12 @@ The plugin's full release history lives in [plugins/dts2-runtime/CHANGELOG.md](p
 
 ## Unreleased
 
+## [8.1.1]
+
+_Released 2026-12-31_
+
+Follow-up polish on the Antigravity surface: added `## For people` / `## For agents` sections to generated `plugins/dts2-agy/rules/AGENTS.md`, and replaced `hooks_install.py`'s missing-manifest `FileNotFoundError` with a clean `InstallError`. Full notes are in [plugins/dts2-runtime/CHANGELOG.md](plugins/dts2-runtime/CHANGELOG.md).
+
 ## [7.8.1]
 
 _Released 2026-12-31_

@@ -7,6 +7,14 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed four times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, `dt` became `dts2` in 7.0.0, and `dts2` became `dh` in 8.0.0. Older entries keep the command names that were current at the time.
 
+## [8.1.1]
+
+_Released 2026-12-31_
+
+### Fixed
+- `scripts/agy_surface.py`: added required `## For people` and `## For agents` sections to generated `plugins/dts2-agy/rules/AGENTS.md` and regenerated the Antigravity surface.
+- `scripts/hooks_install.py`: raise a clean `InstallError` instead of an unhandled `FileNotFoundError` when invoked from a surface without `hooks/hooks.json` (such as `plugins/dts2-agy`).
+
 ## [8.1.0]
 
 _Released 2026-12-31_
