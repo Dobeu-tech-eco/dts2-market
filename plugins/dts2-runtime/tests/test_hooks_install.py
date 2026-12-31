@@ -193,7 +193,7 @@ class HooksInstallTests(unittest.TestCase):
     def test_antigravity_project_path_and_events(self) -> None:
         run_json(*self.args("antigravity"))
         doc = json.loads((self.repo / ".agents" / "hooks.json").read_text(encoding="utf-8"))
-        self.assertEqual(set(doc["hooks"]), {"PreInvocation", "PreToolUse"})
+        self.assertEqual(set(doc["hooks"]), {"SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"})
 
     def test_antigravity_user_path(self) -> None:
         out = run_json(*self.args("antigravity", "--user"))["results"][0]

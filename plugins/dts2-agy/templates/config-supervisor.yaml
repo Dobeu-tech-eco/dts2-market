@@ -1,0 +1,52 @@
+# Run caps and supervisor settings for parallel autopilot (dpp, dpp-full, fullauto).
+# Merge these blocks into .harness/config.yaml; every key is optional and the value shown is the default.
+# scripts/lanes.py reads them (scripts/loop_guard.py reads loop:). A missing block means the defaults.
+# autonomy: unattended    # lifts the max_fullauto_loops cap; scripts/loop_guard.py then stops the loop on no progress, a repeated failure, STOP or the loop: budget below
+budget:
+  max_turns: 80            # --max-turns for every son; a lane that hits it parks as incomplete (max-turns)
+  max_wall_minutes: 90     # wall clock for the whole run; a son still running at the limit is stopped (exit 143, timeout)
+  max_rounds: 4            # most son starts (first run plus resumes) for one lane
+  max_fullauto_loops: 3    # check-in passes fullauto may make before it parks the run as incomplete
+  # max_usd: 25            # optional dollar cap; passed to each son as --max-budget-usd with what is left
+  # There is no token cap: Claude Code has no per-session token limit, and turns plus wall clock bound the run.
+supervisor:
+  max_model_calls: 4       # model calls (sons, voters, council seats) running at once across all processes
+  stall_minutes: 10        # no heartbeat for this long marks a lane stalled and snapshots its status and git diff
+  retry_max: 4             # retries after a 429 or overload error, with exponential backoff and jitter
+  backoff_base_s: 2        # first backoff step in seconds; doubles each retry up to backoff_cap_s
+  backoff_cap_s: 60
+  fallback_models: sonnet  # --fallback-model for sons: comma-separated chain of up to 3 models, tried in order; empty turns it off
+loop:                      # read by scripts/loop_guard.py (the unattended fullauto outer loop)
+  no_progress_limit: 3     # passes in a row with the same progress hash before the verdict is stall
+  max_passes: 200          # most passes one loop may record before it stops
+  max_hours: 24            # wall clock from the first recorded pass before the loop stops
+sandbox:
+  opt_in: false            # off: unattended runs and sons are not sandboxed; a command reaches whatever your user account can
+  # opt_in: true           # Claude Code's OS sandbox (Seatbelt on macOS, bubblewrap on Linux); sons also get default-deny egress
+  # extra_domains: example.internal,registry.example.com   # with opt_in: true, added to the package registry, GitHub and model API allowlist
+merge:
+  target: dev              # the branch a run merges into; the default branch when the remote has no dev
+  default_branch: main     # merging a run into this branch needs `lanes.py merge-target <stamp> --yes-default-branch` first
+lanes:
+  port_base: 4000          # lane N gets PORT = port_base + 10 * N, plus its own COMPOSE_PROJECT_NAME and DTS2_DB_NAME
+  # shared_files: src/app.config.ts,config/*.json   # comma-separated globs owned by the final integration lane, not by any one lane
+  # (lockfiles, migrations, route tables and barrel index.ts already route there without this)
+walkthrough:
+  # allowed_hosts: app.example.com,*.preview.example.com   # the only hosts scripts/walkthrough_fallback.py may open; empty means it skips
+# Opt-in decision ladder (PR 6). Omitting this whole block keeps checkpoints: vote, and writing
+# autonomy: unattended never selects the ladder. The block is frozen from the base commit at merge
+# time, so a working-tree edit cannot grant itself a lower rung. There is no configurable reorder
+# list: the rungs below are the whole ladder, in code.
+# decision:
+#   checkpoints: vote        # vote (default): every checkpoint needs a council decision record
+#                            # risk-tiered: low risk uses the head rung; unknown risk or a
+#                            #   sensitive_paths hit goes to a vote; risk is recomputed on the real diff
+#                            # head: the head decides with green checks, verifier evidence and a
+#                            #   reviewer from another provider; it can never grant the default branch
+#                            #   (the default branch and merge.deploys_production always need the
+#                            #   hard-coded 3-0 council panel), and any other value fails closed to vote
+#   sensitive_paths:         # paths that force a vote in risk-tiered; NOT a hard stop on their own
+#     - secrets/**
+#   high_spend_ratio: 0.75   # spend at or above this share of the cap counts as high risk
+# do_not_touch stays a top-level hard stop in every mode: a diff that hits it is refused or parked,
+# never sent to the council as a trigger.

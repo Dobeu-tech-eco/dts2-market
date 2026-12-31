@@ -7,6 +7,16 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed four times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, `dt` became `dts2` in 7.0.0, and `dts2` became `dh` in 8.0.0. Older entries keep the command names that were current at the time.
 
+## [8.1.0]
+
+_Released 2026-12-31_
+
+### Added
+- Generated Antigravity surface at `plugins/dts2-agy/` built from `plugins/dts2-runtime/` by `scripts/agy_surface.py` (`--check` enforced in CI `metadata` job and `.harness/config.yaml` `commands.build`).
+- Cross-platform Antigravity hook dispatcher `scripts/agy_hooks.py` (bundled at `plugins/dts2-agy/hooks/agy_dispatch.py` and wired from `plugins/dts2-agy/hooks.json` with `python3 -I ... || python -I ...` and a strict exit-0 invariant): covers `SessionStart` (auto-sync, lessons, cooldowns, fleet), `PreInvocation` (`invocationNum == 0` prompt intake, roadmap lock, typed chat merge approval with machine-prompt rejection, and queued `context-guard` notice flush), `PreToolUse` (PascalCase arg normalization for merge guard, policy gate, spawn dry-run, and merge-approval plant guard), `PostToolUse` (PR receipts, context-guard queueing, fleet), and `Stop` (handoff refresh, fleet broadcasts, optional stop-checks block).
+- Full Antigravity surface parity: all 30 `/dh:<skill>` skills plus all 28 phase/mode files, all 8 `dh-*` subagents translated to valid Antigravity tool names (`view_file`, `write_to_file`, `replace_file_content`, `grep_search`, `find_by_name`, `list_dir`, `run_command`), runtime scripts, templates, profiles, docs, `rules/AGENTS.md`, `scripts/auto_sync.py`, and `scripts/bootstrap.sh` / `scripts/bootstrap.ps1` (installing to `~/.gemini/config/plugins/dh` and migrating legacy `~/.gemini/config/plugins/dts2`).
+- Test suite `tests/test_agy_surface.py` wired into the `portable` CI matrix (`windows-latest`, `macos-latest`) and aligned `scripts/hooks_install.py` `antigravity` spec with verified Antigravity events and tool names.
+
 ## [8.0.0]
 
 _Released 2026-12-31_

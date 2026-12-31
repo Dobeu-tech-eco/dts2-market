@@ -215,11 +215,11 @@ Sons are untrusted by construction: they commit a branch and report; the head do
 | Containment | `policy_gate.py` (declarative policy), `approvals.py` (human-only approvals), `protected.py` (paths a son may not touch), `head_publish.py` (push, PR, merge, bootstrap), `provider_report.py`, `ballot_dispatch.py`, `receipts_sign.py` (signed receipts), `plugin_options.py` |
 | Son lifecycle | `son_stream.py` (stuck-loop detector, heartbeat from events), `harness_skew.py` (lease read, version skew), `agent_events.py` (StopFailure, PermissionDenied and verifier-stop handlers) |
 | Evals | `evals/run.py` (smoke fixtures; `--runs` and `--arm-b-env` A/B mode over alternating runs) with `eval_stats.py` (median, range, pass^k and a faster, slower, no difference or inconclusive verdict) |
-| Release | `bump-version.py`, `changelog-join.py`, `context-tax.py` |
+| Release | `bump-version.py`, `changelog-join.py`, `context-tax.py`, `directory_edition.py`, `cursor_surface.py`, `agy_surface.py` |
 
 `skills/autopilot/`, `skills/run/` and `skills/setup/` are a short router (`SKILL.md`) plus phase files read on demand (`phase-*.md`, `son-mode.md`, `modes.md`, `operations.md`); a son reads its brief and `son-mode.md` first.
 
-Hook entry points (each is called by one `hooks/*.sh`, reads the hook JSON on stdin, exits 0): `subagent_report.py`, `session_end.py`, `spawn_dry_run.py`, `context-guard.py`, `pr_payload.py`, `policy_gate.py` (from `hooks/policy-gate.sh`), `agent_events.py` (from `hooks/stop-failure.sh`, `hooks/permission-denied.sh` and `hooks/subagent-stop.sh`), and `guard.py` (`--mode merge` from `hooks/merge-guard.sh`; `--mode son` is wired into sons by `lanes.py spawn`).
+Hook entry points (each is called by one `hooks/*.sh` or the Antigravity dispatcher, reads hook JSON on stdin, exits 0): `agy_hooks.py`, `subagent_report.py`, `session_end.py`, `spawn_dry_run.py`, `context-guard.py`, `pr_payload.py`, `policy_gate.py` (from `hooks/policy-gate.sh`), `agent_events.py` (from `hooks/stop-failure.sh`, `hooks/permission-denied.sh` and `hooks/subagent-stop.sh`), and `guard.py` (`--mode merge` from `hooks/merge-guard.sh`; `--mode son` is wired into sons by `lanes.py spawn`).
 
 ## Library modules
 

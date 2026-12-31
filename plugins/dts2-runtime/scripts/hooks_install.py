@@ -103,14 +103,18 @@ AGENTS: Final[dict[str, AgentSpec]] = {
         name="antigravity",
         project_path=(".agents", "hooks.json"), user_path=(".gemini", "config", "hooks.json"),
         layout=NESTED,
-        # Antigravity has no prompt-submit or session events under Claude's names; PreInvocation runs before each model turn.
-        events={"UserPromptSubmit": "PreInvocation", "PreToolUse": "PreToolUse"},
-        tools=SAME_TOOLS, keeps_if=False, verified=False,
-        source=("Google Antigravity IDE (not the Gemini CLI) reads hooks from <project>/.agents/hooks.json and "
-                "~/.gemini/config/hooks.json, with PreInvocation and PreToolUse events. ASSUMPTION: the per-file shape and "
-                "tool names match Claude's."),
-        notes=("Antigravity expects a JSON decision on stdout. The dts2 hooks print one only when they refuse, so an "
-               "allowed call relies on Antigravity treating empty output as allow.",),
+        events={"SessionStart": "SessionStart", "UserPromptSubmit": "PreInvocation",
+                "PreToolUse": "PreToolUse", "PostToolUse": "PostToolUse", "Stop": "Stop"},
+        tools={"Bash": "run_command", "Edit": "replace_file_content", "Write": "write_to_file",
+               "MultiEdit": "multi_replace_file_content", "NotebookEdit": None, "Read": "view_file",
+               "Glob": "find_by_name", "Grep": "grep_search", "WebFetch": "read_url_content",
+               "WebSearch": "search_web", "Agent": "invoke_subagent"},
+        keeps_if=False, verified=True,
+        source=("Google Antigravity reads hooks from <project>/.agents/hooks.json, ~/.gemini/config/hooks.json, "
+                "and native plugin roots (<plugin>/hooks.json) across SessionStart, PreInvocation, PreToolUse, "
+                "PostToolUse, and Stop with camelCase protojson payloads."),
+        notes=("Native Antigravity plugin installs (plugins/dts2-agy/) already bundle cross-platform protojson hooks "
+               "via hooks.json and hooks/agy_dispatch.py; use hooks_install.py only for standalone workspace wiring.",),
     ),
     "grok": AgentSpec(
         name="grok",

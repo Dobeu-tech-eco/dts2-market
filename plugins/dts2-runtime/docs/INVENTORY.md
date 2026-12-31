@@ -285,6 +285,7 @@ Stamp-keyed commands:
 | `bump-version.py` | `<version>` | `--root`, `--check` | Bump or verify the version in the four places it is recorded. | `make check-version` | new |
 | `directory_edition.py` | none | `--check` | Write the Claude directory listing at `plugins/dts2-harness` from this harness. | CI `metadata` job | new |
 | `cursor_surface.py` | none | `--check` | Write the Cursor instruction package at `plugins/dt-cursor` and the repo `.cursor` skills and commands. | CI `metadata` job | new |
+| `agy_surface.py` | none | `--check` | Write the Antigravity surface at `plugins/dts2-agy` (skills, phase files, `dh-*` agents, cross-platform hooks, runtime scripts, `bootstrap.sh`/`.ps1`, `auto_sync.py`, rules). | CI `metadata` job | 8.1.0 |
 | `changelog-join.py` | none | `--root`, `--version`, `--apply`, `--date` | Join `changelog.d/` fragments into the README changelog; dry run unless `--apply`. | release step | new |
 | `release-gate.py` | none | `--base` (required), `--head`, `--pr-body` | CI gate on pull requests to main: when shipped plugin files change, the runtime version must be higher than the base and `CHANGELOG.md` must carry a `## [X.Y.Z]` entry for it. JSON verdict; exit 0 pass, 1 fail, 2 error. | CI (`release-gate` workflow) | new |
 | `pr_loop.py` | `check`, `verify-body <path>` | `--repo`; `check`: `--base` (required), `--head`, `--file-items` | The PR-end loop gate: `check` prints the `## Loop gate` block for the PR body (gap pass state plus newly missing items, filed as action items with `--file-items`); `verify-body` exits 1 when that block is absent, empty, reports a missing pass or an item not yet fixed or filed. | CI (`release-gate` workflow, via `release-gate.py --pr-body`); PR authors | new |
@@ -293,6 +294,7 @@ Stamp-keyed commands:
 
 | Script | Arguments | Purpose | Called by | Since |
 |---|---|---|---|---|
+| `agy_hooks.py` | `<SessionStart\|PreInvocation\|PreToolUse\|PostToolUse\|Stop>`; AGY protojson on stdin | Cross-platform Antigravity hook dispatcher (copied to `plugins/dts2-agy/hooks/agy_dispatch.py`); normalizes PascalCase args, enforces exit-0 invariant, and emits strict camelCase protojson. | `plugins/dts2-agy/hooks.json` | 8.1.0 |
 | `context-guard.py` | `--tool-calls --mb` (required); hook JSON on stdin | PostToolUse context guard. | context-guard hook | new |
 | `guard.py` | `--mode son\|merge` (required), `--cwd`; hook JSON on stdin | PreToolUse son deny list and merge gate.; also `--deny-exit-code 0\|2` | merge-guard hook (`merge`); `lanes.py spawn` wires `son` | new |
 | `subagent_report.py` | `--event stop\|handback` (required); hook JSON on stdin | Report-section check. | subagent-report hook | new |
@@ -402,7 +404,7 @@ Defined in the repository root `Makefile` (one level above the plugin directory)
 | `make check-version` | `bump-version.py <version> --check` against `plugin.json`. | new |
 | `make doctor` | `python3 plugins/dts2-runtime/scripts/doctor.py`. | new |
 
-CI (`.github/workflows/test.yml`) runs the unittest suite on Python 3.10 to 3.13, `ruff check plugins/dts2-runtime`, `shellcheck -x` on the hooks, `context-tax.py`, `directory_edition.py --check`, `cursor_surface.py --check`, and `claude plugin validate` on both `plugins/dts2-runtime` and `plugins/dts2-harness`.
+CI (`.github/workflows/test.yml`) runs the unittest suite on Python 3.10 to 3.13, `ruff check plugins/dts2-runtime`, `shellcheck -x` on the hooks and Antigravity bootstrap script, `context-tax.py`, `directory_edition.py --check`, `cursor_surface.py --check`, `agy_surface.py --check`, and `claude plugin validate` on both `plugins/dts2-runtime` and `plugins/dts2-harness`.
 
 ## 7. Changed in 3.10.0
 

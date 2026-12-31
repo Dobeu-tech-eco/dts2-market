@@ -5,7 +5,7 @@
 [<img src="brand/dobeu-horizontal.png" alt="Dobeu Tech Solutions LLC" width="180">](https://dobeu.net)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-5A4FAB)
-![Version 8.0.0](https://img.shields.io/badge/version-8.0.0-6B5CE7)
+![Version 8.1.0](https://img.shields.io/badge/version-8.1.0-6B5CE7)
 
 ## For people
 
@@ -174,6 +174,7 @@ There are 8 roles: lead, builder, fixer, reviewer, verifier, scout, auditor and 
 ## Other editions
 
 - **Cursor:** [plugins/dt-cursor](plugins/dt-cursor/README.md) is a separate, smaller package. Commands are written `/dh-<name>` there, not `/dh:<name>`. It does not merge, install hooks or start paid runs.
+- **Antigravity:** [plugins/dts2-agy](plugins/dts2-agy/README.md) is the generated Antigravity surface (`agy_surface.py`). It ships all 30 `/dh:<name>` skills, 8 `dh-*` subagents, cross-platform lifecycle hooks (`hooks.json` + `hooks/agy_dispatch.py`), runtime scripts, and `bootstrap.sh` / `bootstrap.ps1`.
 - **Instruction edition:** `plugins/dts2-harness` is a generated copy for the Claude plugin directory, where the plugin is listed as DTS2: Init to Ship Auto Agent Orchestrator. It has the skills and roles, without hooks or scripts.
 
 ## Where to go next

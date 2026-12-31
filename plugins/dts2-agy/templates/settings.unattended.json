@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Skill", "Agent", "WebFetch", "WebSearch"
+    ],
+    "deny": [
+      "Bash(git push -f*)", "Bash(git push --force*)", "Bash(git push --mirror*)", "Bash(git push * -f*)",
+      "Bash(git push * --force*)", "Bash(git push * --mirror*)", "Bash(git push * +*)",
+      "Bash(gh --admin*)", "Bash(gh * --admin*)",
+      "Bash(vercel deploy*)", "Bash(vercel --prod*)", "Bash(vercel * --prod*)", "Bash(vercel --prebuilt*)", "Bash(vercel * --prebuilt*)",
+      "Bash(wrangler deploy*)", "Bash(wrangler publish*)",
+      "Bash(fly deploy*)", "Bash(flyctl deploy*)",
+      "Bash(netlify deploy*)", "Bash(ntl deploy*)",
+      "Bash(supabase db push*)",
+      "Bash(vercel)", "Bash(vercel --yes*)", "Bash(vc)", "Bash(vc --yes*)", "Bash(vc deploy*)", "Bash(vc --prod*)",
+      "Bash(vercel promote*)", "Bash(vercel redeploy*)", "Bash(vercel rollback*)", "Bash(wrangler rollback*)",
+      "Bash(supabase functions deploy*)", "Bash(wrangler pages deploy*)", "Bash(wrangler pages publish*)", "Bash(wrangler versions deploy*)",
+      "Bash(npm publish*)", "Bash(pnpm publish*)", "Bash(yarn publish*)", "Bash(yarn npm publish*)", "Bash(bun publish*)", "Bash(cargo publish*)",
+      "Bash(twine upload*)", "Bash(uv publish*)", "Bash(gem push*)", "Bash(gh release create*)", "Bash(gh release delete*)",
+      "Bash(terraform apply*)", "Bash(terraform destroy*)", "Bash(kubectl apply*)", "Bash(kubectl delete*)",
+      "Bash(npm * publish*)", "Bash(pnpm * publish*)", "Bash(yarn * publish*)", "Bash(cargo * publish*)", "Bash(gh * release create*)",
+      "Bash(terraform * apply*)", "Bash(terraform * destroy*)", "Bash(tofu apply*)", "Bash(tofu destroy*)", "Bash(tofu * apply*)",
+      "Bash(tofu * destroy*)", "Bash(kubectl * apply*)", "Bash(kubectl * delete*)",
+      "Bash(gh secret*)", "Bash(vercel env*)", "Bash(gh repo delete*)",
+      "Bash(env)", "Bash(printenv)",
+      "Edit(.claude/settings.local.json)", "Write(.claude/settings.local.json)",
+      "MultiEdit(.claude/settings.local.json)", "NotebookEdit(.claude/settings.local.json)"
+    ]
+  },
+  "sandbox": {
+    "enabled": false
+  }
+}
