@@ -1,0 +1,8 @@
+# Lessons
+
+Per-repo lessons learned from harness runs. Read at session start and pruned after 90 days when unpromoted.
+
+- [L-001] Freeze gate configuration and policy hashes from the base commit and fail closed to `""` (`checkpoints: vote`) whenever `base_sha` is supplied and unreadable because falling back to the working tree lets a branch edit weaken its own merge gate. (seen 1x, last 2026-12-31, source: run 20261231-pr6) {paths: plugins/dts2-runtime/scripts/decision_record.py, plugins/dts2-runtime/scripts/lanes/merge.py}
+- [L-002] Bind decision-record verification to the caller's expected `ballot_kind` (for example `("build", "risk")` at merge-go) because checking only that `ballot_kind` is a legal enum value allows a `plan` APPROVE record to replay for a merge grant on the same SHAs. (seen 1x, last 2026-12-31, source: run 20261231-pr2) {paths: plugins/dts2-runtime/scripts/decision_record.py, plugins/dts2-runtime/scripts/lanes/merge.py}
+- [L-003] Run a second-model-family review on every one-way-door PR before merge because independent reviewers caught two high-severity gate bypasses (`ballot_kind` replay and base-freeze fail-open) that passed the initial test suite. (seen 2x, last 2026-12-31, source: run 20261231-pr2-pr6) {paths: plugins/dts2-runtime/scripts/**}
+- [L-004] Update `docs/COMMANDS.md`, `GLOSSARY.md` and root `CHANGELOG.md` in the same PR that adds new CLI subcommands or concepts because updating only `INVENTORY.md` leaves canonical command references out of sync. (seen 1x, last 2026-12-31, source: run 20261231-gtm) {paths: plugins/dts2-runtime/docs/**, GLOSSARY.md, CHANGELOG.md}

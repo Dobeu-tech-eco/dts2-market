@@ -19,7 +19,7 @@ Use this package when you work in Cursor. Commands are `/dts2-<name>`, not `/dts
 
 | Piece | Path | Cursor name |
 |---|---|---|
-| Skills | `skills/dts2-<name>/SKILL.md` (29) plus `skills/dt/SKILL.md` | `/dts2-<name>` and `/dt`. `disable-model-invocation: true` so they run when invoked. |
+| Skills | `skills/dts2-<name>/SKILL.md` (29) plus `skills/dts2/SKILL.md` | `/dts2-<name>` and `/dts2`. `disable-model-invocation: true` so they run when invoked. |
 | Commands | `commands/dts2-*.md` (29) | Same procedure as the matching skill |
 | Gate | `scripts/dt_gate.py` | Approvals, scaffold, preflight, check-in |
 | Rule | `rules/instruction-edition.mdc` | `alwaysApply: false`. It is not attached to every chat, and invoking a command does not prove the rule was attached. The gate enforces the stops. |
@@ -61,7 +61,7 @@ A bridged runtime script that is not in the gate prints `BLOCKED unsupported-run
 
 A file on disk is not a loaded command. Confirm the slash list in the session you are testing, then run `/dts2-check-in` and expect the sentence above when the repo has no end state. Do not use `/dts2-run`, `/dts2-ship`, `/dts2-pr-sweep`, `/dts2-fullauto`, or `/dts2-gtm` as the smoke test.
 
-This repo already contains `.cursor/skills/dt/SKILL.md` and `.cursor/commands/dts2-*.md`. A new Cursor session opened on this repo can discover those project files. A session that is already running keeps the catalog it started with. Other repositories, automations, and self-hosted workers do not receive them. Self-hosted workers show plugin skills when that plugin is installed on the worker, or project skills from the repo that worker opened.
+This repo already contains `.cursor/skills/dts2/SKILL.md` and `.cursor/commands/dts2-*.md`. A new Cursor session opened on this repo can discover those project files. A session that is already running keeps the catalog it started with. Other repositories, automations, and self-hosted workers do not receive them. Self-hosted workers show plugin skills when that plugin is installed on the worker, or project skills from the repo that worker opened.
 
 This package is on `main`. To install it as a local plugin, clone `main` into a new directory, so existing checkouts stay untouched:
 
