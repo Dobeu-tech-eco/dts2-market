@@ -44,11 +44,11 @@ For an API key, the plugin records where the key is kept (for example your syste
 ### Who can read these files, and how long they stay
 
 - The prompt files and the two refusal logs can be read by your user account only. `~/.dts2/fleet/` is closed to other users. Most other files get your system's normal permissions.
-- The plugin keeps the prompt files out of git. `/dts2:setup` adds ignore rules for the logs and agent records. Check `git status` before you commit `.harness/`.
+- The plugin keeps the prompt files out of git. `/dh:setup` adds ignore rules for the logs and agent records. Check `git status` before you commit `.harness/`.
 - Ended session records are removed after 14 days. Most other files stay until you delete them. You can delete `.harness/` and `~/.dts2/` at any time. You lose the history and backups in them.
 - To stop some of the recording, set `intake: false` (prompts), `fleet: false` (session records) or `incident_capture: false` (agent records) in `.claude/dts2-harness.local.md`.
 
-Some commands, such as `/dts2:fleet logs`, read Claude Code transcripts already on your computer. What they show becomes part of your conversation.
+Some commands, such as `/dh:fleet logs`, read Claude Code transcripts already on your computer. What they show becomes part of your conversation.
 
 ## What leaves your computer
 
@@ -56,7 +56,7 @@ Some commands, such as `/dts2:fleet logs`, read Claude Code transcripts already 
 
 - **GitHub, when a merge is attempted or approved in chat.** In any project, the merge checks (and `merge-approval.sh` when you type `merge PR <n>` as a whole message) may look up the pull request and its head commit with your `gh` login, and record `owner/repo#<n>@<sha>:<base>` under `dts2_approvals.merge` in `.claude/settings.local.json` (`merge_from_chat: false` turns this off).
 - **GitHub, after a pull request is opened or edited** in a project you set up. The plugin reads it and adds a receipt to its description if there is none. It may also look up your organization's pull request template. It pushes a template change only if you set `pr_receipt_template_push: true`.
-- **GitHub and npm, during `/dts2:run`.** It installs companion skills with `npx`. About once a day it checks for updates, and it can update this plugin and the plugins on your keep list.
+- **GitHub and npm, during `/dh:run`.** It installs companion skills with `npx`. About once a day it checks for updates, and it can update this plugin and the plugins on your keep list.
 
 ### When you run commands
 

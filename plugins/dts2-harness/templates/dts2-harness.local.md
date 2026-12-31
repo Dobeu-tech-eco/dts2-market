@@ -32,7 +32,7 @@ profile: blueprint         # file name under the plugin's profiles/ folder, or a
 end_state_threshold: 80
 # Learning
 auto_learn: true          # run learn after the ship checkpoint; false turns it off
-learn_env: notebooklm     # learn environment from /dts2:setup: notebooklm | gemini-notebook-api | none (no credentials here)
+learn_env: notebooklm     # learn environment from /dh:setup: notebooklm | gemini-notebook-api | none (no credentials here)
 # Context guard (PostToolUse hook)
 context_guard: true              # stop the run and re-run setup on a context spike before the plan checkpoint, or when run from a workspace member folder
 context_guard_tool_calls: 250    # tool calls in this session before the guard fires
@@ -46,7 +46,7 @@ max_execution_effort: high   # cap builder effort (low|medium|high|max); the lea
 delegation_strict: true   # block ship if any builder ran a frontier model
 lead_provider: claude   # agent that fills the lead/advisory/sign-off seats; execution still uses the cheapest capable per delegate.py
 # tokenBurn and effortLevels in profiles/agents/*.json are relative, user-editable weights, NOT prices or quotas: tokenBurn only ranks agents for a seat (lower = cheaper to run).
-# Unattended merging is not set here: type /dts2:fullauto once (off again: /dts2:fullauto off)
+# Unattended merging is not set here: type /dh:fullauto once (off again: /dh:fullauto off)
 # Other human approvals (merge, lane_override, ...) are not set here either: add {"dts2_approvals": {"merge": ["<pr>"]}} to .claude/settings.local.json yourself, or type `merge PR <n>` in chat; no son can write that file
 # roster: see .harness/config.yaml (agent roster lives there, not here)
 # budget, supervisor: run caps, call limit, stall_minutes and fallback model for dpp live in .harness/config.yaml (see templates/config-supervisor.yaml)

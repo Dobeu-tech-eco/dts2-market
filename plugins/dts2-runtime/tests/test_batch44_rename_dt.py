@@ -1,4 +1,4 @@
-"""The plugin is `dts2@dts2-market`. Ids from before 5.0 are old versions; `dt@dts2` is the separate plugin of dts2-marketplace."""
+"""The plugin is `dh@dts2-market`. Ids from before 5.0 are old versions; `dt@dts2` is the separate plugin of dts2-marketplace."""
 from __future__ import annotations
 
 import tempfile
@@ -31,10 +31,10 @@ class LegacyPluginIdTests(unittest.TestCase):
         import json
         plugin = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         market = json.loads((PLUGIN_ROOT.parents[1] / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["name"], "dts2")
+        self.assertEqual(plugin["name"], "dh")
         self.assertEqual(market["name"], "dts2-market")
         self.assertNotIn("renames", market)  # an installed `dt` is another plugin and must not be moved here
-        self.assertEqual([p["name"] for p in market["plugins"]], ["dts2"])
+        self.assertEqual([p["name"] for p in market["plugins"]], ["dh"])
 
     def test_keep_list_with_old_id_is_not_updated_as_an_extra_plugin(self) -> None:
         fx = Fixture("plugins:\n  - dts2@dts2\n  - dts2-harness@dts2\n  - impeccable@impeccable\n")
@@ -50,9 +50,9 @@ class LegacyPluginIdTests(unittest.TestCase):
         project = Path(tempfile.mkdtemp(prefix="dts2-legacy-keep-"))
         (project / ".harness").mkdir()
         (project / ".harness" / "keep.yaml").write_text(
-            "plugins:\n  - dts2@dts2\n  - dts2@dts2-market\n  - dt@dts2\n  - dts2-harness@dts2\n", encoding="utf-8")
+            "plugins:\n  - dts2@dts2\n  - dh@dts2-market\n  - dt@dts2\n  - dts2-harness@dts2\n", encoding="utf-8")
         merged = mod.with_keep_list({"requiredByHarness": []}, project)
-        self.assertEqual(merged["requiredByHarness"], ["dts2@dts2-market", "dt@dts2"])
+        self.assertEqual(merged["requiredByHarness"], ["dh@dts2-market", "dt@dts2"])
 
     def test_a_newer_version_is_looked_up_in_this_marketplace_only(self) -> None:
         import json
@@ -66,7 +66,7 @@ class LegacyPluginIdTests(unittest.TestCase):
 
     def test_composio_never_offers_to_disable_the_harness_under_any_of_its_names(self) -> None:
         mod = load_script("composio-setup")
-        for item in ("dts2@dts2-market", "dt@dts2", "dts2@dts2", "dts2-harness@dts2"):
+        for item in ("dh@dts2-market", "dt@dts2", "dts2@dts2", "dts2-harness@dts2"):
             self.assertEqual(mod.exclusion_reason(item, [], []), "dts2", item)
         self.assertIsNone(mod.exclusion_reason("other@dts2", [], []))
 
@@ -85,13 +85,13 @@ class ResumePointerMigrationTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_an_older_resume_pointer_is_rewritten_and_user_text_kept(self) -> None:
-        old_block: str = self.mod.managed_block("demo").replace("/dts2:run resume", "/dt:run resume")
+        old_block: str = self.mod.managed_block("demo").replace("/dh:run resume", "/dt:run resume")
         user_text: str = "# Mine\n\nRun /dt:run resume by hand if you like.\n\n"
         self.path.write_text(user_text + old_block, encoding="utf-8")
         self.assertEqual(self.mod.sync_file(self.path, "demo"), "migrated")
         text: str = self.path.read_text(encoding="utf-8")
         self.assertTrue(text.startswith(user_text))
-        self.assertIn("(resume with /dts2:run resume)", text)
+        self.assertIn("(resume with /dh:run resume)", text)
         self.assertEqual(text.count(self.mod.START_MARKER), 1)
         self.assertEqual(self.mod.sync_file(self.path, "demo"), "unchanged")
 

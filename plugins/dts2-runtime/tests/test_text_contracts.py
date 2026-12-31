@@ -37,7 +37,7 @@ class TextContractMixin(unittest.TestCase):
 
 
 SUPABASE_ROUTE: Final[tuple[str, ...]] = (
-    "dts2:builder has no MCP tools", "supabase branches create", "supabase db query --linked",
+    "dh:builder has no MCP tools", "supabase branches create", "supabase db query --linked",
     "supabase branches delete", "never `supabase branches get`", "prints keys",
     "resolves `-f` paths from the project root", "Initialising login role",
 )
@@ -213,8 +213,8 @@ class RunSkillContracts(TextContractMixin):
             "escalate with what failed", "receipt",
             "Here is the plan, the done-criteria, and who does what. Approve, edit, or stop.",
             "Here is the receipt. Ship, fix the blocking items and re-check, or stop and revert.",
-            "No end state yet; /dts2:setup interviews to one.",
-            "That changes the harness itself; use `/dts2:evolve`.",
+            "No end state yet; /dh:setup interviews to one.",
+            "That changes the harness itself; use `/dh:evolve`.",
             "Cap at 5 rounds (1-3 Sonnet, 4-5 Opus via `delegate.py --fix-round N` `fixModel`). After 5, stop and escalate with what failed; record it in `.harness/state.md`.",
             "Finish pass skipped: Impeccable not installed (github.com/pbakaus/impeccable)",
             "Both checkpoints need a human. Headless runs stop at each and write what a human would have seen.",
@@ -283,7 +283,7 @@ class RunSkillContracts(TextContractMixin):
 
 
 class ReleaseContract(unittest.TestCase):
-    VERSION: Final[str] = "7.10.0"
+    VERSION: Final[str] = "8.0.0"
     SKILL_COUNT: Final[int] = 30
     AGENT_COUNT: Final[int] = 8
     REPO_ROOT: Final[Path] = PLUGIN_ROOT.parent.parent
@@ -292,7 +292,7 @@ class ReleaseContract(unittest.TestCase):
         plugin: dict = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         market: dict = json.loads((self.REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin["version"], self.VERSION)
-        self.assertEqual([p["version"] for p in market["plugins"] if p["name"] == "dts2"], [self.VERSION])
+        self.assertEqual([p["version"] for p in market["plugins"] if p["name"] == "dh"], [self.VERSION])
 
     def test_root_readme_badge_matches_plugin_version(self) -> None:
         plugin: dict = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

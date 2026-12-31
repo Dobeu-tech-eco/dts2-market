@@ -54,7 +54,7 @@ The last five profiles were written from public docs and never run, so each is `
 - In T3 Code, do not use T3's thread launch for sons. Use `lanes.py spawn`.
 - A T3 Code agent maps to dts2 profiles through `T3_AGENT_PROFILES` in `scripts/roster.py` (table above). Add a profile and its id together, and never write an account-specific T3 id into this repository.
 - `doctor.py` names the auth method and never prints its value. Keep it that way in anything you write.
-- `TEAM.md` is optional. When it is absent, do not invent seats and do not call `team_charter.py` for a decision: `/dts2:model`, lanes and the autopilot vote already assign them. When it is present, `scripts/team_charter.py` is the only reader. If it warns that a seat is unreachable, show that one line and use the agent it names, or the harness roster when the agent is null. Do not stop the run, and do not retry a connector that did not answer.
+- `TEAM.md` is optional. When it is absent, do not invent seats and do not call `team_charter.py` for a decision: `/dh:model`, lanes and the autopilot vote already assign them. When it is present, `scripts/team_charter.py` is the only reader. If it warns that a seat is unreachable, show that one line and use the agent it names, or the harness roster when the agent is null. Do not stop the run, and do not retry a connector that did not answer.
 
 ## Exit codes by runtime
 
@@ -72,7 +72,7 @@ A repo may keep a team charter at `TEAM.md` or `.harness/TEAM.md`. The root file
 
 | Charter role | Harness seat | Assigned by |
 |---|---|---|
-| lead (planner) | lead | `/dts2:model` (`lead_provider`), then `failover.py` when that provider stalls |
+| lead (planner) | lead | `/dh:model` (`lead_provider`), then `failover.py` when that provider stalls |
 | builder | execution | `delegate.py` and lanes |
 | reviewer | advisory | the review dispatch and the autopilot vote |
 | playtester | sign-off (verifier) | the verifier walkthrough; read-only |

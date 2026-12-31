@@ -28,7 +28,7 @@ the rest of the rule applies to every roadmap.
 
 ## 1. Deliver, merge when green, confirm the autonomy lane
 
-`$dts2-deliver` ships each finished item as a pull request. Merging
+`$dh-deliver` ships each finished item as a pull request. Merging
 happens immediately once the PR's CI is fully green, through the
 autonomy merge gate — the autopilot consensus gate, or the owner's
 typed merge approval where that gate requires it. Deliver itself never
@@ -40,15 +40,15 @@ that item, never silently passes it.
 
 ## 2. A check-in with unfinished items launches fullauto
 
-Whenever `$dts2-check-in` comes up with unfinished roadmap items,
-launch `$dts2-fullauto` lanes on them. First confirm full autonomy is
+Whenever `$dh-check-in` comes up with unfinished roadmap items,
+launch `$dh-fullauto` lanes on them. First confirm full autonomy is
 enabled and that all roadmap items are scoped to be handled under the
 full-autonomy settings. An item that cannot be scoped that way is named
 and parked in the task ledger — never silently dropped.
 
 ## 3. Parallel completion, delegated to subagents
 
-Under `$dts2-fullauto`, launch parallel instances of the skill and
+Under `$dh-fullauto`, launch parallel instances of the skill and
 delegate as much as possible to subagents, so all remaining roadmap
 items are worked at the same time without conflict: one branch or
 worktree per lane, and the lanes reconcile before any PR is created,
@@ -56,14 +56,14 @@ merged, or resumed.
 
 ## 4. Deliver each item as it completes
 
-As roadmap items are completed, use `$dts2-deliver` on them as quickly
+As roadmap items are completed, use `$dh-deliver` on them as quickly
 as possible. Confirm each PR passes its tests, and once all CI results
 are green, instruct the auto-merge under section 1's gate. No finished
 item waits for the rest of the roadmap.
 
 ## 5. Completion verification — before a roadmap is called done
 
-Once the entire roadmap is completed, `$dts2-check-in` trues up all
+Once the entire roadmap is completed, `$dh-check-in` trues up all
 remaining items with the actual items on production, ensuring they
 match. Then, independently:
 
@@ -75,13 +75,13 @@ match. Then, independently:
 - a security review and check passes;
 - GitHub documentation and the live documentation on the webpage pass.
 
-A final `$dts2-deliver` and a `$dts2-loop` then confirm everything is
-passing, and no best-in-class `$dts2-feature` opportunity remains
+A final `$dh-deliver` and a `$dh-loop` then confirm everything is
+passing, and no best-in-class `$dh-feature` opportunity remains
 unconsidered, before the roadmap is marked completed.
 
 ## 6. GTM verification
 
-Once all roadmap items check out, launch parallel `$dts2-gtm` agents
+Once all roadmap items check out, launch parallel `$dh-gtm` agents
 to verify the marketing strategy page by page, in both mobile and
 desktop versions, leveraging the Mobbin MCP connector as the baseline
 for best-in-class UI/UX benchmarks. Industry standards are the floor,
@@ -93,14 +93,14 @@ final finish-roadmap commit.
 
 ## 7. Final delivery and independent sign-off
 
-`$dts2-deliver` the final findings in a PR; confirm CI tests pass, and
+`$dh-deliver` the final findings in a PR; confirm CI tests pass, and
 once green, auto-merge under section 1's gate. The roadmap then gets a
-last `$dts2-check-in` verification, and at least one independent,
+last `$dh-check-in` verification, and at least one independent,
 different frontier agent model must independently review and confirm
 before the roadmap is truly finished.
 
 ## 8. Learn, then evolve
 
-`$dts2-learn` is updated with all relevant findings. Then
-`$dts2-evolve` runs to determine whether the harness itself should have
+`$dh-learn` is updated with all relevant findings. Then
+`$dh-evolve` runs to determine whether the harness itself should have
 a PR created with optimization tweaks or added functions.

@@ -13,7 +13,7 @@ Setup has two parts. **Part 1** interviews the user until the end state is clear
 
 First, check for a `.harness/` directory at the project root. If there is none: if the `code-review` skill is already installed, use it on the repo and show its findings. Then write the marker with `mkdir -p .harness && date +%F > .harness/seen`.
 
-If the user says they are unsure whether a repo is worth keeping, point them to `/dts2:ask-expert` (one repo) or `/dts2:repo-sweep` (many) before the interview; both run without setup.
+If the user says they are unsure whether a repo is worth keeping, point them to `/dh:ask-expert` (one repo) or `/dh:repo-sweep` (many) before the interview; both run without setup.
 
 ## Scope and keep list
 
@@ -25,7 +25,7 @@ Before anything else, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scope-check.py
 ## Personal knowledge (optional, never blocks)
 
 Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge.py" context --repo <repo path> --json`. Any failure or empty result: continue without a word.
-- `store` is null → say once `No personal knowledge store yet; /dts2:knowledge setup creates one (new person) or /dts2:knowledge join connects this device to an existing one (private GitHub repo, Cloudflare Worker + D1, or a synced folder).` and continue.
+- `store` is null → say once `No personal knowledge store yet; /dh:knowledge setup creates one (new person) or /dh:knowledge join connects this device to an existing one (private GitHub repo, Cloudflare Worker + D1, or a synced folder).` and continue.
 - Otherwise show the `preferences` and the `terms` named in `repo_matches`, then ASK before using any of them. On a yes, apply mapped ones: `agents.standard` answers the roster and builder-count questions in the interview, so skip them. Without a yes, ask as usual.
 
 ## Learn environment (optional, never blocks)
@@ -41,7 +41,7 @@ Read `learn-environment.md` (same folder): offer `notebooklm` (default), `gemini
 
 If batch vs workspace is unclear, ask once. Default to batch.
 
-If `.harness/end-state.md` already exists, show its status and ask once: revise it, keep it and scaffold (only if its status is `approved`), or start over. For revise and keep-and-scaffold, read `roster` from its metadata and the decisions from its Other harnesses table, and re-run `dts2:scout` for fresh `Harnesses:` and `Marketing surface:` lines. Revise resumes the interview from the file's contents; keep-and-scaffold goes straight to Part 2.
+If `.harness/end-state.md` already exists, show its status and ask once: revise it, keep it and scaffold (only if its status is `approved`), or start over. For revise and keep-and-scaffold, read `roster` from its metadata and the decisions from its Other harnesses table, and re-run `dh:scout` for fresh `Harnesses:` and `Marketing surface:` lines. Revise resumes the interview from the file's contents; keep-and-scaffold goes straight to Part 2.
 
 ## Phase files
 Read the file for a part only when you reach it; do not read ahead. All files are in this folder.

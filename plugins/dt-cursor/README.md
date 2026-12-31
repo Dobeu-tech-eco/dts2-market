@@ -2,11 +2,11 @@
 
 DTS2: Init to Ship Auto Agent Orchestrator. A Dobeu Tech Solutions LLC product. MIT. Copyright Dobeu Tech Solutions LLC. https://dobeu.net
 
-This folder is the Cursor instruction package. It is separate from the Claude Code plugin. Claude Code still installs the full harness from `plugins/dts2-runtime` (`/plugin install dts2@dts2-market`) or the instruction edition at `plugins/dts2-harness`.
+This folder is the Cursor instruction package. It is separate from the Claude Code plugin. Claude Code still installs the full harness from `plugins/dts2-runtime` (`/plugin install dh@dts2-market`) or the instruction edition at `plugins/dts2-harness`.
 
 ## For people
 
-Use this package when you work in Cursor. Commands are `/dts2-<name>`, not `/dts2:<name>`. Follow [Install](#install), confirm the commands show in a new session, then run `/dts2-check-in`. Some steps that the Claude Code plugin performs are not available here. [Precise blockers](#precise-blockers) lists them.
+Use this package when you work in Cursor. Commands are `/dh-<name>`, not `/dh:<name>`. Follow [Install](#install), confirm the commands show in a new session, then run `/dh-check-in`. Some steps that the Claude Code plugin performs are not available here. [Precise blockers](#precise-blockers) lists them.
 
 ## For agents
 
@@ -19,8 +19,8 @@ Use this package when you work in Cursor. Commands are `/dts2-<name>`, not `/dts
 
 | Piece | Path | Cursor name |
 |---|---|---|
-| Skills | `skills/dts2-<name>/SKILL.md` (29) plus `skills/dts2/SKILL.md` | `/dts2-<name>` and `/dts2`. `disable-model-invocation: true` so they run when invoked. |
-| Commands | `commands/dts2-*.md` (29) | Same procedure as the matching skill |
+| Skills | `skills/dh-<name>/SKILL.md` (29) plus `skills/dh/SKILL.md` | `/dh-<name>` and `/dh`. `disable-model-invocation: true` so they run when invoked. |
+| Commands | `commands/dh-*.md` (29) | Same procedure as the matching skill |
 | Gate | `scripts/dt_gate.py` | Approvals, scaffold, preflight, check-in |
 | Rule | `rules/instruction-edition.mdc` | `alwaysApply: false`. It is not attached to every chat, and invoking a command does not prove the rule was attached. The gate enforces the stops. |
 | Logo | `assets/icon.png` | The existing listing icon |
@@ -29,19 +29,19 @@ There is no `hooks/` directory and no `mcp.json`. The manifest sets `skills`, `c
 
 ## Namespace
 
-Claude Code builds `/dts2:check-in` from the plugin name `dts2` plus the skill `check-in`. Cursor's current plugin reference takes the command slug from the filename and does not add the plugin name. Skill names are lowercase letters, numbers, and hyphens, and must match the folder. A colon does not fit either rule.
+Claude Code builds `/dh:check-in` from the plugin name `dh` plus the skill `check-in`. Cursor's current plugin reference takes the command slug from the filename and does not add the plugin name. Skill names are lowercase letters, numbers, and hyphens, and must match the folder. A colon does not fit either rule.
 
-`/dts2:check-in` in Cursor is a different string from `/dts2-check-in`. A manifest does not make the colon form appear.
+`/dh:check-in` in Cursor is a different string from `/dh-check-in`. A manifest does not make the colon form appear.
 
 ## What the gate does
 
-`/dts2-setup` is the interview in `skills/dts2-setup/`. It writes harness files only through `scripts/dt_gate.py scaffold`, and only after `approve` records the sha256 of an end state whose status line is `approved`. `--scaffold-only`, `--yes`, and a JSON key named like the kind do not authorize that write. Scaffold does not edit `AGENTS.md` or `CLAUDE.md`.
+`/dh-setup` is the interview in `skills/dh-setup/`. It writes harness files only through `scripts/dt_gate.py scaffold`, and only after `approve` records the sha256 of an end state whose status line is `approved`. `--scaffold-only`, `--yes`, and a JSON key named like the kind do not authorize that write. Scaffold does not edit `AGENTS.md` or `CLAUDE.md`.
 
-`/dts2-run` follows `skills/dts2-run/` and calls `preflight`. `preflight --phase build` requires a plan approval bound to `.harness/plan.md`. `preflight --phase ship` also requires a ship approval bound to `.harness/ship-summary.md`. The Claude pre-check that installs skills is `bridge skills-check.py`, which returns no installs and does not download anything. There is no `/dts2-respond` command.
+`/dh-run` follows `skills/dh-run/` and calls `preflight`. `preflight --phase build` requires a plan approval bound to `.harness/plan.md`. `preflight --phase ship` also requires a ship approval bound to `.harness/ship-summary.md`. The Claude pre-check that installs skills is `bridge skills-check.py`, which returns no installs and does not download anything. There is no `/dh-respond` command.
 
-`/dts2-check-in` and `dt_gate.py check-in` only read. With no `.harness/end-state.md` they print:
+`/dh-check-in` and `dt_gate.py check-in` only read. With no `.harness/end-state.md` they print:
 
-`No end state yet; /dts2-setup interviews to one.`
+`No end state yet; /dh-setup interviews to one.`
 
 ## Precise blockers
 
@@ -59,9 +59,9 @@ A bridged runtime script that is not in the gate prints `BLOCKED unsupported-run
 
 ## Install
 
-A file on disk is not a loaded command. Confirm the slash list in the session you are testing, then run `/dts2-check-in` and expect the sentence above when the repo has no end state. Do not use `/dts2-run`, `/dts2-ship`, `/dts2-pr-sweep`, `/dts2-fullauto`, or `/dts2-gtm` as the smoke test.
+A file on disk is not a loaded command. Confirm the slash list in the session you are testing, then run `/dh-check-in` and expect the sentence above when the repo has no end state. Do not use `/dh-run`, `/dh-ship`, `/dh-pr-sweep`, `/dh-fullauto`, or `/dh-gtm` as the smoke test.
 
-This repo already contains `.cursor/skills/dts2/SKILL.md` and `.cursor/commands/dts2-*.md`. A new Cursor session opened on this repo can discover those project files. A session that is already running keeps the catalog it started with. Other repositories, automations, and self-hosted workers do not receive them. Self-hosted workers show plugin skills when that plugin is installed on the worker, or project skills from the repo that worker opened.
+This repo already contains `.cursor/skills/dh/SKILL.md` and `.cursor/commands/dh-*.md`. A new Cursor session opened on this repo can discover those project files. A session that is already running keeps the catalog it started with. Other repositories, automations, and self-hosted workers do not receive them. Self-hosted workers show plugin skills when that plugin is installed on the worker, or project skills from the repo that worker opened.
 
 This package is on `main`. To install it as a local plugin, clone `main` into a new directory, so existing checkouts stay untouched:
 

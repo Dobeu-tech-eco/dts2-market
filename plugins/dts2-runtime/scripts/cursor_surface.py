@@ -115,7 +115,7 @@ def rewrite(text: str) -> str:
     text = text.replace("${CLAUDE_PLUGIN_ROOT}/templates/", "$PLUGIN/templates/")
     text = text.replace("${CLAUDE_PLUGIN_ROOT}", "$PLUGIN")
     text = text.replace("$CLAUDE_PLUGIN_ROOT", "$PLUGIN")
-    text = text.replace("/dts2:", "/dts2-")
+    text = text.replace("/dh:", "/dh-")
     text = text.replace(
         "Part 2 never starts until the user approves the end state, unless `--scaffold-only` was given.",
         "Part 2 never starts until `dt_gate.py approve` records the sha256 of `.harness/end-state.md`. The gate rejects `--scaffold-only`.",
@@ -175,10 +175,10 @@ def _skill_markdown(name: str, source: Path) -> tuple[str, str]:
             "For a Cloudflare knowledge store, use the remote MCP connection already configured "
             "by the user in Cursor. ",
         )
-    body = PREFACE.format(folder=f"dts2-{name}") + rewrite(body)
+    body = PREFACE.format(folder=f"dh-{name}") + rewrite(body)
     front = (
         "---\n"
-        f"name: dts2-{name}\n"
+        f"name: dh-{name}\n"
         f"description: {_yaml(description)}\n"
         "disable-model-invocation: true\n"
         "---\n\n"
@@ -187,32 +187,32 @@ def _skill_markdown(name: str, source: Path) -> tuple[str, str]:
 
 
 def _command(name: str, procedure: str, description: str) -> str:
-    summary = f"Run the /dts2-{name} procedure shipped in this plugin. {description}"
+    summary = f"Run the /dh-{name} procedure shipped in this plugin. {description}"
     if len(summary) > 280:
         summary = summary[:277].rstrip() + "..."
-    return f"---\nname: dts2-{name}\ndescription: {_yaml(summary)}\n---\n\n{procedure}"
+    return f"---\nname: dh-{name}\ndescription: {_yaml(summary)}\n---\n\n{procedure}"
 
 
 def _index(names: list[str]) -> str:
-    lines = "\n".join(f"- `/dts2-{name}`" for name in names)
+    lines = "\n".join(f"- `/dh-{name}`" for name in names)
     description = (
-        "Run a dts2 harness command in Cursor. Use when the user invokes /dts2 or names a "
-        "/dts2-<command> procedure. Setup scaffolds only after an end-state approval. "
+        "Run a dh harness command in Cursor. Use when the user invokes /dh or names a "
+        "/dh-<command> procedure. Setup scaffolds only after an end-state approval. "
         "Run stops at the plan and ship gates."
     )
     body = (
-        "# dts2\n\n"
+        "# dh\n\n"
         f"{DISPLAY_NAME}. {PUBLISHER}. {METADATA['license']}.\n\n"
         "Invoke the matching skill. Each one is a procedure, not an index entry.\n\n"
         f"{lines}\n\n"
-        "Start with `/dts2-setup` when `.harness/end-state.md` is missing. "
-        "`/dts2-check-in` only reads. `/dts2-run` plans and builds only after `dt_gate.py` "
+        "Start with `/dh-setup` when `.harness/end-state.md` is missing. "
+        "`/dh-check-in` only reads. `/dh-run` plans and builds only after `dt_gate.py` "
         "accepts the approvals. Merges, fleet broadcast, hook install, the headless SDK, "
         "and paid provider calls stay unexecuted.\n"
     )
     return (
         "---\n"
-        "name: dts2\n"
+        "name: dh\n"
         f"description: {_yaml(description)}\n"
         "disable-model-invocation: true\n"
         "---\n\n"
@@ -222,7 +222,7 @@ def _index(names: list[str]) -> str:
 
 def _plugin_json() -> str:
     data = {
-        "name": "dts2",
+        "name": "dh",
         "displayName": DISPLAY_NAME,
         "version": METADATA["version"],
         "description": DESCRIPTION,
@@ -248,7 +248,7 @@ def _marketplace_json() -> str:
         },
         "plugins": [
             {
-                "name": "dts2",
+                "name": "dh",
                 "source": "plugins/dt-cursor",
                 "description": DESCRIPTION,
             }
@@ -260,13 +260,37 @@ def _marketplace_json() -> str:
 def _rule() -> str:
     return (
         "---\n"
-        "description: Optional dts2 gate reminder. alwaysApply is false, so Cursor does not attach this rule to every chat.\n"
+        "description: Optional dh gate reminder. alwaysApply is false, so Cursor does not attach this rule to every chat.\n"
         "alwaysApply: false\n"
         "---\n\n"
-        "Use this rule only when the user invokes a /dts2 command. The enforcement is "
+        "Use this rule only when the user invokes a /dh command. The enforcement is "
         "`scripts/dt_gate.py`, not this text. Do not treat `--yes`, `--ship`, or a JSON key "
         "as approval. Do not merge, broadcast, install hooks, run the headless SDK, or spend a provider API.\n"
     )
+
+
+GENERATED_DIRS: Final[tuple[str, ...]] = (
+    ".cursor/skills",
+    ".cursor/commands",
+    ".cursor/templates",
+    "plugins/dt-cursor/skills",
+    "plugins/dt-cursor/commands",
+    "plugins/dt-cursor/rules",
+    "plugins/dt-cursor/templates",
+    "plugins/dt-cursor/assets",
+)
+
+
+def _existing_generated() -> set[str]:
+    found: set[str] = set()
+    for rel_dir in GENERATED_DIRS:
+        root = REPO / rel_dir
+        if not root.is_dir():
+            continue
+        for item in root.rglob("*"):
+            if item.is_file():
+                found.add(item.relative_to(REPO).as_posix())
+    return found
 
 
 def render() -> dict[str, bytes]:
@@ -289,21 +313,21 @@ def render() -> dict[str, bytes]:
     for name, source in _skill_dirs():
         names.append(name)
         procedure, description = _skill_markdown(name, source)
-        tree[f"plugins/dt-cursor/skills/dts2-{name}/SKILL.md"] = procedure.encode("utf-8")
-        tree[f".cursor/skills/dts2-{name}/SKILL.md"] = procedure.encode("utf-8")
+        tree[f"plugins/dt-cursor/skills/dh-{name}/SKILL.md"] = procedure.encode("utf-8")
+        tree[f".cursor/skills/dh-{name}/SKILL.md"] = procedure.encode("utf-8")
         command = _command(name, procedure.split("\n---\n", 1)[-1].lstrip("\n"), description).encode("utf-8")
         # _command expects the body. procedure includes frontmatter. Split carefully.
-        tree[f"plugins/dt-cursor/commands/dts2-{name}.md"] = command
-        tree[f".cursor/commands/dts2-{name}.md"] = command
+        tree[f"plugins/dt-cursor/commands/dh-{name}.md"] = command
+        tree[f".cursor/commands/dh-{name}.md"] = command
         for extra in sorted(source.glob("*.md")):
             if extra.name == "SKILL.md":
                 continue
             rewritten = rewrite(extra.read_text(encoding="utf-8")).encode("utf-8")
-            tree[f"plugins/dt-cursor/skills/dts2-{name}/{extra.name}"] = rewritten
-            tree[f".cursor/skills/dts2-{name}/{extra.name}"] = rewritten
+            tree[f"plugins/dt-cursor/skills/dh-{name}/{extra.name}"] = rewritten
+            tree[f".cursor/skills/dh-{name}/{extra.name}"] = rewritten
     index = _index(names).encode("utf-8")
-    tree["plugins/dt-cursor/skills/dts2/SKILL.md"] = index
-    tree[".cursor/skills/dts2/SKILL.md"] = index
+    tree["plugins/dt-cursor/skills/dh/SKILL.md"] = index
+    tree[".cursor/skills/dh/SKILL.md"] = index
     return tree
 
 
@@ -318,8 +342,8 @@ def render_fixed() -> dict[str, bytes]:
     for name, source in _skill_dirs():
         procedure, description = _skill_markdown(name, source)
         command = _command_bytes(name, procedure, description)
-        tree[f"plugins/dt-cursor/commands/dts2-{name}.md"] = command
-        tree[f".cursor/commands/dts2-{name}.md"] = command
+        tree[f"plugins/dt-cursor/commands/dh-{name}.md"] = command
+        tree[f".cursor/commands/dh-{name}.md"] = command
     return tree
 
 
@@ -336,6 +360,8 @@ def check() -> list[str]:
             for token in ("CLAUDE_PLUGIN_ROOT", "gh pr merge", "does not run the harness", "npx "):
                 if token in text:
                     found.append(f"{rel} contains {token}")
+    for extra in sorted(_existing_generated() - set(expected)):
+        found.append(f"extra {extra}")
     plugin = json.loads(expected["plugins/dt-cursor/.cursor-plugin/plugin.json"])
     if plugin.get("displayName") != DISPLAY_NAME:
         found.append("displayName missing")
@@ -350,7 +376,18 @@ def check() -> list[str]:
 
 
 def write() -> None:
-    for rel, raw in render_fixed().items():
+    expected = render_fixed()
+    for extra in sorted(_existing_generated() - set(expected)):
+        path = REPO / extra
+        path.unlink(missing_ok=True)
+        parent = path.parent
+        while parent != REPO and parent.is_dir():
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
+    for rel, raw in expected.items():
         path = REPO / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.is_file() or path.read_bytes() != raw:

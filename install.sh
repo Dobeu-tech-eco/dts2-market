@@ -117,7 +117,7 @@ unless you have a native Linux Claude CLI.
 
 Inside Claude Code, run:
   /plugin marketplace add $DEST   (offline copy; normally: /plugin marketplace add Dobeu-tech-eco/dts2-market)
-  /plugin install dts2@dts2-market
+  /plugin install dh@dts2-market
 The dt plugin of dts2-marketplace can stay installed beside this one. While both are enabled, the hooks of both run.
-Restart Claude Code, then run /dts2:onboard
+Restart Claude Code, then run /dh:onboard
 MSG

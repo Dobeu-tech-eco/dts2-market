@@ -624,7 +624,7 @@ def build_context(store: Path, repo: Path) -> dict[str, Any]:
 
 def format_context(context: dict[str, Any]) -> str:
     if context["store"] is None:
-        return "Personal knowledge: no store found (run /dts2:knowledge setup on your first device, or /dts2:knowledge join on another)."
+        return "Personal knowledge: no store found (run /dh:knowledge setup on your first device, or /dh:knowledge join on another)."
     lines: list[str] = [f"Personal knowledge ({context['store']})"]
     for title, rows in (("Preferences", context["preferences"]), ("Terms", context["terms"])):
         lines.append(f"{title}:" + ("" if rows else " none"))
@@ -645,7 +645,7 @@ def entry_line(entry: dict[str, Any]) -> str:
 
 
 def missing_store(store: Path) -> int:
-    print(f"knowledge store not found at {store}; run /dts2:knowledge setup (first device) or /dts2:knowledge join (another device)", file=sys.stderr)
+    print(f"knowledge store not found at {store}; run /dh:knowledge setup (first device) or /dh:knowledge join (another device)", file=sys.stderr)
     return EXIT_NOT_FOUND
 
 

@@ -120,9 +120,9 @@ HARNESS: Final[str] = ".harness"
 RUNS: Final[str] = "runs"
 CONFIG_REL: Final[str] = f"{HARNESS}/config.yaml"
 KEEP_REL: Final[str] = f"{HARNESS}/keep.yaml"
-# This plugin is `dts2@dts2-market`. These are the ids it had long ago in the `dts2` marketplace. `dt@dts2` is not one of them: it is
+# This plugin is `dh@dts2-market`. These are the ids it had before 8.0. `dt@dts2` is not one of them: it is
 # the plugin of the dts2-marketplace repository, which may be installed beside this one.
-LEGACY_HARNESS_PLUGINS: Final[tuple[str, ...]] = ("dts2@dts2", "dts2-harness@dts2")
+LEGACY_HARNESS_PLUGINS: Final[tuple[str, ...]] = ("dts2@dts2-market", "dts2@dts2", "dts2-harness@dts2")
 END_STATE_REL: Final[str] = f"{HARNESS}/end-state.md"
 DISCIPLINE_REL: Final[str] = f"{HARNESS}/discipline.md"
 STATE_MD_REL: Final[str] = f"{HARNESS}/state.md"

@@ -13,7 +13,7 @@ REPO: Final[Path] = PLUGIN_ROOT.parent.parent
 GATE: Final[Path] = REPO / "plugins" / "dt-cursor" / "scripts" / "dt_gate.py"
 PACKAGE: Final[Path] = REPO / "plugins" / "dt-cursor"
 FIXTURES: Final[Path] = PLUGIN_ROOT / "tests" / "fixtures"
-MISSING: Final[str] = "No end state yet; /dts2-setup interviews to one."
+MISSING: Final[str] = "No end state yet; /dh-setup interviews to one."
 
 
 def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -176,17 +176,17 @@ class TestPackage:
         assert plugin["displayName"] == "DTS2: Init to Ship Auto Agent Orchestrator"
         skills = sorted(path.parent.name for path in (PACKAGE / "skills").glob("*/SKILL.md"))
         commands = sorted(path.stem for path in (PACKAGE / "commands").glob("*.md"))
-        assert "dts2" in skills
-        assert commands == [name for name in skills if name != "dts2"]
+        assert "dh" in skills
+        assert commands == [name for name in skills if name != "dh"]
         assert len(commands) == 29
-        assert "dts2-loop" in commands
-        expected_skills = {f"dts2-{path.parent.name}" for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md")} - {"dts2-go"}
-        assert "dts2-go" not in commands  # the Cursor gate cannot run the router scripts yet
+        assert "dh-loop" in commands
+        expected_skills = {f"dh-{path.parent.name}" for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md")} - {"dh-go"}
+        assert "dh-go" not in commands  # the Cursor gate cannot run the router scripts yet
         assert set(commands) == expected_skills
         example = PACKAGE / "templates" / "loop-experiment.example.json"
         assert json.loads(example.read_text(encoding="utf-8"))["template_only"] is True
         assert (REPO / ".cursor" / "templates" / example.name).read_bytes() == example.read_bytes()
-        assert not (PACKAGE / "commands" / "dts2-respond.md").exists()
+        assert not (PACKAGE / "commands" / "dh-respond.md").exists()
         for stem in commands:
             text = (PACKAGE / "commands" / f"{stem}.md").read_text(encoding="utf-8")
             skill = (PACKAGE / "skills" / stem / "SKILL.md").read_text(encoding="utf-8")
@@ -197,11 +197,11 @@ class TestPackage:
             assert "does not run the harness" not in text
             assert "gh pr merge" not in text
             assert (REPO / ".cursor" / "skills" / stem / "SKILL.md").read_text(encoding="utf-8") == skill
-        setup = (PACKAGE / "commands" / "dts2-setup.md").read_text(encoding="utf-8")
+        setup = (PACKAGE / "commands" / "dh-setup.md").read_text(encoding="utf-8")
         assert "Part 1" in setup
         assert "dt_gate.py approve" in setup
         assert "The gate rejects `--scaffold-only`." in setup
-        run = (PACKAGE / "skills" / "dts2-run" / "SKILL.md").read_text(encoding="utf-8")
+        run = (PACKAGE / "skills" / "dh-run" / "SKILL.md").read_text(encoding="utf-8")
         assert "phase-1-plan.md" in run
         assert "BLOCKED unsupported-runtime-script" in run or "dt_gate.py" in run
         rule = (PACKAGE / "rules" / "instruction-edition.mdc").read_text(encoding="utf-8")

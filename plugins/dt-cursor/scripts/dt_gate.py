@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, Final
 
-MISSING_END_STATE: Final[str] = "No end state yet; /dts2-setup interviews to one."
+MISSING_END_STATE: Final[str] = "No end state yet; /dh-setup interviews to one."
 KINDS: Final[frozenset[str]] = frozenset({"end-state", "plan", "ship"})
 DECISIONS: Final[frozenset[str]] = frozenset({"approve", "edit", "stop"})
 BLOCKED_ACTIONS: Final[dict[str, str]] = {
@@ -125,7 +125,7 @@ def scope(path: Path) -> dict[str, Any]:
                 "scope": "workspace-member",
                 "cwd": str(cwd),
                 "workspaceRoot": str(parent),
-                "advice": f"Run /dts2-setup from {parent}.",
+                "advice": f"Run /dh-setup from {parent}.",
             }
         current = parent
     if (cwd / manifest).is_file():
@@ -164,7 +164,7 @@ def check_in(repo: Path) -> str:
     lines.extend(f"[x] {name}" for name in done_items)
     lines.extend(f"[ ] {name}" for name in open_items)
     if open_items:
-        lines.append(f"Next: {open_items[0]}. Continue with /dts2-run after a plan approval.")
+        lines.append(f"Next: {open_items[0]}. Continue with /dh-run after a plan approval.")
     return "\n".join(lines)
 
 

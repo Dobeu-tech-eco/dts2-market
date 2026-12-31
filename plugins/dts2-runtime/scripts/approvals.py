@@ -11,8 +11,8 @@ file, or `grant()` in this script writes it for one of the entry points below:
 through without a per-PR entry once the required checks are green (see policy_gate.py for the conditions).
 `merge_policy: ["full-auto"]` is the wider standing grant for unattended work. It covers the same merge, and also a base with no
 required checks (then every check on the head must be green), the default branch and migrations. The owner gives it by typing
-`/dts2:fullauto` in Claude Code (the UserPromptSubmit hook writes it) or by running `approvals.py full-auto on` in their own
-terminal. `/dts2:fullauto off` or `approvals.py full-auto off` takes it back.
+`/dh:fullauto` in Claude Code (the UserPromptSubmit hook writes it) or by running `approvals.py full-auto on` in their own
+terminal. `/dh:fullauto off` or `approvals.py full-auto off` takes it back.
 A `roadmap` entry is the 12-character scope key printed by `roadmap.py status`. No lock, by any route below, is granted until
 the setup gap pass has run for that key and no gap is open (`gap_research.py <repo> pass`; see `gap_research.lock_block`).
 Two ways in, both on the person's own input:
@@ -255,7 +255,7 @@ def write_table(path: Path, data: dict[str, Any], existed: bool) -> bool:
     return True
 
 
-FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"\s*/dts2:fullauto(?:\s+(.*))?\Z", re.IGNORECASE | re.DOTALL)
+FULL_AUTO_COMMAND: Final[re.Pattern[str]] = re.compile(r"\s*/dh:fullauto(?:\s+(.*))?\Z", re.IGNORECASE | re.DOTALL)
 FULL_AUTO_OFF: Final[frozenset[str]] = frozenset({"off", "stop", "revoke", "disable", "disabled", "cancel", "false", "no", "0"})
 FULL_AUTO_READS: Final[frozenset[str]] = frozenset({"status", "help", "h", "version"})
 PS_TIMEOUT_S: Final[int] = 3
@@ -264,10 +264,10 @@ CLAUDE_PROCESS: Final[str] = "claude"
 CLAUDE_PATH: Final[re.Pattern[str]] = re.compile(r"/claude/versions/[\w.]+$|/claude$|/claude-code/\S+$")
 CLAUDE_HOSTS: Final[frozenset[str]] = frozenset({"remote-control", "rc", "daemon"})  # sub-commands that only host sessions
 FULL_AUTO_ON: Final[str] = (
-    "dts2: full auto is on for this repo, because the owner typed /dts2:fullauto. Do not ask for a plan, merge or default-branch approval: "
-    "merge each pull request yourself once every check on it is green. The hard stops still apply. The owner ends it with /dts2:fullauto off")
+    "dts2: full auto is on for this repo, because the owner typed /dh:fullauto. Do not ask for a plan, merge or default-branch approval: "
+    "merge each pull request yourself once every check on it is green. The hard stops still apply. The owner ends it with /dh:fullauto off")
 FULL_AUTO_NESTED: Final[str] = (
-    "dts2: full auto was not turned on, because another agent started this session. The owner types /dts2:fullauto, or runs "
+    "dts2: full auto was not turned on, because another agent started this session. The owner types /dh:fullauto, or runs "
     "`approvals.py full-auto on` in their own terminal")
 
 
@@ -417,7 +417,7 @@ def started_in_agent_shell(pid: int) -> bool:
 
 
 def full_auto_from_prompt(prompt: str, repo: Path) -> str | None:
-    """The context line when the owner typed `/dts2:fullauto` (turns full auto on) or `/dts2:fullauto off`; None for any other prompt."""
+    """The context line when the owner typed `/dh:fullauto` (turns full auto on) or `/dh:fullauto off`; None for any other prompt."""
     typed = FULL_AUTO_COMMAND.match(prompt)
     if typed is None:
         return None
@@ -446,10 +446,10 @@ def full_auto_command(repo: Path, action: str, terminal: Any = None) -> tuple[in
         line_off: str = turn_off_full_auto(repo)
         return int(full_auto(repo)), line_off
     if terminal is None and (os.environ.get("DTS2_SON") or agent_ancestor()):
-        return 2, "dts2: only the owner turns full auto on, in their own terminal or by typing /dts2:fullauto in Claude Code"
+        return 2, "dts2: only the owner turns full auto on, in their own terminal or by typing /dh:fullauto in Claude Code"
     tty: Any = terminal if terminal is not None else open_terminal()
     if tty is None:
-        return 2, "dts2: no terminal to ask at; run this in your own terminal, or type /dts2:fullauto in Claude Code"
+        return 2, "dts2: no terminal to ask at; run this in your own terminal, or type /dh:fullauto in Claude Code"
     try:
         tty.write("Turn full auto on for this repo? Runs then merge green pull requests on their own, into the default branch too, "
                   "which may deploy. Commands run without an OS sandbox unless .harness/config.yaml turns it on. Type yes: ")

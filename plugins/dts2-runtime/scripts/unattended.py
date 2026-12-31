@@ -565,7 +565,7 @@ def main() -> int:
             return 0
         if args.command == "ensure-run":
             if not was_set_up(cwd):  # writing the profile first would create a config, and the run would then skip setup
-                raise ProfileError("no harness in this folder, so nothing was changed; run /dts2:setup first")
+                raise ProfileError("no harness in this folder, so nothing was changed; run /dh:setup first")
             result = ensure_run_profile(cwd)
         else:
             home: Path = Path(args.home).resolve() if args.home else Path.home()

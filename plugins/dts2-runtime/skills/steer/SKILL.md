@@ -5,13 +5,13 @@ description: Stop and redirect a run that is in progress. Records the new direct
 
 # Steer — redirect a running harness without losing work
 
-Prompts typed mid-run are captured by the prompt-intake hook and folded in without stopping. Only an explicit `/dts2:steer <new direction>` (or a prompt starting `steer:`) stops and redirects. Without `/dts2:steer` nothing stops.
+Prompts typed mid-run are captured by the prompt-intake hook and folded in without stopping. Only an explicit `/dh:steer <new direction>` (or a prompt starting `steer:`) stops and redirects. Without `/dh:steer` nothing stops.
 
 ## Steps
-0. **Is a run in progress?** No open run in `.harness/state.md` and no lane alive → change no code. Say `No run is in progress`, record the direction with step 1 so the next run picks it up, and offer `/dts2:run <direction>`.
+0. **Is a run in progress?** No open run in `.harness/state.md` and no lane alive → change no code. Say `No run is in progress`, record the direction with step 1 so the next run picks it up, and offer `/dh:run <direction>`.
 1. **Record the steer.** The hook usually did already: `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/intake.py" list --status steered` shows it. When it is not there, run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/intake.py" add --text "steer: <direction>"` and note the printed `id`.
 2. **Stop dispatching.** Start no new workers or lanes. Let in-flight atomic steps finish; never kill a worker mid-write.
-3. **Checkpoint.** Write the handoff note with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/handoff-write.py" <repo>` so `.harness/handoff/latest.md` holds the state before the change. Run `/dts2:check-in` if the person wants the progress picture.
+3. **Checkpoint.** Write the handoff note with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/handoff-write.py" <repo>` so `.harness/handoff/latest.md` holds the state before the change. Run `/dh:check-in` if the person wants the progress picture.
 4. **Review the queue.** `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/intake.py" list --status open` and `--status set`. Decide which items still apply under the new direction; resolve the rest with `intake.py resolve <id> --as done --note "<why>"`.
 5. **Re-plan.** Re-plan against the new direction and the items that still apply. Confirm the new plan in one short message, then resume the run.
 6. **Close the steer.** `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/intake.py" resolve <steer-id> --as done`.

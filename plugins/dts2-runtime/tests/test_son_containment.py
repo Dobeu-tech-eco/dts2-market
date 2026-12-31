@@ -155,7 +155,7 @@ class EnvAndFlagTests(unittest.TestCase):
         plugin = Path(argv[argv.index("--plugin-dir") + 1])
         self.assertTrue((plugin / "skills" / "autopilot" / "SKILL.md").is_file())
         self.assertTrue((plugin / ".claude-plugin" / "plugin.json").is_file())
-        self.assertIn("/dts2:autopilot --son", argv[argv.index("-p") + 1])
+        self.assertIn("/dh:autopilot --son", argv[argv.index("-p") + 1])
 
     def test_sandbox_is_off_unless_the_config_turns_it_on(self) -> None:
         for extra in ("", "sandbox:\n  enabled: false\n"):
