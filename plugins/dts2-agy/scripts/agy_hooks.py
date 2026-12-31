@@ -469,16 +469,24 @@ def _handle_pre_invocation(payload: dict[str, Any]) -> dict[str, Any]:
                 if ctx:
                     messages.append(ctx)
 
-    # 3. Typed chat PR merge approval (strictly typed owner turns only).
-    if not is_machine and _setting(settings, "merge_from_chat", "true") == "true" and MERGE_WORD_RE.search(user_text):
-        res = _run_script(
-            "merge_approval.py", ["--repo", str(project), "grant"],
-            cwd=project, stdin_text=prompt_json, timeout=20,
-        )
-        if res and res.stdout.strip():
-            ctx = _extract_additional_context(res.stdout)
-            if ctx:
-                messages.append(ctx)
+    # 3. Typed chat PR merge approval or withdrawal (strictly typed owner turns only).
+    if not is_machine and _setting(settings, "merge_from_chat", "true") == "true":
+        has_existing: bool = False
+        if not MERGE_WORD_RE.search(user_text):
+            try:
+                import merge_approval  # noqa: PLC0415
+                has_existing = bool(merge_approval.typed_keys(merge_approval.approval_root(project)))
+            except Exception:
+                has_existing = False
+        if MERGE_WORD_RE.search(user_text) or has_existing:
+            res = _run_script(
+                "merge_approval.py", ["--repo", str(project), "grant"],
+                cwd=project, stdin_text=prompt_json, timeout=20,
+            )
+            if res and res.stdout.strip():
+                ctx = _extract_additional_context(res.stdout)
+                if ctx:
+                    messages.append(ctx)
 
     return _system_steps(messages)
 

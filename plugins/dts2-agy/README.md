@@ -4,6 +4,15 @@
 
 **DTS2: Init to Ship Auto Agent Orchestrator** (`dh` v8.1.0) for Google Antigravity.
 
+## For people
+
+Install this plugin in Google Antigravity using the macOS/Linux or Windows commands in [Install](#install), restart Antigravity, and start with `/dh:onboard` or `/dh:setup` in your repository.
+
+## For agents
+
+- This entire folder (`plugins/dts2-agy/`) is generated from `plugins/dts2-runtime/` by `plugins/dts2-runtime/scripts/agy_surface.py`. Never edit generated files here by hand; edit the source under `plugins/dts2-runtime/` and regenerate.
+- Guarded by `python3 plugins/dts2-runtime/scripts/agy_surface.py --check` and `plugins/dts2-runtime/tests/test_agy_surface.py`.
+
 ## What is included
 
 - **30 skills + all phase/mode guides** under `skills/` (invoked as `/dh:<skill>`)

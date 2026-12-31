@@ -1,0 +1,2 @@
+# Keep generated Antigravity surface files LF on Windows checkouts so agy_surface --check matches.
+plugins/dts2-agy/** text eol=lf
