@@ -376,7 +376,7 @@ class CleanupCase(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout)
         out: dict[str, Any] = json.loads(done.stdout)
         bundle: Path = Path(out["bundle"])
-        self.assertTrue(bundle.is_file() and bundle.parent == dest)
+        self.assertTrue(bundle.is_file() and bundle.parent.resolve() == dest.resolve())
         self.assertRegex(bundle.name, r"^me__demo-\d{8}T\d{6}Z\.bundle$")
         self.assertTrue(out["verified"])
         calls: list[str] = self.calls()
@@ -386,7 +386,7 @@ class CleanupCase(unittest.TestCase):
 
     def test_backup_default_dest_is_dts2_home(self) -> None:
         out = json.loads(run("backup", "--repo", "me/demo", env=self.env).stdout)
-        self.assertEqual(Path(out["bundle"]).parent, self.dir / "home" / "repo-backups")
+        self.assertEqual(Path(out["bundle"]).parent.resolve(), (self.dir / "home" / "repo-backups").resolve())
 
     def test_backup_fails_when_verify_fails(self) -> None:
         done = run("backup", "--repo", "me/demo", "--dest", str(self.dir / "o"), env={**self.env, "FAKE_VERIFY_RC": "1"})
