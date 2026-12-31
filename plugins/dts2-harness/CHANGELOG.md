@@ -7,6 +7,13 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.8.0]
+
+_Released 2026-12-31_
+
+### Added
+- Standing rule `docs/FULL-AUTONOMY-ROADMAP-RULE.md` (owner, Dec 31, 2026): every full-autonomy roadmap run delivers and merges each item as its CI goes green under the autonomy merge gate, launches `$dts2-fullauto` whenever a `$dts2-check-in` shows unfinished items, completes items in parallel through subagent lanes, verifies completion independently (production true-up, browser automation, performance, Lighthouse/SEO/accessibility, a second model, security, both documentation surfaces), runs the parallel `$dts2-gtm` page-by-page verification against Mobbin benchmarks, takes an independent frontier-model sign-off, and closes with `$dts2-learn` and `$dts2-evolve`. The `fullauto` skill now points at the rule as governing the finish of a roadmap run.
+
 ## [7.7.1]
 
 _Released 2026-12-31_
