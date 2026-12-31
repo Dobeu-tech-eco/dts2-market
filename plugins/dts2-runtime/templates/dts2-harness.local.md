@@ -21,6 +21,7 @@ son_model: sonnet          # model every dpp son runs on (alias or full model id
 use_worktrees: auto        # auto = one worktree per builder in a git repo (scratch dir per builder without git) | always | never
 # Headless runner (sdk skill)
 second_opinion: none       # none | codex | gemini
+t3_connector: auto         # auto = check the models reachable through T3 Code and use the live ones for second opinions and votes | none
 # Machine prep
 profile: blueprint         # file name under the plugin's profiles/ folder, or a path
 # End-state clarity gate

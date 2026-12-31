@@ -7,6 +7,13 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.9.0]
+
+_Released 2026-12-31_
+
+### Added
+- T3 Code connector (`scripts/t3_connector.py`, `docs/T3-CONNECTOR.md`, `tests/test_t3_connector.py`): allows second opinions and panel votes from models reachable through a T3 Code connector after a live check, honoring owner roster limits, budgets, cooldowns, and concurrent file-locked seat requests (`t3_connector: auto` in `templates/dts2-harness.local.md`; `settings_cache.py` schema v4; `t3Models` on `profiles/agents/gemini.json`; `.harness/cache/t3-connector.json` documented in `PRIVACY.md`).
+
 ## [7.8.0]
 
 _Released 2026-12-31_

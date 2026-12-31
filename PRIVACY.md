@@ -25,6 +25,7 @@ A project is set up when it has `.claude/dts2-harness.local.md`, `.harness/confi
 - **Errors and agent activity.** In `agents.jsonl`, `briefs/`, `action-items.md` and `handoff/`: agent and session ids, error messages, refused tools, and sometimes part of the agent's last reply.
 - **Your work records.** Plans, reports, check results, receipts, approvals, lessons, spend and counts.
 - **Model scores.** In `.harness/model-scores.json`: the head's private record of how each model did, keyed by provider, model, role and task class. It is gitignored, only the head writes it, and it never changes who votes.
+- **T3 connector cache.** In `.harness/cache/t3-connector.json`: live-check timestamps, request ids, and seat availability for models reached through a T3 Code connector (`t3_connector: none` turns it off).
 
 ### In your home folder
 

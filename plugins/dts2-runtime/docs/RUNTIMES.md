@@ -22,6 +22,8 @@ Unattended runs and lane workers are not sandboxed by default: a command can rea
 
 T3 Code (app.t3.codes) is detected best-effort: set `DTS2_HOST=t3code`, or any variable starting with `T3_CODE` or `T3CODE` is present. `doctor.py` reports the host. Sons are still started with `lanes.py spawn` on the machine running the session, signed in with that machine's own Claude login. T3's own thread launch is not used for sons. Tokens such as `GH_TOKEN` and `SSH_AUTH_SOCK` are never passed.
 
+This section is about running the harness on the T3 machine itself. A session elsewhere that reaches T3 through its connector uses [T3-CONNECTOR.md](T3-CONNECTOR.md) for second opinions and votes.
+
 #### T3 Code agents on the roster
 
 Each T3 Code agent runs a CLI that is installed and signed in on the machine. The harness detects that CLI, not the T3 setting. A T3 agent that is disabled or not installed shows as unavailable (`not installed` in `roster.py probe`), is never counted on the roster, and never blocks a run. `roster.py t3` prints the table; `roster.py t3 --agent <id>` looks up one id.

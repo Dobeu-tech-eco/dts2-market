@@ -1,7 +1,7 @@
 {
   "name": "dts2",
   "displayName": "DTS2: Init to Ship Auto Agent Orchestrator",
-  "version": "7.8.0",
+  "version": "7.9.0",
   "description": "DTS2: Init to Ship Auto Agent Orchestrator. Turns one task into a planned, built, reviewed and verified pull request, with human checkpoints, parallel lanes and a paper trail. Cursor runs the procedure through scripts/dt_gate.py. Merges, fleet broadcast, hook install, the headless SDK, and paid provider calls stay unexecuted.",
   "author": {
     "name": "Dobeu Tech Solutions LLC"

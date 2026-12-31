@@ -31,7 +31,7 @@ SCHEMA_KEYS: Final[frozenset[str]] = frozenset({
 OPTIONAL_KEYS: Final[frozenset[str]] = frozenset({
     "roleCommands", "notes", "stdin", "fallback", "env",
     "tierEffort", "modelEfforts", "explicitOnlyEfforts", "defaultModel", "councilModels",
-    "budgetFlag", "readOnlyCommand", "readOnlyRoles", "leadEligible", "builderOutput", "readOnlyBlockedModels", "voteModels",
+    "budgetFlag", "readOnlyCommand", "readOnlyRoles", "leadEligible", "builderOutput", "readOnlyBlockedModels", "voteModels", "t3Models",
 })
 VERIFIED: Final[frozenset[str]] = frozenset({"claude", "codex", "opencode"})
 VERIFIED_MODELS: Final[frozenset[str]] = frozenset({"claude", "codex"})
