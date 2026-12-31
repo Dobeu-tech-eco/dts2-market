@@ -37,6 +37,8 @@ IGNORED_PATHS: Final[tuple[str, ...]] = (
     ".harness/agents.jsonl",
     ".harness/briefs/",
     ".harness/action-items.md",
+    # One machine's private record of how each model did; the head alone writes it.
+    ".harness/model-scores.json",
 )
 
 

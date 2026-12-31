@@ -7,6 +7,16 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.5.0]
+
+_Released 2026-12-31_
+
+### Added
+- Required-but-nullable `falsifier` field in `ballot_dispatch.py` (`BALLOT_SCHEMA` and `ballot_from_structured` rendering `## Falsifier`) and `contracts.parse_ballot` (tolerating absence on older ballots).
+- Explicit `--no-cross-exam` flag on `ask_expert.py panel-tally` (cross-exam stays on by default); documented `decision.cross_exam: false` default for autopilot council rounds.
+- `scripts/model_scores.py`: shadow-mode (`seat_preference: shadow`) outcome tracking keyed by `(provider, model, role, task_class)` in gitignored `.harness/model-scores.json` (`state_io.MODEL_SCORES_REL`, head-only writer, documented in `PRIVACY.md`, `docs/INVENTORY.md`, and `docs/COMMANDS.md`). Votes remain unweighted and ties stay `REJECT`.
+- Non-blocking background research admission (`research_slot_limit` and `admit_research` in `model_call.py`): at most 1 slot (`0` when `max_model_calls <= 1`), admitted only when no foreground call is queued; documented queued gap-research proposals in `skills/loop/SKILL.md` and `skills/autopilot/full-auto.md` (keeping `skills/fullauto/SKILL.md` at 5 lines).
+
 ## [7.4.0]
 
 _Released 2026-12-31_

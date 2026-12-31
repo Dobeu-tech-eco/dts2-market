@@ -438,5 +438,58 @@ class CleanupCase(unittest.TestCase):
             self.log.unlink(missing_ok=True)
 
 
+class PanelCrossExamCase(unittest.TestCase):
+    """PR 4: cross-exam stays on unless `--no-cross-exam` is passed; only the explicit opt-out lets plans alone pass."""
+
+    def setUp(self) -> None:
+        self.dir: Path = make_tmp_home()
+
+    def plan(self, seat: str, first: str) -> str:
+        path: Path = self.dir / f"plan-{seat}.md"
+        path.write_text(first + "\nReasons follow.\n", encoding="utf-8")
+        return f"{seat}={path}"
+
+    def votes(self, seat: str, *lines: str) -> str:
+        path: Path = self.dir / f"vote-{seat}.md"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return f"{seat}={path}"
+
+    def tally(self, plans: list[str], votes: list[str] | None = None, *extra: str) -> tuple[int, dict[str, Any]]:
+        argv: list[str] = ["panel-tally", "--plans", *plans] + (["--votes", *votes] if votes else []) + list(extra)
+        done = run(*argv, cwd=self.dir)
+        return done.returncode, json.loads(done.stdout)
+
+    def unanimous_plans(self) -> list[str]:
+        return [self.plan(s, "VERDICT: KEEP") for s in "abc"]
+
+    def test_cross_exam_is_on_by_default_and_plans_alone_do_not_pass(self) -> None:
+        code, out = self.tally(self.unanimous_plans())
+        self.assertEqual(code, 0, out)
+        self.assertEqual((out["unanimous"], out["crossExam"], out["pass"]), (True, True, False))
+
+    def test_no_cross_exam_lets_unanimous_plans_pass(self) -> None:
+        code, out = self.tally(self.unanimous_plans(), None, "--no-cross-exam")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((out["unanimous"], out["crossExam"], out["pass"]), (True, False, True))
+
+    def test_no_cross_exam_does_not_pass_a_split_or_a_disagreement(self) -> None:
+        split = [self.plan("a", "VERDICT: KEEP"), self.plan("b", "VERDICT: KEEP"), self.plan("c", "VERDICT: DELETE")]
+        code, out = self.tally(split, None, "--no-cross-exam")
+        self.assertEqual((code, out["verdict"], out["pass"]), (0, "KEEP", False))
+        votes = [self.votes("a", "VOTE b: DISAGREE", "VOTE c: AGREE"),
+                 self.votes("b", "VOTE a: AGREE", "VOTE c: AGREE"),
+                 self.votes("c", "VOTE a: AGREE", "VOTE b: AGREE")]
+        _, out = self.tally(self.unanimous_plans(), votes, "--no-cross-exam")
+        self.assertEqual((out["disagree"], out["pass"]), (1, False))
+
+    def test_with_votes_the_default_and_the_opt_out_agree(self) -> None:
+        votes = [self.votes("a", "VOTE b: AGREE", "VOTE c: AGREE"),
+                 self.votes("b", "VOTE a: AGREE", "VOTE c: AGREE"),
+                 self.votes("c", "VOTE a: AGREE", "VOTE b: AGREE")]
+        for extra in ([], ["--no-cross-exam"]):
+            code, out = self.tally(self.unanimous_plans(), votes, *extra)
+            self.assertEqual((code, out["pass"]), (0, True), extra)
+
+
 if __name__ == "__main__":
     unittest.main()

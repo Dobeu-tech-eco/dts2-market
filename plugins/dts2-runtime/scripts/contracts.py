@@ -21,6 +21,7 @@ UPDATE_LINE: Final[re.Pattern[str]] = re.compile(r"^\s*-?\s*Update:\s*\S", re.MU
 ENTRY_KINDS: Final[tuple[str, ...]] = ("plan", "build", "risk", "tiebreak", "fix", "ci", "council")
 ENTRY_NAME: Final[re.Pattern[str]] = re.compile(r"^(\d+)-(" + "|".join(ENTRY_KINDS) + r")-r(\d+)-(.+)\.md$")
 BRIEF_HEADING: Final[str] = "## Dissent brief"
+FALSIFIER_HEADING: Final[str] = "## Falsifier"
 HEAD_BRIEF: Final[str] = "## Head of council brief"
 RESPONSES_HEADING: Final[str] = "## Dissent responses"
 HISTORY_HEADING: Final[str] = "## History considered"
@@ -57,6 +58,7 @@ class Ballot:
     vote: str | None
     has_brief: bool
     reasons: str
+    falsifier: str | None = None  # the `## Falsifier` section; older ballots carry none
 
 
 @dataclass(frozen=True)
@@ -113,15 +115,17 @@ def verdict_of(line: str) -> str | None:
 
 def parse_ballot(text: str, seat: str) -> Ballot | Invalid:
     """A ballot counts only when its first line is a strict verdict, its seat name is plain, and no later line casts a
-    second, possibly conflicting, verdict (text quoted from a proposal cannot add one)."""
+    second, possibly conflicting, verdict (text quoted from a proposal cannot add one). A `## Falsifier` section is
+    kept as the ballot's falsifier; a ballot written before the field existed carries none."""
     vote = verdict_of(mdparse.first_line(text)) if SEAT_NAME.match(seat) else None
     body = text.strip().split("\n", 1)[1] if "\n" in text.strip() else ""
     if vote is not None and any(verdict_of(line) is not None for line in body.split("\n")):
         vote = None
     brief = mdparse.section(text, BRIEF_HEADING)
-    cut = body.find(BRIEF_HEADING)
-    reasons = (body[:cut] if cut >= 0 else body).strip() or "(no findings given)"
-    ballot = Ballot(seat, vote, bool(brief), reasons)
+    cuts = [cut for cut in (body.find(BRIEF_HEADING), body.find(FALSIFIER_HEADING)) if cut >= 0]
+    reasons = (body[:min(cuts)] if cuts else body).strip() or "(no findings given)"
+    falsifier = mdparse.section(text, FALSIFIER_HEADING).strip() or None
+    ballot = Ballot(seat, vote, bool(brief), reasons, falsifier)
     return ballot if vote else Invalid(("no strict verdict on the first line, or a plain seat name is missing, or a second verdict follows",), ballot)
 
 

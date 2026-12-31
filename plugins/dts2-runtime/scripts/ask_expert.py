@@ -9,7 +9,7 @@ Every subcommand prints one JSON object.
   sweep add     [--ledger FILE] --repo NAME --verdict V --confidence C --score N --reason TEXT --salvage TEXT [--report PATH]
   sweep show    --ledger FILE                                 the ledger rows (best score first) plus a markdown table
   archive       --repo OWNER/NAME                             gh repo archive (reversible)
-  panel-tally   --plans SEAT=FILE ... [--votes SEAT=FILE ...] [--blind-key FILE] [--record DIR --round N]   three-seat panel: majority verdict and cross-review votes
+  panel-tally   --plans SEAT=FILE ... [--votes SEAT=FILE ...] [--blind-key FILE] [--record DIR --round N] [--no-cross-exam]   three-seat panel: majority verdict and cross-review votes
   backup        --repo OWNER/NAME [--dest DIR]                mirror clone, git bundle, bundle verify
   delete        --repo OWNER/NAME --confirm NAME --bundle PATH  one repo per call; refused without the typed name and a verified bundle
 gh and git run through DTS2_GH_BIN and DTS2_GIT_BIN."""
@@ -535,12 +535,14 @@ def blind_votes(voter: str, text: str, key: dict[str, dict[str, str]], plans: di
     return cast, ignored, problems
 
 
-def panel_tally(plans: dict[str, Path], votes: dict[str, Path], blind_key: dict[str, Any] | None = None) -> dict[str, Any]:
+def panel_tally(plans: dict[str, Path], votes: dict[str, Path], blind_key: dict[str, Any] | None = None,
+                cross_exam: bool = True) -> dict[str, Any]:
     """Majority verdict of the panel plans (a plan counts only with a strict first-line VERDICT) and, when given, the cross-review
     votes: every seat casts one `VOTE <seat>: AGREE|DISAGREE` line per other plan, or with `blind_key` (the `key` of
     council.py's blind-key.json) one `VOTE Option <L>: AGREE|DISAGREE` line per option other than its own; a vote on the
-    voter's own option is ignored and counted in `selfVotesIgnored`. The round passes when the plans are unanimous and nobody
-    disagrees."""
+    voter's own option is ignored and counted in `selfVotesIgnored`. Cross-exam is on by default: the round passes when
+    the plans are unanimous, nobody disagrees, and cross-review votes exist. Only an explicit `cross_exam=False`
+    (`--no-cross-exam`) lets unanimous plans alone pass."""
     problems: list[str] = [] if len(plans) >= PANEL_MIN else [f"need at least {PANEL_MIN} plans, got {len(plans)}"]
     verdicts: dict[str, str] = {}
     fold_targets: dict[str, str] = {}
@@ -590,9 +592,10 @@ def panel_tally(plans: dict[str, Path], votes: dict[str, Path], blind_key: dict[
     top_group: dict[str, Any] = max(groups.values(), key=lambda g: g["count"])
     majority: bool = top_group["count"] * 2 > len(verdicts) and sum(1 for g in groups.values() if g["count"] == top_group["count"]) == 1
     unanimous: bool = len(groups) == 1
+    passed: bool = unanimous and disagree == 0 and (bool(votes) or not cross_exam)
     return {"ok": True, "verdict": top_group["verdict"] if majority else NO_MAJORITY, "unanimous": unanimous, "counts": counts, "plans": verdicts, "foldTargets": fold_targets,
-            "agree": agree, "disagree": disagree, "selfVotesIgnored": self_ignored,
-            "pass": bool(votes) and unanimous and disagree == 0}
+            "agree": agree, "disagree": disagree, "selfVotesIgnored": self_ignored, "crossExam": cross_exam,
+            "pass": passed}
 
 
 def ballot_legend(blind_key: dict[str, Any] | None, voter: str) -> str:
@@ -651,7 +654,7 @@ def cmd_panel_tally(args: argparse.Namespace) -> int:
             emit({"ok": False, "problems": ["--blind-key must hold the blind-key.json object"]})
             return EXIT_REFUSED
         blind_key = loaded
-    result: dict[str, Any] = panel_tally(plans, votes, blind_key)
+    result: dict[str, Any] = panel_tally(plans, votes, blind_key, not args.no_cross_exam)
     if result["ok"] and args.record:
         if args.round is None or args.round < 1:
             emit({"ok": False, "problems": ["--record needs --round N (1 or more)"]})
@@ -700,6 +703,8 @@ def build_parser() -> argparse.ArgumentParser:
     pt.add_argument("--blind-key", default=None)
     pt.add_argument("--record", default=None)
     pt.add_argument("--round", type=int, default=None)
+    pt.add_argument("--no-cross-exam", action="store_true",
+                    help="opt out of cross-exam: unanimous plans alone may pass (the default still requires cross-review votes)")
     sub.add_parser("archive").add_argument("--repo", required=True)
     b = sub.add_parser("backup")
     b.add_argument("--repo", required=True)
