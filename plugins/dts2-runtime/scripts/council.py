@@ -12,8 +12,9 @@ Subcommands print one JSON object each:
                  append the vote, every member's reasons, the decision and the head's brief to the harness record
   seats          --usable a,b,c [--config FILE] [--failed provider:model,...]
                  seat five council members across as many providers as possible, one model per seat
-  route          --ledger FILE [--votes V,V,V] [--decision APPROVE|FIX|STRIKE] [--allow-research]
-                 deterministic checks first: a red check means a fix round with zero votes and no approval
+  route          --ledger FILE [--votes V,V,V] [--decision APPROVE|FIX|STRIKE] [--allow-research] [--consecutive-approve-split]
+                 deterministic checks first: a red check means a fix round with zero votes and no approval; a 2-1 REJECT or a
+                 first 2-1 APPROVE is a fix round, and only a second consecutive 2-1 APPROVE (the flag) escalates
   blind          --proposals DIR --out DIR --voters a,b,c --seed S [--ledger FILE] [--authors a,b]
                  strip author identity from proposals and shuffle option order per voter; the seed and each voter's
                  option order go to the ledger
@@ -133,7 +134,9 @@ def round_outcomes(votes_dir: Path) -> list[dict[str, Any]]:
     for held in rounds.values():
         approve: int = held["votes"].count("APPROVE")
         held["complete"] = len(held["seats"]) >= PANEL_SEATS
-        held["passed"] = held["complete"] and (approve == len(held["votes"]) or held["tiebreak"] == "APPROVE")
+        # A tiebreak APPROVE passes only a round that split 2-1 APPROVE; a 1-2 or 0-3 round is never passed by a tiebreak.
+        tiebreak_passes: bool = held["tiebreak"] == "APPROVE" and approve == PANEL_SEATS - 1 and len(held["votes"]) == PANEL_SEATS
+        held["passed"] = held["complete"] and (approve == len(held["votes"]) or tiebreak_passes)
     return list(rounds.values())
 
 
@@ -257,6 +260,12 @@ def check_decision(path: Path, tally_result: dict[str, Any], entries: int, red: 
         problems.append(f"{decision} needs at least one item under '{heading}'")
     if decision == RESEARCH_DECISION and not mdparse.section(path.read_text(encoding="utf-8"), RESEARCH_BRIEF):
         problems.append(f"RESEARCH needs a non-empty '{RESEARCH_BRIEF}' listing the open questions")
+    if tally_result.get("ok") is False:
+        problems.append(f"the tally is not ok ({'; '.join(str(p) for p in tally_result.get('problems') or []) or 'invalid vote record'}); "
+                        "no decision passes on a broken tally")
+    if decision == "APPROVE" and tally_result.get("majority") == "REJECT":
+        # A reject majority is never overridden: a 0-5 unanimous REJECT has empty dissenters, and empty dissenters are not a free pass.
+        problems.append("APPROVE refused: the council majority is REJECT; a vote cannot override a rejecting council")
     if decision == "APPROVE" and red:
         problems.append(f"APPROVE over red deterministic checks ({', '.join(red)}); a vote cannot override a red check")
     elif decision == "APPROVE" and gate is not None and not gate.get("votes_allowed"):
@@ -265,8 +274,11 @@ def check_decision(path: Path, tally_result: dict[str, Any], entries: int, red: 
 
 
 def route(records: list[dict[str, Any]], votes: list[str], decision: str | None, head: str | None = None,
-          allow_research: bool = False) -> dict[str, Any]:
-    """Where a step goes next. Red or missing checks come first: zero votes, and no head approval over them."""
+          allow_research: bool = False, consecutive_approve_split: bool = False) -> dict[str, Any]:
+    """Where a step goes next. Red or missing checks come first: zero votes, and no head approval over them.
+
+    Split votes: a 2-1 REJECT is always a fix round (a reject majority never escalates or goes to tiebreak); a first
+    2-1 APPROVE is a fix round too; only a second consecutive 2-1 APPROVE (`consecutive_approve_split`) escalates."""
     if decision == RESEARCH_DECISION:
         # ask-expert runs have no build checks to be red; RESEARCH is admitted only with the flag.
         if not allow_research:
@@ -284,11 +296,20 @@ def route(records: list[dict[str, Any]], votes: list[str], decision: str | None,
     valid: list[str] = [v for v in votes if v in ("APPROVE", "REJECT")]
     if len(valid) != PANEL_SEATS:
         return {"ok": False, "action": "revote", "votes": 0, "red": [], "reason": f"need {PANEL_SEATS} valid votes, got {len(valid)}"}
-    if all(v == "APPROVE" for v in valid):
+    approve: int = valid.count("APPROVE")
+    if approve == PANEL_SEATS:
         return {"ok": True, "action": "pass", "votes": 0, "red": [], "reason": "unanimous approve; no council"}
-    if all(v == "REJECT" for v in valid):
+    if approve == 0:
         return {"ok": True, "action": "fix", "votes": 0, "red": [], "reason": "unanimous reject; fix round, no council"}
-    return {"ok": True, "action": "escalate", "votes": 0, "red": [], "reason": "split vote; escalate (tiebreak, then council per `eligible`)"}
+    if approve < PANEL_SEATS - 1:
+        return {"ok": True, "action": "fix", "votes": 0, "red": [],
+                "reason": "2-1 REJECT; a reject majority goes to a fix round, never to tiebreak or council"}
+    # a 2-1 APPROVE split: fix on the first occurrence, escalate only on a second consecutive one
+    if consecutive_approve_split:
+        return {"ok": True, "action": "escalate", "votes": 0, "red": [],
+                "reason": "second consecutive 2-1 APPROVE; escalate (tiebreak, then council per `eligible`)"}
+    return {"ok": True, "action": "fix", "votes": 0, "red": [],
+            "reason": "first 2-1 APPROVE; fix round first, escalation only on a second consecutive 2-1 APPROVE"}
 
 
 AUTHOR_LINE: Final[re.Pattern[str]] = re.compile(r"^\s*(?:\*\*)?(?:author|model|provider|written by|by)(?:\*\*)?\s*:.*$", re.IGNORECASE | re.MULTILINE)
@@ -640,6 +661,8 @@ def main() -> int:
     r.add_argument("--head", default=None, help="commit SHA; checks recorded on another commit count as missing")
     r.add_argument("--votes", default="")
     r.add_argument("--decision", default=None, choices=["APPROVE", "FIX", "STRIKE", RESEARCH_DECISION])
+    r.add_argument("--consecutive-approve-split", action="store_true",
+                   help="this 2-1 APPROVE is the second consecutive one: route escalates instead of fixing")
     r.add_argument("--allow-research", action="store_true", help="ask-expert runs only: admit --decision RESEARCH (route -> research)")
     b = sub.add_parser("blind")
     b.add_argument("--proposals", required=True)
@@ -717,7 +740,7 @@ def main() -> int:
         result = write_ledger(Path(args.ballots_dir), tally_json, Path(args.decision), args.step, args.stamp, Path(args.out), args.attempt)
     elif args.cmd == "route":
         result = route(read_ledger(Path(args.ledger)), [v.strip() for v in args.votes.split(",") if v.strip()], args.decision, args.head,
-                       args.allow_research)
+                       args.allow_research, args.consecutive_approve_split)
     elif args.cmd == "blind":
         result = blind_ballots(Path(args.proposals), Path(args.out), [v.strip() for v in args.voters.split(",") if v.strip()],
                                args.seed, Path(args.ledger) if args.ledger else None,

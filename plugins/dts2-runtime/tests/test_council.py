@@ -3,12 +3,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import unittest
 from pathlib import Path
 from typing import Any, Final
 
 from helpers import PLUGIN_ROOT, make_tmp_home, run_script
 from test_text_contracts import TextContractMixin
+
+SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import contracts  # noqa: E402
+import council  # noqa: E402
 
 SKILL: Final[Path] = PLUGIN_ROOT / "skills" / "autopilot"
 BRIEF: Final[str] = "\n## Dissent brief\nRound 2 showed the race in queue.ts; add a lock.\n"
@@ -303,6 +311,97 @@ class DecisionTest(unittest.TestCase):
         result = decision(record("APPROVE").replace("DECISION: APPROVE", "Looks good to me"), self.DISSENTERS)
         self.assertFalse(result["ok"])
         self.assertIsNone(result["decision"])
+
+
+GREEN_RECORDS: Final[list[dict[str, Any]]] = [
+    {"kind": "check", "name": n, "status": "pass", "duration_ms": 1, "log_path": "x"}
+    for n in ("test", "typecheck", "lint", "secret-scan", "scope-check")
+]
+
+
+class RouteSplitTests(unittest.TestCase):
+    """PR 2 split-vote routing: a 2-1 REJECT is always a fix round (never escalate or tiebreak on a reject majority);
+    a first 2-1 APPROVE is a fix round too; only a second consecutive 2-1 APPROVE escalates."""
+
+    def route(self, votes: list[str], consecutive: bool = False) -> dict[str, Any]:
+        return council.route(GREEN_RECORDS, votes, None, consecutive_approve_split=consecutive)
+
+    def test_2_1_reject_is_a_fix_round(self) -> None:
+        out = self.route(["APPROVE", "REJECT", "REJECT"])
+        self.assertEqual(out["action"], "fix")
+        self.assertIn("REJECT", out["reason"])
+
+    def test_2_1_reject_never_escalates_even_when_flagged_consecutive(self) -> None:
+        self.assertEqual(self.route(["APPROVE", "REJECT", "REJECT"], consecutive=True)["action"], "fix")
+
+    def test_first_2_1_approve_is_a_fix_round(self) -> None:
+        self.assertEqual(self.route(["APPROVE", "APPROVE", "REJECT"])["action"], "fix")
+
+    def test_second_consecutive_2_1_approve_escalates(self) -> None:
+        self.assertEqual(self.route(["APPROVE", "APPROVE", "REJECT"], consecutive=True)["action"], "escalate")
+
+    def test_unanimous_approve_passes_and_unanimous_reject_fixes(self) -> None:
+        self.assertEqual(self.route(["APPROVE", "APPROVE", "APPROVE"])["action"], "pass")
+        self.assertEqual(self.route(["REJECT", "REJECT", "REJECT"])["action"], "fix")
+
+
+class TiebreakRoundTests(unittest.TestCase):
+    """PR 2: a tiebreak APPROVE passes only a round that split 2-1 APPROVE; a 1-2 or 0-3 round is never passed by it."""
+
+    def test_tiebreak_approve_does_not_pass_a_1_2_round(self) -> None:
+        h = History()
+        h.round("build", 1, ("APPROVE", "REJECT", "REJECT"), tiebreak="VOTE: APPROVE\nship it")
+        result = h.eligible()
+        self.assertFalse(result["eligible"])
+        self.assertFalse(result["rounds"][0]["passed"])
+        self.assertEqual(result["failedRounds"], 1)
+
+    def test_tiebreak_approve_does_not_pass_a_0_3_round(self) -> None:
+        h = History()
+        h.round("plan", 1, ("REJECT", "REJECT", "REJECT"), tiebreak="VOTE: APPROVE\nship it")
+        self.assertFalse(h.eligible()["rounds"][0]["passed"])
+
+    def test_tiebreak_approve_still_passes_a_2_1_approve_round(self) -> None:
+        h = History()
+        h.round("build", 1, ONE_DISSENT, tiebreak="VOTE: APPROVE\nship it")
+        self.assertTrue(h.eligible()["rounds"][0]["passed"])
+
+
+class MajorityGateTests(unittest.TestCase):
+    """PR 2: check_decision refuses DECISION: APPROVE whenever the council majority is REJECT (a 0-5 unanimous REJECT
+    has empty dissenters, and empty dissenters are not a free pass), and whenever the tally itself is not ok."""
+
+    def check(self, tally_fields: dict[str, Any]) -> dict[str, Any]:
+        folder: Path = make_tmp_home()
+        record_path: Path = write(folder, "council.md", record("APPROVE"))
+        tally_file: Path = write(folder, "tally.json", json.dumps(tally_fields))
+        return run_script("council.py", "check-decision", str(record_path), "--tally", str(tally_file), "--entries", "12")
+
+    def test_approve_refused_on_a_unanimous_reject_majority_with_empty_dissenters(self) -> None:
+        out = self.check({"ok": True, "approve": 0, "reject": 5, "majority": "REJECT", "dissenters": []})
+        self.assertFalse(out["ok"])
+        self.assertTrue(any("REJECT" in p for p in out["problems"]), out["problems"])
+
+    def test_approve_refused_on_a_reject_majority_with_dissenters(self) -> None:
+        out = self.check({"ok": True, "approve": 2, "reject": 3, "majority": "REJECT", "dissenters": ["grok", "opus-security"]})
+        self.assertFalse(out["ok"])
+        self.assertTrue(any("majority" in p and "REJECT" in p for p in out["problems"]), out["problems"])
+
+    def test_approve_refused_when_the_tally_is_not_ok(self) -> None:
+        out = self.check({"ok": False, "approve": 3, "reject": 2, "majority": "APPROVE", "dissenters": ["grok", "opus-security"],
+                          "problems": ["need 5 valid ballots, got 4"]})
+        self.assertFalse(out["ok"])
+        self.assertTrue(any("tally" in p for p in out["problems"]), out["problems"])
+
+    def test_approve_still_passes_on_an_ok_approve_majority(self) -> None:
+        out = self.check({"ok": True, "approve": 3, "reject": 2, "majority": "APPROVE", "dissenters": ["grok", "opus-security"]})
+        self.assertTrue(out["ok"], out["problems"])
+
+
+class EntryKindTests(unittest.TestCase):
+    def test_risk_entries_are_recognized(self) -> None:
+        parsed = contracts.parse_entry_name("03-risk-r2-muse.md")
+        self.assertEqual(parsed, contracts.VoteEntry(3, "risk", 2, "muse"))
 
 
 class LedgerTest(unittest.TestCase):

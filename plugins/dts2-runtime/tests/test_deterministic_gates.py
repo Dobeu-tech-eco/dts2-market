@@ -171,8 +171,17 @@ class RouteTests(unittest.TestCase):
     def test_unanimous_green_needs_no_council(self) -> None:
         self.assertEqual(self.route("pass", "--votes", "APPROVE,APPROVE,APPROVE")["action"], "pass")
 
-    def test_split_escalates(self) -> None:
-        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,APPROVE")["action"], "escalate")
+    def test_first_2_1_approve_is_a_fix_round_not_an_escalation(self) -> None:
+        # PR 2: only a second consecutive 2-1 APPROVE escalates; a first one goes to a fix round
+        # (this test used to expect "escalate" for any split, the old broken behavior).
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,APPROVE")["action"], "fix")
+
+    def test_2_1_reject_is_a_fix_round_never_an_escalation(self) -> None:
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,REJECT")["action"], "fix")
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,REJECT", "--consecutive-approve-split")["action"], "fix")
+
+    def test_second_consecutive_2_1_approve_escalates(self) -> None:
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,APPROVE,REJECT", "--consecutive-approve-split")["action"], "escalate")
 
     def test_unanimous_reject_is_a_fix_round_not_council(self) -> None:
         self.assertEqual(self.route("pass", "--votes", "REJECT,REJECT,REJECT")["action"], "fix")

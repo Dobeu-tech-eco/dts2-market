@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from typing import Any, Final
 
-from helpers import PLUGIN_ROOT, grant_sandbox_fallback
+from helpers import PLUGIN_ROOT, grant_sandbox_fallback, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 LANES: Final[Path] = SCRIPTS / "lanes.py"
@@ -723,6 +723,7 @@ class MergeOrderTests(SupervisorBase):
                                  encoding="utf-8")
         for lane_id in "abc":
             (self.runs / lane_id).mkdir(exist_ok=True)
+            install_approval(self.runs.parent, STAMP, lane_id, "deadbeef", "cafe1234", self.repo)  # PR 2 approval gate
 
     def phase(self, lane_id: str, phase: str) -> None:
         (self.runs / lane_id / "status.json").write_text(json.dumps({"lane": lane_id, "status": phase}))
