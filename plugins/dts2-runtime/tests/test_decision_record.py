@@ -198,6 +198,15 @@ class CliTests(unittest.TestCase):
                          "--cwd", str(root), "--require-unanimous")
         self.assertEqual((code, out["ok"]), (0, True))
 
+    def test_verify_ballot_kind_blocks_plan_replay_and_short_sha(self) -> None:
+        plan_rec: dict[str, Any] = make_record(ballot_kind="plan")
+        out = decision_record.verify(plan_rec, run=STAMP, step="a", head_sha=HEAD, base_sha=BASE,
+                                     policy_hash="b" * 64, ballot_kind=("build", "risk"))
+        self.assertFalse(out["ok"])
+        self.assertTrue(any("ballot_kind" in p for p in out["problems"]), out["problems"])
+        short_sha = decision_record.validate(make_record(head_sha="abc"))
+        self.assertFalse(bool(short_sha))
+
 
 if __name__ == "__main__":
     unittest.main()
