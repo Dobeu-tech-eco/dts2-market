@@ -39,7 +39,7 @@ RECORD_VERSION: Final[int] = 1
 BALLOT_KINDS: Final[tuple[str, ...]] = ("plan", "build", "risk")
 VERDICTS: Final[tuple[str, ...]] = ("APPROVE", "REJECT")
 PANEL_SEATS: Final[int] = 3
-SHA_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{3,64}$")
+SHA_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{7,64}$")
 HASH_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
 NAME_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 SEAT_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -172,9 +172,10 @@ def load(path: Path) -> DecisionRecord | Invalid:
 
 
 def verify(data: Any, *, run: str, step: str, head_sha: str, base_sha: str, policy_hash: str,
-           require_unanimous: bool = False) -> dict[str, Any]:
-    """Ok only when the record is valid and matches every binding field. `require_unanimous` adds the hard-coded 3-0
-    APPROVE panel the default branch and `merge.deploys_production` demand."""
+           ballot_kind: str | tuple[str, ...] | None = None, require_unanimous: bool = False) -> dict[str, Any]:
+    """Ok only when the record is valid and matches every binding field. `ballot_kind` (a single kind or tuple of
+    allowed kinds) prevents e.g. a `plan` record from replaying for a `build`/`risk` grant. `require_unanimous` adds
+    the hard-coded 3-0 APPROVE panel the default branch and `merge.deploys_production` demand."""
     parsed = validate(data)
     problems: list[str] = list(parsed.reasons) if isinstance(parsed, Invalid) else []
     record: DecisionRecord | None = None if isinstance(parsed, Invalid) else parsed
@@ -184,6 +185,10 @@ def verify(data: Any, *, run: str, step: str, head_sha: str, base_sha: str, poli
         for field, (label, wanted) in expected.items():
             if str(getattr(record, field)) != str(wanted):
                 problems.append(f"{label} mismatch: record has {getattr(record, field)!r}, grant wants {wanted!r}")
+        if ballot_kind is not None:
+            allowed: tuple[str, ...] = (ballot_kind,) if isinstance(ballot_kind, str) else tuple(ballot_kind)
+            if record.ballot_kind not in allowed:
+                problems.append(f"ballot_kind mismatch: record has {record.ballot_kind!r}, grant wants {' or '.join(allowed)}")
         if require_unanimous and not is_unanimous_approve(record):
             problems.append(f"requires a hard-coded {PANEL_SEATS}-0 APPROVE panel, got "
                             f"{'-'.join(v.vote for v in record.panel_votes)}")
@@ -191,14 +196,14 @@ def verify(data: Any, *, run: str, step: str, head_sha: str, base_sha: str, poli
 
 
 def verify_path(path: Path, *, run: str, step: str, head_sha: str, base_sha: str, policy_hash: str,
-                require_unanimous: bool = False) -> dict[str, Any]:
+                ballot_kind: str | tuple[str, ...] | None = None, require_unanimous: bool = False) -> dict[str, Any]:
     """verify over the record file at `path`; a missing or unreadable file is a refusal, never a pass."""
     try:
         data: Any = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return {"ok": False, "problems": [f"cannot read {path}: {exc}"], "record": None}
     return verify(data, run=run, step=step, head_sha=head_sha, base_sha=base_sha,
-                  policy_hash=policy_hash, require_unanimous=require_unanimous)
+                  policy_hash=policy_hash, ballot_kind=ballot_kind, require_unanimous=require_unanimous)
 
 
 def record_path(runs_dir: Path | str, stamp: str, step: str) -> Path:
@@ -242,6 +247,8 @@ def main() -> int:
     vf.add_argument("--base-sha", required=True)
     vf.add_argument("--policy-hash", default=None)
     vf.add_argument("--cwd", default=".")
+    vf.add_argument("--ballot-kind", default=None, choices=list(BALLOT_KINDS),
+                    help="require this exact ballot_kind (plan|build|risk)")
     vf.add_argument("--require-unanimous", action="store_true", help="also require a hard-coded 3-0 APPROVE panel")
     args = parser.parse_args()
 
@@ -267,7 +274,7 @@ def main() -> int:
         return 0
 
     result = verify_path(Path(args.file), run=args.run, step=args.step, head_sha=args.head_sha, base_sha=args.base_sha,
-                         policy_hash=hash_value, require_unanimous=args.require_unanimous)
+                         policy_hash=hash_value, ballot_kind=args.ballot_kind, require_unanimous=args.require_unanimous)
     printable: dict[str, Any] = {"ok": result["ok"], "problems": result["problems"]}
     if result["record"] is not None:
         printable["record"] = create_record(run=result["record"].run, step=result["record"].step,

@@ -262,17 +262,30 @@ def deploys_production(cwd: Path) -> bool:
     return miniyaml.get_bool(miniyaml.parse(path.read_text(encoding="utf-8")), "merge.deploys_production", False)
 
 
+def _read_pattern_list(value: Any) -> tuple[list[str], bool]:
+    """(patterns, unreadable): present non-list values fail closed instead of silently collapsing to []."""
+    if value is None or value == "":
+        return [], False
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return [item for item in value if item], False
+    return [], True
+
+
 def protected_patterns(cwd: Path) -> tuple[list[str], bool]:
-    """The `do_not_touch` and `sensitive_paths` globs of .harness/config.yaml, and whether `do_not_touch` has a value
-    this parser cannot read (then the diff check fails closed). Neither list is a council trigger."""
+    """The `do_not_touch`, top-level `sensitive_paths`, and nested `decision.sensitive_paths` globs of
+    .harness/config.yaml, and whether any of them has a value this parser cannot read (then the diff check fails
+    closed). Neither list is a council trigger."""
     path: Path = cwd / CONFIG_REL
     if not path.is_file():
         return [], False
     data: dict[str, Any] = miniyaml.parse(path.read_text(encoding="utf-8"))
-    listed: Any = data.get("do_not_touch")
-    forbidden: list[str] = [item for item in listed if isinstance(item, str)] if isinstance(listed, list) else []
-    unreadable: bool = isinstance(listed, dict) or (isinstance(listed, str) and bool(listed))
-    return [*forbidden, *miniyaml.get_list(data, "sensitive_paths")], unreadable
+    patterns: list[str] = []
+    unreadable: bool = False
+    for raw in (data.get("do_not_touch"), data.get("sensitive_paths"), miniyaml.get(data, "decision.sensitive_paths")):
+        items, bad = _read_pattern_list(raw)
+        patterns.extend(items)
+        unreadable = unreadable or bad
+    return patterns, unreadable
 
 
 def protected_diff_hits(cwd: Path, base: str, head: str) -> list[str] | None:
@@ -306,6 +319,7 @@ def approval_gate_refusal(runs_dir: Path, stamp: str, step: str, head: str, base
     record_file: Path = decision_record.record_path(runs_dir, stamp, step)
     verified: dict[str, Any] = decision_record.verify_path(
         record_file, run=stamp, step=step, head_sha=head, base_sha=base, policy_hash=policy,
+        ballot_kind=("build", "risk"),
         require_unanimous=target_is_default or deploys_production(cwd))
     if not verified["ok"]:
         return (f"no valid decision record at {record_file} for run {stamp}, step {step}, head {head[:12]}, "
