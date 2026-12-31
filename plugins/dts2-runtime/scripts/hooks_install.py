@@ -150,6 +150,11 @@ class InstallError(Exception):
 
 
 def load_source(path: Path = HOOKS_JSON) -> dict[str, list[dict[str, Any]]]:
+    if not path.is_file():
+        raise InstallError(
+            f"hook manifest not found at {path}; hooks_install.py requires the full Claude runtime "
+            "(hooks/hooks.json). The Antigravity surface loads its own hooks from root hooks.json."
+        )
     data = json.loads(path.read_text(encoding="utf-8"))
     hooks = data.get("hooks", {}) if isinstance(data, dict) else {}
     return {event: groups for event, groups in hooks.items() if isinstance(groups, list)}
@@ -447,7 +452,13 @@ def main(argv: list[str] | None = None) -> int:
     names = list(AGENTS) if args.agent == ALL else [args.agent]
     results: list[dict[str, Any]] = []
     status = 0
-    source = load_source()
+    try:
+        source = load_source()
+    except InstallError as exc:
+        for name in names:
+            results.append({"agent": name, "action": "error", "error": str(exc), "wrote": False})
+        print(json.dumps({"results": results}, indent=2, ensure_ascii=False))
+        return 1
     for name in names:
         try:
             results.append(run_agent(name, repo, home, args.user, args.dry_run, args.uninstall, source))

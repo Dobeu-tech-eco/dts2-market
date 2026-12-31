@@ -2,6 +2,16 @@
 
 These rules are loaded by the Antigravity `dh` plugin. They mirror the harness discipline enforced in `dts2-market`.
 
+## For people
+
+You do not need to edit this page. Antigravity loads these rules automatically when the `dh` plugin is installed so every session follows the harness discipline. To get started, see `README.md` or run `/dh:onboard`.
+
+## For agents
+
+- Follow every rule in **Core discipline** below during Antigravity runs.
+- This file (`plugins/dts2-agy/rules/AGENTS.md`) is generated from `plugins/dts2-runtime/scripts/agy_surface.py`. Never edit it by hand; edit the generator and run `python3 plugins/dts2-runtime/scripts/agy_surface.py`.
+- Guarded by `python3 plugins/dts2-runtime/scripts/agy_surface.py --check` and `plugins/dts2-runtime/tests/test_agy_surface.py`.
+
 ## Core discipline
 
 1. **Define done before planning.** Read the repository's `.harness/handoff/latest.md` first, then `.harness/discipline.md` and `.harness/end-state.md` when present.

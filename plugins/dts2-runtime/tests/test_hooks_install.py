@@ -197,7 +197,7 @@ class HooksInstallTests(unittest.TestCase):
 
     def test_antigravity_user_path(self) -> None:
         out = run_json(*self.args("antigravity", "--user"))["results"][0]
-        self.assertEqual(Path(out["path"]), self.home / ".gemini" / "config" / "hooks.json")
+        self.assertEqual(Path(out["path"]).resolve(), (self.home / ".gemini" / "config" / "hooks.json").resolve())
         self.assertTrue(Path(out["path"]).is_file())
 
     def test_muse_user_scope_is_a_block_in_settings_json(self) -> None:
