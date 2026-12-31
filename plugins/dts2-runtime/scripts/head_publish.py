@@ -280,6 +280,19 @@ def merge_pr_async(repo: Path, pr: str, head: str, runner: Runner = run_tool) ->
     return False, f"async merge enqueued but PR {pr} state is {last_state or 'unknown'}"
 
 
+def open_downstack_prs(repo: Path, base: str, runner: Runner = run_tool) -> list[int] | None:
+    """Open PR numbers whose head branch is `base` (downstack PRs that merge-async would also merge). None when unreadable."""
+    code, out = gh(repo, "pr", "list", "--head", base, "--state", "open", "--json", "number,state", runner=runner)
+    rows: Any = json_of(out) if code == 0 else None
+    if not isinstance(rows, list):
+        return None
+    numbers: list[int] = []
+    for row in rows:
+        if isinstance(row, dict) and str(row.get("state", STATE_OPEN)).upper() == STATE_OPEN and row.get("number") is not None:
+            numbers.append(int(row["number"]))
+    return numbers
+
+
 def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None = None, production: bool | None = None,
              runner: Runner = run_tool) -> dict[str, Any]:
     """Merge after the verifier passed and every precondition holds. Anything else returns the reasons and merges nothing."""
@@ -305,6 +318,16 @@ def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None 
         return {"ok": False, "merged": False, "blockers": blockers}
     code, out = gh(repo, *args, runner=runner)
     if code != 0 and is_stacked_async_error(out):
+        base_branch: str = str(facts["base"])
+        downstack: list[int] | None = open_downstack_prs(repo, base_branch, runner=runner)
+        if downstack is None:
+            return {"ok": False, "merged": False, "merge_async": False,
+                    "blockers": [f"cannot verify open downstack PRs for base {base_branch}; refusing merge-async fallback"],
+                    "walkthrough_read_only": prod, "walkthrough_env": walkthrough_env(prod)}
+        if downstack:
+            return {"ok": False, "merged": False, "merge_async": False,
+                    "blockers": [f"open downstack PR(s) {downstack} on base {base_branch}; refusing merge-async fallback"],
+                    "walkthrough_read_only": prod, "walkthrough_env": walkthrough_env(prod)}
         async_ok, async_err = merge_pr_async(repo, pr, str(facts["head"]), runner=runner)
         return {"ok": async_ok, "merged": async_ok, "merge_async": True,
                 "blockers": [] if async_ok else [async_err],

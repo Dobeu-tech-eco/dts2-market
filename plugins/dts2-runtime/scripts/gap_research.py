@@ -456,6 +456,8 @@ def pass_findings(end_state: str, roadmap_view: str | None) -> list[tuple[str, s
         lines: list[str] = text.splitlines()
         found += owner_findings(lines) + line_findings(lines)
     found += section_findings(end_state)
+    for text in fragile_line_count_criteria(end_state):
+        found.append(("assumption", PASS_LANE, f"{text} pins a fragile line count; state a behavioral invariant instead"))
     seen: set[tuple[str, str]] = set()
     unique: list[tuple[str, str, str]] = []
     for item in found:

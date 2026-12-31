@@ -45,6 +45,8 @@ class StackedAsyncMergeTests(unittest.TestCase):
                 view_calls["state"] += 1
                 state = "OPEN" if view_calls["state"] == 1 else "MERGED"
                 return 0, json.dumps({"state": state})
+            if "pr list --head dev --state open" in joined:
+                return 0, "[]"
             if "pr merge 17" in joined:
                 return 1, "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API"
             if "pulls/17/merge-async" in joined:
@@ -77,6 +79,47 @@ class StackedAsyncMergeTests(unittest.TestCase):
         self.assertFalse(result["merged"])
         self.assertFalse(any("merge-async" in " ".join(c) for c in self.calls))
 
+    def test_refuses_merge_async_when_open_downstack_pr_exists(self) -> None:
+        def runner(argv: list[str], cwd: Path) -> tuple[int, str]:
+            self.calls.append(argv)
+            joined = " ".join(argv)
+            if "pr view 17 --json baseRefName" in joined:
+                return 0, json.dumps({
+                    "baseRefName": "lane/base-pr",
+                    "headRefOid": "abc1234567890",
+                    "reviewDecision": None,
+                    "statusCheckRollup": [{"conclusion": "SUCCESS"}],
+                })
+            if "pr merge 17" in joined:
+                return 1, "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API"
+            if "pr list --head lane/base-pr --state open" in joined:
+                return 0, json.dumps([{"number": 16, "state": "OPEN"}])
+            return 1, ""
+
+        result = head_publish.merge_pr(self.repo, "17", True, "main", False, runner)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["merged"])
+        self.assertIn("open downstack PR(s) [16]", result["blockers"][0])
+        self.assertFalse(any("merge-async" in " ".join(c) for c in self.calls))
+
+    def test_refuses_merge_async_when_downstack_check_unreadable(self) -> None:
+        def runner(argv: list[str], cwd: Path) -> tuple[int, str]:
+            self.calls.append(argv)
+            joined = " ".join(argv)
+            if "pr view 17 --json baseRefName" in joined:
+                return 0, self._base_view()
+            if "pr merge 17" in joined:
+                return 1, "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API"
+            if "pr list --head dev --state open" in joined:
+                return 1, "network error"
+            return 1, ""
+
+        result = head_publish.merge_pr(self.repo, "17", True, "main", False, runner)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["merged"])
+        self.assertIn("cannot verify open downstack PRs", result["blockers"][0])
+        self.assertFalse(any("merge-async" in " ".join(c) for c in self.calls))
+
     def test_merge_async_fails_closed_when_pr_never_reaches_merged(self) -> None:
         def runner(argv: list[str], cwd: Path) -> tuple[int, str]:
             self.calls.append(argv)
@@ -85,6 +128,8 @@ class StackedAsyncMergeTests(unittest.TestCase):
                 return 0, self._base_view()
             if "pr view 17 --json state" in joined:
                 return 0, json.dumps({"state": "OPEN"})
+            if "pr list --head dev --state open" in joined:
+                return 0, "[]"
             if "pr merge 17" in joined:
                 return 1, "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API"
             if "pulls/17/merge-async" in joined:
@@ -143,6 +188,32 @@ class FragileLineCountCriteriaTests(unittest.TestCase):
 - [ ] route returns fix on a 2-1 REJECT
 """
         self.assertEqual(gap_research.fragile_line_count_criteria(end_state), [])
+
+    def test_gap_pass_records_and_blocks_on_fragile_line_count_criterion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            es = repo / ".harness" / "end-state.md"
+            es.parent.mkdir(parents=True)
+            es.write_text(
+                "# End state\n\n"
+                "## Sections\n"
+                "| # | section | serves component | owner | depends on | complexity | status |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| 1 | skill guard | skills | lead | - | normal | todo |\n\n"
+                "## Acceptance criteria\n\n"
+                "### skills\n"
+                "- [ ] foo.py stays at five lines\n",
+                encoding="utf-8",
+            )
+            result = gap_research.gap_pass(repo)
+            self.assertEqual(result["found"], 1)
+            self.assertEqual(len(result["open"]), 1)
+            self.assertEqual(result["counts"]["assumption"], 1)
+            rows = gap_research.read_rows(repo)
+            self.assertIn("fragile line count", rows[0]["text"])
+            self.assertIsNotNone(gap_research.lock_block(repo, result["key"]))
+            gap_research.resolve(repo, result["open"][0], "reworded to invariant")
+            self.assertIsNone(gap_research.lock_block(repo, result["key"]))
 
 
 if __name__ == "__main__":
