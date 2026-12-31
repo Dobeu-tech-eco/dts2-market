@@ -33,6 +33,7 @@ A project is set up when it has `.claude/dts2-harness.local.md`, `.harness/confi
 - A small cache for the end-of-turn checks, under `~/.dts2/cache/`.
 - If you use the feature: agent cooldowns, your Composio choice and tool list, lessons, your knowledge store, repository backups you ask for, your own agent profiles and their private folders, and copies of the plugin and your skills for other AI tools (under `~/.dts2/` and `~/.codex/`).
 - If you use the credit pool: `~/.dts2/credit-pools.json` (mode 0600, in a 0700 folder). It holds only pool balances and reservations in micro-USD, an expiry timestamp and a route name. It never holds a raw API key; keys stay where section 2 of `plugins/dts2-runtime/docs/API-AGENTS.md` puts them, and receipts record only where a key is kept, never its value.
+- If you install the Antigravity surface (`plugins/dts2-agy/`): a timestamp stamp file under `$PLUGIN_DATA` (or `~/.gemini/cache/dh-sync/`) for the 30-minute auto-sync interval, and a transient pending-notice file under `$PLUGIN_DATA/pending-notices/` (or `~/.gemini/cache/dh-hooks/pending-notices/`) cleared on the next model invocation.
 
 ### Elsewhere
 
@@ -57,6 +58,7 @@ Some commands, such as `/dh:fleet logs`, read Claude Code transcripts already on
 - **GitHub, when a merge is attempted or approved in chat.** In any project, the merge checks (and `merge-approval.sh` when you type `merge PR <n>` as a whole message) may look up the pull request and its head commit with your `gh` login, and record `owner/repo#<n>@<sha>:<base>` under `dts2_approvals.merge` in `.claude/settings.local.json` (`merge_from_chat: false` turns this off).
 - **GitHub, after a pull request is opened or edited** in a project you set up. The plugin reads it and adds a receipt to its description if there is none. It may also look up your organization's pull request template. It pushes a template change only if you set `pr_receipt_template_push: true`.
 - **GitHub and npm, during `/dh:run`.** It installs companion skills with `npx`. About once a day it checks for updates, and it can update this plugin and the plugins on your keep list.
+- **GitHub, on Antigravity `SessionStart` (Antigravity surface only).** When installed from a git clone, `scripts/auto_sync.py` runs `git pull --ff-only` against the plugin's git remote at most once every 30 minutes (controlled by `DH_AUTO_SYNC_INTERVAL`) and sends no prompt, repository, or user data.
 
 ### When you run commands
 

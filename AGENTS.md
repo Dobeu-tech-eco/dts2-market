@@ -19,11 +19,12 @@ A Claude Code plugin marketplace that carries one plugin: `dts2`, the harness. I
 | `plugins/dts2-runtime/` | The full harness: skills, roles, hooks, scripts, tests, docs. The source of truth. | Yes |
 | `plugins/dts2-harness/` | The instruction edition for the Claude plugin directory. Written by `plugins/dts2-runtime/scripts/directory_edition.py`. | No |
 | `.cursor/`, `.cursor-plugin/`, and under `plugins/dt-cursor/`: `.cursor-plugin/`, `skills/`, `commands/`, `rules/`, `templates/`, `assets/` | The Cursor surface. Written by `plugins/dts2-runtime/scripts/cursor_surface.py`. | No |
+| `plugins/dts2-agy/` | The Antigravity surface. Written by `plugins/dts2-runtime/scripts/agy_surface.py`. | No |
 | `plugins/dt-cursor/README.md`, `plugins/dt-cursor/SUBMISSION.md`, `plugins/dt-cursor/scripts/dt_gate.py` | The hand-written part of the Cursor package. | Yes |
 | `README.md`, `AGENTS.md`, `GLOSSARY.md`, `CHANGELOG.md`, `PRIVACY.md`, `LEGAL.md`, `skills-bundled/` | Marketplace-level pages. | Yes |
 | `.harness/` | `keep.yaml` (companion skills) and release records under `runs/`. | `keep.yaml`, yes |
 
-The marketplace lists only `dts2`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package takes the same version: `cursor_surface.py` reads it from the plugin manifest.
+The marketplace lists only `dh`, always sourced from `plugins/dts2-runtime`. The instruction edition carries the same version, and no plugin folder may be newer than the listing (`plugins/dts2-runtime/tests/test_marketplace_listing.py`). The Cursor package and the Antigravity surface take the same version: `cursor_surface.py` and `agy_surface.py` read it from the plugin manifest.
 
 How a change travels from the source to public `main`:
 
@@ -31,10 +32,12 @@ How a change travels from the source to public `main`:
 flowchart TD
     SRC["Source of truth<br/>plugins/dts2-runtime/"] -->|directory_edition.py| IE["Instruction edition<br/>plugins/dts2-harness/"]
     IE -->|cursor_surface.py| CS["Cursor surface<br/>.cursor/, .cursor-plugin/, plugins/dt-cursor/"]
+    SRC -->|agy_surface.py| AS["Antigravity surface<br/>plugins/dts2-agy/"]
     ROOT["Marketplace pages<br/>README, AGENTS, GLOSSARY, CHANGELOG"] --> BR
     SRC --> BR["Short-lived branch<br/>explicit paths staged"]
     IE --> BR
     CS --> BR
+    AS --> BR
     BR --> PR["Pull request<br/>template + change receipt"]
     PR --> CK{"CI checks<br/>test (3.12), lint, metadata, release-gate"}
     CK -->|fail| BR
@@ -47,12 +50,12 @@ flowchart TD
     classDef gate fill:#F4A261,stroke:#1A1A2E,color:#1A1A2E
     classDef door fill:#1A1A2E,stroke:#8B7FF0,stroke-width:2px,color:#FFF8F0
     class SRC,ROOT src
-    class IE,CS gen
+    class IE,CS,AS gen
     class CK,OK gate
     class MAIN door
 ```
 
-In words: you edit `plugins/dts2-runtime/`. `directory_edition.py` builds the instruction edition from it, and `cursor_surface.py` builds the Cursor files from that edition. Those files and the marketplace pages go on a short-lived branch, then into a pull request. A failed check or a missing owner approval sends the change back to the branch. A pass and an approval end in a merge commit on `main`, which is public.
+In words: you edit `plugins/dts2-runtime/`. `directory_edition.py` builds the instruction edition from it, `cursor_surface.py` builds the Cursor files from that edition, and `agy_surface.py` builds the Antigravity surface directly from `plugins/dts2-runtime/`. Those files and the marketplace pages go on a short-lived branch, then into a pull request. A failed check or a missing owner approval sends the change back to the branch. A pass and an approval end in a merge commit on `main`, which is public.
 
 Dashed boxes are generated: never edit them by hand.
 
@@ -61,6 +64,7 @@ After any change under `plugins/dts2-runtime/`, regenerate in this order, becaus
 ```
 python3 plugins/dts2-runtime/scripts/directory_edition.py
 python3 plugins/dts2-runtime/scripts/cursor_surface.py
+python3 plugins/dts2-runtime/scripts/agy_surface.py
 ```
 
 ### Checks to run before a commit
@@ -71,15 +75,16 @@ Run these from the repository root:
 pip install -r plugins/dts2-runtime/requirements-dev.txt
 (cd plugins/dts2-runtime && python3 -m pytest -n auto -q tests)
 ruff check plugins/dts2-runtime
-shellcheck -x plugins/dts2-runtime/hooks/*.sh install.sh
+shellcheck -x plugins/dts2-runtime/hooks/*.sh plugins/dts2-agy/scripts/bootstrap.sh install.sh
 python3 plugins/dts2-runtime/scripts/context-tax.py
 python3 plugins/dts2-runtime/scripts/directory_edition.py --check
 python3 plugins/dts2-runtime/scripts/cursor_surface.py --check
+python3 plugins/dts2-runtime/scripts/agy_surface.py --check
 ```
 
 | Change | Check that proves it |
 |---|---|
-| Anything under `plugins/dts2-runtime/` | the `pytest` and `ruff` lines, then both `--check` lines |
+| Anything under `plugins/dts2-runtime/` | the `pytest` and `ruff` lines, then all three `--check` lines |
 | A hook or `install.sh` | the `shellcheck` line and `pytest` |
 | A skill or role description | `context-tax.py` |
 | A root page, `llms.txt` or `LICENSE` | `pytest` |
@@ -92,7 +97,7 @@ CI (`.github/workflows/test.yml`) also runs `claude plugin validate --strict` on
 
 The plan format is a user-level rule, so it is not repeated here. In short: scan-friendly bullets, the files and the check for each step, Assumptions, and numbered Unresolved questions with a default. `plugins/dts2-runtime/scripts/claude-md-rules.py` writes the full rule into `~/.claude/CLAUDE.md`, and `/dh:machine-prep` step 7 offers it. In this repository, also:
 
-- A plan step that changes `plugins/dts2-runtime/` names both generator reruns (`directory_edition.py`, then `cursor_surface.py`) and the checks above as its verification.
+- A plan step that changes `plugins/dts2-runtime/` names all three generator reruns (`directory_edition.py`, `cursor_surface.py`, and `agy_surface.py`) and the checks above as its verification.
 - Name every one-way door. Here that includes a merge to `main`, which is public, and any commit that would carry private names into history that cannot be recalled.
 - Use the terms in [GLOSSARY.md](GLOSSARY.md) in code, plans, briefs and reviews. A new harness concept gets its row in the same change.
 - When a mistake or review comment recurs, add a deterministic check (a test, a ruff rule or a hook) instead of a new line on this page. Prose here is for judgement calls only; delete a line that changes nothing.

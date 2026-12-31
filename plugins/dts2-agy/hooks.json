@@ -1,0 +1,69 @@
+{
+  "dh-harness": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 -I ./hooks/agy_dispatch.py SessionStart || python -I ./hooks/agy_dispatch.py SessionStart",
+        "timeout": 20
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 -I ./hooks/agy_dispatch.py PreInvocation || python -I ./hooks/agy_dispatch.py PreInvocation",
+        "timeout": 25
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ./hooks/agy_dispatch.py PreToolUse || python -I ./hooks/agy_dispatch.py PreToolUse",
+            "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "view_file|write_to_file|replace_file_content|multi_replace_file_content|grep_search|find_by_name|list_dir|read_url_content|search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ./hooks/agy_dispatch.py PreToolUse || python -I ./hooks/agy_dispatch.py PreToolUse",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "invoke_subagent|send_message|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ./hooks/agy_dispatch.py PreToolUse || python -I ./hooks/agy_dispatch.py PreToolUse",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content|invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ./hooks/agy_dispatch.py PostToolUse || python -I ./hooks/agy_dispatch.py PostToolUse",
+            "timeout": 45
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -I ./hooks/agy_dispatch.py Stop || python -I ./hooks/agy_dispatch.py Stop",
+        "timeout": 35
+      }
+    ]
+  }
+}

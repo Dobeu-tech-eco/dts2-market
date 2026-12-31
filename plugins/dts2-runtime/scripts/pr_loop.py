@@ -180,6 +180,14 @@ def missing_changelog(repo: Path, changed: list[str], head: str) -> list[str]:
     return [f"runtime change with no CHANGELOG entry for version {version or '(unreadable)'}"]
 
 
+GENERATED_PREFIXES: Final[tuple[str, ...]] = (
+    "plugins/dts2-harness/",
+    "plugins/dts2-agy/",
+    "plugins/dt-cursor/",
+    ".cursor/",
+)
+
+
 def added_markers(repo: Path, base: str, head: str) -> list[str]:
     diff: str = git(repo, "diff", "-U0", f"{base}...{head}")
     found: list[str] = []
@@ -187,7 +195,13 @@ def added_markers(repo: Path, base: str, head: str) -> list[str]:
     for line in diff.splitlines():
         if line.startswith("+++ "):
             current = line[6:] if line.startswith("+++ b/") else ""
-        elif line.startswith("+") and current and not current.startswith(PLUGIN + "tests/") and MARKER.search(line):
+        elif (
+            line.startswith("+")
+            and current
+            and not current.startswith(PLUGIN + "tests/")
+            and not current.startswith(GENERATED_PREFIXES)
+            and MARKER.search(line)
+        ):
             found.append(f"marker line added in {current}: {line[1:].strip()[:100]}")
     return found
 

@@ -1,7 +1,7 @@
 {
   "name": "dh",
   "displayName": "DH",
-  "version": "8.0.0",
+  "version": "8.1.0",
   "description": "Instruction edition of the init-to-ship orchestrator. Skills and roles Claude follows with its own tools. The full harness, with hooks and scripts, installs from the GitHub marketplace dts2-market.",
   "author": {
     "name": "Dobeu Tech Solutions LLC",

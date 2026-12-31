@@ -5,7 +5,7 @@ commands:
   test: cd plugins/dts2-runtime && python3 -m pytest -q tests
   lint: ruff check plugins/dts2-runtime
   typecheck: cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py
-  build: python3 plugins/dts2-runtime/scripts/directory_edition.py --check && python3 plugins/dts2-runtime/scripts/cursor_surface.py --check
+  build: python3 plugins/dts2-runtime/scripts/directory_edition.py --check && python3 plugins/dts2-runtime/scripts/cursor_surface.py --check && python3 plugins/dts2-runtime/scripts/agy_surface.py --check
 paths:
   src: plugins/dts2-runtime
   tests: plugins/dts2-runtime/tests

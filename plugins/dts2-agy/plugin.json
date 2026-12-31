@@ -1,0 +1,24 @@
+{
+  "name": "dh",
+  "version": "8.1.0",
+  "displayName": "DTS2: Init to Ship Auto Agent Orchestrator (DH)",
+  "description": "Init-to-ship multi-agent orchestration harness for Antigravity: 30 /dh:* skills, 8 specialized dh-* subagents, cross-platform safety hooks (merge guard, policy gate, typed merge approvals, PR receipts, context guard), and runtime scripts.",
+  "author": {
+    "name": "Dobeu Tech Solutions LLC",
+    "url": "https://dobeu.net"
+  },
+  "license": "MIT",
+  "homepage": "https://dobeu.net",
+  "repository": "https://github.com/Dobeu-tech-eco/dts2-agy-plugin",
+  "logo": "assets/logo.svg",
+  "keywords": [
+    "agent-sdk",
+    "antigravity",
+    "dh",
+    "harness",
+    "monorepo",
+    "multi-agent",
+    "pipeline",
+    "wsl"
+  ]
+}

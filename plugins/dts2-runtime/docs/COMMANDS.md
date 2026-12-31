@@ -195,6 +195,8 @@ Invocation shown without the prefix `python3 -I "$CLAUDE_PLUGIN_ROOT/scripts/`; 
 | `usage-scan.py` | either | Count Skill, Agent and MCP tool uses in recent transcripts; read-only. | `usage-scan.py --claude-home C [--days N]` | none |
 | `walkthrough_fallback.py` | head | Playwright fallback for the post-merge walkthrough: host allowlist, no `file://`. | `walkthrough_fallback.py --out F --url U [--url U2] [--cwd D]` | walkthrough output |
 | `agent_events.py` | hook | Hook handlers: verifier stop gate, StopFailure and PermissionDenied action items. | `agent_events.py subagent-stop\|stop-failure\|permission-denied` | action items |
+| `agy_hooks.py` | hook | Antigravity lifecycle hook dispatcher emitting strict camelCase protojson with exit-0 invariant. | `agy_hooks.py SessionStart\|PreInvocation\|PreToolUse\|PostToolUse\|Stop` | pending-notice cache, handoff, approvals |
+| `agy_surface.py` | maintainer | Generate or verify the Antigravity surface under `plugins/dts2-agy/`. | `agy_surface.py [--check]` | `plugins/dts2-agy/` |
 
 Also outside `scripts/`: `sdk/dts2-run.py <task> [--repo R] [--yes] [--api-key-env V] [--second-opinion none|codex|gemini] [--ship] [--live-only]` (headless pipeline, run by the `sdk` skill) and `evals/run.py [--fixture F] [--baseline B] [--results-dir D] [--update-baseline] [--runs N] [--arm-b-env VAR=VAL]` (smoke evals; by hand). The root `Makefile` has `make test`, `make doctor`, `make check-version` and `make package`.
 
