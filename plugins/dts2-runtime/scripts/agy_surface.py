@@ -628,6 +628,8 @@ def render_tree() -> tuple[dict[str, bytes], set[str]]:
             rel = path.relative_to(RUNTIME).as_posix()
             if path.suffix == ".md":
                 put_text(rel, _rewrite_markdown(path.read_text(encoding=ENCODING)))
+            elif path.suffix in {".json", ".yaml", ".yml", ".toml", ".txt", ".sh", ".ps1", ".py"}:
+                put_text(rel, path.read_text(encoding=ENCODING))
             else:
                 files[rel] = path.read_bytes()
 
