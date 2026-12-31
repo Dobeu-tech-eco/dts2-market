@@ -30,6 +30,17 @@ _Released 2026-12-31_
 ### Added
 - T3 Code connector (`scripts/t3_connector.py`, `docs/T3-CONNECTOR.md`, `tests/test_t3_connector.py`): allows second opinions and panel votes from models reachable through a T3 Code connector after a live check, honoring owner roster limits, budgets, cooldowns, and concurrent file-locked seat requests (`t3_connector: auto` in `templates/dts2-harness.local.md`; `settings_cache.py` schema v4; `t3Models` on `profiles/agents/gemini.json`; `.harness/cache/t3-connector.json` documented in `PRIVACY.md`).
 
+## [7.8.1]
+
+_Released 2026-12-31_
+
+### Fixed
+- `tests/test_ask_expert.py`: resolve tempdir paths with `Path.resolve()` in `CleanupCase` backup tests so macOS `/var` → `/private/var` symlinks do not fail locally (`H-001`).
+- `scripts/head_publish.py`: surface `stderr` on non-zero tool exit in `run_tool`, and fall back to GitHub's `PUT repos/{owner}/{repo}/pulls/{pr}/merge-async` REST endpoint (`sha` pinned, `merge_method=merge`, `merge_action=direct_merge`, polled until `MERGED`, fail-closed otherwise) only after all merge gates pass and `gh pr merge` fails with GitHub's stacked-PR async-merge error (`H-002`).
+
+### Added
+- `scripts/gap_research.py` (`fragile_line_count_criteria`) and `skills/setup/phase-1-interview-b.md`: prefer behavioral invariants over fragile line counts in acceptance criteria (`H-003`).
+
 ## [7.8.0]
 
 _Released 2026-12-31_

@@ -6,6 +6,12 @@ The plugin's full release history lives in [plugins/dts2-runtime/CHANGELOG.md](p
 
 ## Unreleased
 
+## [7.8.1]
+
+_Released 2026-12-31_
+
+Harness evolution (`H-001`–`H-003`): macOS tempdir symlink fix in `test_ask_expert.py`, stacked-PR `merge-async` fallback in `head_publish.py` (with `sha` pinning and fail-closed `MERGED` verification), and behavioral-invariant acceptance-criteria guard (`gap_research.py` + `setup` interview). Full notes are in [plugins/dts2-runtime/CHANGELOG.md](plugins/dts2-runtime/CHANGELOG.md).
+
 ## [7.7.1]
 
 _Released 2026-12-31_

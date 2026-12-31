@@ -182,6 +182,7 @@ def make_plan(repo: Path, offers: list[dict[str, str | None]], usable: set[str],
     skipped: list[dict[str, str]] = []
     known: set[str] = set()
     agents: dict[str, dict[str, Any]] = candidates(repo)
+    usable_providers: set[str] = {roster.logical_provider(u) for u in usable}
     if only is not None and only not in agents:
         raise UsageError(f"'{only}' cannot hold a T3 seat; `wanted` lists the agents that can")
     for name, profile in agents.items():
@@ -190,7 +191,9 @@ def make_plan(repo: Path, offers: list[dict[str, str | None]], usable: set[str],
         if only not in (None, name):
             continue
         match: str | None = next((m for m in models if m in by_model), None)
-        reason: str | None = "already usable on this machine" if name in usable else owner_refusal(repo, name, profile)
+        reason: str | None = "already usable on this machine" if (
+            name in usable or roster.logical_provider(name) in usable_providers
+        ) else owner_refusal(repo, name, profile)
         if reason is None and match is None:
             reason = f"none of its models was offered (looked for {', '.join(models)})"
         if reason is not None:
@@ -271,6 +274,8 @@ def split_seats(repo: Path) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
             why = "check is out of date" if seat.get("live") is True else str(seat.get("reason", "unknown"))
         elif name in agents:
             why = owner_refusal(repo, name, agents[name])
+            if why is None and seat.get("model") not in models_for(agents[name]):
+                why = f"model {seat.get('model')} is no longer allowed by profile"
         if why is None:
             live[name] = seat
         else:
