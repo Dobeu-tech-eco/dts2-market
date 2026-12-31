@@ -12,6 +12,7 @@ from typing import Any, Final
 from helpers import PLUGIN_ROOT
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+import approvals  # noqa: E402
 import gap_research  # noqa: E402
 import roadmap  # noqa: E402
 
@@ -56,6 +57,13 @@ class GapResearchTest(unittest.TestCase):
 
     def add(self, kind: str, lane: str, text: str, why: str = "", needs: bool = False) -> dict[str, Any]:
         return gap_research.add(self.repo, kind, lane, text, why, "loop", needs)
+
+    def lock_roadmap(self, key: str | None = None) -> str:
+        locked: str = key or str(gap_research.scope_key(self.end_state()))
+        marker: Path = self.repo / approvals.MARKER_REL
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"dts2_approvals": {"roadmap": [locked]}}), encoding="utf-8")
+        return locked
 
     def test_add_assigns_ids_and_is_idempotent(self) -> None:
         first: dict[str, Any] = self.add("criterion", "web", "users can reset a password")
@@ -250,6 +258,52 @@ class GapResearchTest(unittest.TestCase):
         row: dict[str, Any] = self.add("section", "web", "search page")
         with self.assertRaises(gap_research.GapError):
             gap_research.resolve(self.repo, row["id"], "  ")
+
+    def test_apply_refuses_when_roadmap_is_locked(self) -> None:
+        self.add("criterion", "web", "users can sign out")
+        key: str = self.lock_roadmap()
+        self.assertTrue(roadmap.status(self.repo)["approved"])
+        before: bytes = (self.repo / ".harness" / "end-state.md").read_bytes()
+        with self.assertRaises(gap_research.GapError) as raised:
+            gap_research.apply(self.repo, "G-1")
+        self.assertIn("locked", str(raised.exception))
+        self.assertIn(key, str(raised.exception))
+        self.assertEqual((self.repo / ".harness" / "end-state.md").read_bytes(), before)
+        row: dict[str, Any] = gap_research.read_rows(self.repo)[0]
+        self.assertEqual(row["status"], gap_research.STATUS_PROPOSED)
+        self.assertNotIn("pending_key_after", row)
+
+    def test_apply_refuses_a_section_when_roadmap_is_locked(self) -> None:
+        self.add("section", "web", "password reset flow")
+        self.lock_roadmap()
+        before: bytes = (self.repo / ".harness" / "end-state.md").read_bytes()
+        with self.assertRaises(gap_research.GapError):
+            gap_research.apply(self.repo, "G-1")
+        self.assertEqual((self.repo / ".harness" / "end-state.md").read_bytes(), before)
+        self.assertEqual(gap_research.read_rows(self.repo)[0]["status"], gap_research.STATUS_PROPOSED)
+
+    def test_cli_apply_refuses_when_roadmap_is_locked(self) -> None:
+        self.add("criterion", "web", "users can sign out")
+        key: str = self.lock_roadmap()
+        before: bytes = (self.repo / ".harness" / "end-state.md").read_bytes()
+        result = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.repo), "apply", "G-1"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, gap_research.EXIT_FAILURE)
+        payload: dict[str, Any] = json.loads(result.stdout)
+        self.assertEqual(payload.get("ok"), False)
+        message: str = str(payload.get("error", "")) + str(payload.get("reason", ""))
+        self.assertIn("locked", message)
+        self.assertIn(key, message)
+        self.assertEqual((self.repo / ".harness" / "end-state.md").read_bytes(), before)
+        self.assertEqual(gap_research.read_rows(self.repo)[0]["status"], gap_research.STATUS_PROPOSED)
+
+    def test_apply_still_succeeds_when_roadmap_is_not_locked(self) -> None:
+        self.lock_roadmap("0" * 12)
+        self.assertFalse(roadmap.status(self.repo)["approved"])
+        self.add("criterion", "web", "users can sign out")
+        result: dict[str, Any] = gap_research.apply(self.repo, "G-1")
+        self.assertEqual(result["status"], gap_research.STATUS_APPLIED)
+        self.assertIn("- [ ] users can sign out", self.end_state())
 
     def test_apply_refuses_a_gap_row(self) -> None:
         gap_research.write_rows(self.repo, [{"id": "G-1", "kind": "gap", "category": "owner", "lane": "web",

@@ -7,6 +7,13 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.6.0]
+
+_Released 2026-12-31_
+
+### Fixed
+- `scripts/gap_research.py`: `apply` now checks `locked_roadmap_key()` against `approvals.is_human_approved(roadmap.APPROVAL_KIND, key, repo)` and refuses with exit code 1 and `{"ok": false, "error": ..., "reason": ...}` before editing `.harness/end-state.md` or marking a gap applied when the roadmap scope is locked.
+
 ## [7.5.0]
 
 _Released 2026-12-31_
