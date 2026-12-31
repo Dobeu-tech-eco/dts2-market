@@ -7,6 +7,15 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.4.0]
+
+_Released 2026-12-31_
+
+### Added
+- `scripts/credit_pool.py`: expiring promotional API credit-pool router, committed disabled by default. Manages `~/.dts2/credit-pools.json` at mode `0600` (`0700` parent) using Decimal/micro-USD arithmetic, lock-safe reserve/settle (crashed calls keep their reservation), strict RFC 3339 `expires_at` + remaining balance gates, HTTP 402 pool closure, HTTP 429 single-call subscription fallback, and `codex exec --json` usage parsing.
+- Logical-provider canonicalization in `scripts/roster.py`, `scripts/council.py`, and `profiles/agents/codex-api.json` so `codex` and `codex-api` count as one logical provider and never take two seats; `leadEligible: false`, forced denials, and `gpt-6.3-astra` reviewer block stay intact.
+- Documented `credit pool` in `GLOSSARY.md`, `~/.dts2/credit-pools.json` in `PRIVACY.md`, and `credit_pool.py` in `docs/API-AGENTS.md`, `docs/INVENTORY.md`, and `docs/COMMANDS.md`.
+
 ## [7.3.0]
 
 _Released 2026-12-31_

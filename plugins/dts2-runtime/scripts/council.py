@@ -496,6 +496,22 @@ def model_freshness(provider: str, today: date) -> dict[str, Any]:
             "stale": age > max_age or age < 0}
 
 
+LOGICAL_PROVIDERS: Final[dict[str, str]] = {"codex": "codex", "codex-api": "codex"}
+
+
+def logical_provider(provider: str) -> str:
+    """One logical provider per seat family: ``codex`` and ``codex-api`` are
+    two billing routes for the same provider and never take two seats."""
+    declared: Any = read_profile(provider).get("logicalProvider")
+    if isinstance(declared, str) and declared:
+        return declared
+    return LOGICAL_PROVIDERS.get(provider, provider)
+
+
+def canonical_provider(provider: str) -> str:
+    return logical_provider(provider)
+
+
 def seat_entry(provider: str, model: str) -> dict[str, str]:
     via: str = "roster-command"
     if provider == "claude":
@@ -528,6 +544,15 @@ def pick_seats(usable: list[str], config: dict[str, list[str]], failed: set[str]
         extra.setdefault(provider.strip(), []).append(model.strip())
     pools: list[tuple[str, list[str]]] = [(p, candidates(p, extra.get(p, []), failed))
                                          for p in order if p in usable and p not in excluded]
+    seen_logical: set[str] = set()
+    unique_pools: list[tuple[str, list[str]]] = []
+    for provider_name, provider_models in pools:
+        logical: str = logical_provider(provider_name)
+        if logical in seen_logical:
+            continue
+        seen_logical.add(logical)
+        unique_pools.append((provider_name, provider_models))
+    pools = unique_pools
     if chairman:
         reserved = {str(chairman["model"]), *chairman.get("aliases", [])}
         # Family aliases may resolve to the same exact runtime id.

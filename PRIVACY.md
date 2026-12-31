@@ -30,6 +30,7 @@ A project is set up when it has `.claude/dts2-harness.local.md`, `.harness/confi
 - A record of each Claude Code session, in **any** project: the folder, repository and branch, where the transcript is, the process id, the number of turns and the times. It is under `~/.dts2/fleet/`, with the messages you send between sessions.
 - A small cache for the end-of-turn checks, under `~/.dts2/cache/`.
 - If you use the feature: agent cooldowns, your Composio choice and tool list, lessons, your knowledge store, repository backups you ask for, your own agent profiles and their private folders, and copies of the plugin and your skills for other AI tools (under `~/.dts2/` and `~/.codex/`).
+- If you use the credit pool: `~/.dts2/credit-pools.json` (mode 0600, in a 0700 folder). It holds only pool balances and reservations in micro-USD, an expiry timestamp and a route name. It never holds a raw API key; keys stay where section 2 of `plugins/dts2-runtime/docs/API-AGENTS.md` puts them, and receipts record only where a key is kept, never its value.
 
 ### Elsewhere
 

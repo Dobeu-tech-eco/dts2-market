@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from typing import Any, Final
 
 from helpers import PLUGIN_ROOT, isolate_agent_status, run_script
@@ -934,6 +935,80 @@ class ResolveTests(unittest.TestCase):
         cfg: str = write_config("other: 1\n")
         data: dict[str, Any] = run_script("roster.py", "resolve", "--config", cfg)
         self.assertEqual(data["enabled"], ["claude"])
+
+
+class CreditPoolRosterTests(unittest.TestCase):
+    """codex and codex-api are one logical provider; codex-api never leads."""
+
+    def fake_profiles(self) -> dict[str, dict[str, Any]]:
+        sys.path.insert(0, str(ROSTER.parent))
+        try:
+            import roster as module
+        finally:
+            sys.path.pop(0)
+        profiles = module.load_profiles()
+        return profiles
+
+    def test_resolve_never_seats_both_codex_routes(self) -> None:
+        sys.path.insert(0, str(ROSTER.parent))
+        try:
+            import roster as module
+        finally:
+            sys.path.pop(0)
+        profiles = self.fake_profiles()
+        with mock.patch.dict("os.environ", {"CODEX_API_KEY": "test-only-value"}):
+            result = module.resolve([{"name": "codex"}, {"name": "codex-api"}], profiles)
+        seated = [n for n in result["enabled"] if module.logical_provider(n, profiles[n]) == "codex"]
+        self.assertEqual(len(seated), 1, result)
+        for names in result["assignments"].values():
+            self.assertFalse({"codex", "codex-api"} <= set(names), result)
+        skipped = {s["name"]: s["reason"] for s in result.get("skipped", [])}
+        self.assertIn("same logical provider 'codex'", skipped.get("codex-api", ""))
+
+    def test_pool_active_prefers_codex_api_route(self) -> None:
+        sys.path.insert(0, str(ROSTER.parent))
+        try:
+            import roster as module
+        finally:
+            sys.path.pop(0)
+        profiles = self.fake_profiles()
+        with mock.patch.dict("os.environ", {"CODEX_API_KEY": "test-only-value"}):
+            result = module.resolve([{"name": "codex"}, {"name": "codex-api"}], profiles, pool_active=True)
+        self.assertEqual([n for n in result["enabled"] if n.startswith("codex")], ["codex-api"])
+        self.assertEqual(module.route_resolution(profiles, pool_active=False)["agent"], "codex")
+        self.assertEqual(module.route_resolution(profiles, pool_active=True)["agent"], "codex-api")
+
+    def test_codex_api_keeps_lead_ban_and_forced_deny(self) -> None:
+        sys.path.insert(0, str(ROSTER.parent))
+        try:
+            import agent_rules
+            import roster as module
+        finally:
+            sys.path.pop(0)
+        profiles = self.fake_profiles()
+        profile = profiles["codex-api"]
+        self.assertIs(profile["leadEligible"], False)
+        self.assertEqual(profile["logicalProvider"], "codex")
+        self.assertEqual(profile["billingRoute"], "api-key")
+        rules = module.entry_rules({"name": "codex-api"}, profile)[0]
+        self.assertTrue(set(agent_rules.FORCED_DENY) <= set(rules["deny_tasks"]))
+        self.assertEqual(set(agent_rules.FORCED_DENY), {"deploy", "merge", "release", "secrets", "delete"})
+        for role in ("lead", "signoff"):
+            with self.assertRaises(module.RosterError):
+                module.resolve([{"name": "codex-api", "roles": [role]}], profiles)
+
+    def test_council_seats_never_double_codex(self) -> None:
+        sys.path.insert(0, str(ROSTER.parent))
+        try:
+            import council as council_module
+        finally:
+            sys.path.pop(0)
+        self.assertEqual(council_module.logical_provider("codex-api"), "codex")
+        self.assertEqual(council_module.logical_provider("codex"), "codex")
+        result = council_module.pick_seats(["claude", "codex", "codex-api", "gemini", "grok", "muse"], {}, set())
+        logical = [council_module.logical_provider(s["provider"]) for s in result["seats"]]
+        self.assertEqual(len(logical), len(set(logical)), result)
+        self.assertEqual(logical.count("codex"), 1, result)
 
 
 if __name__ == "__main__":

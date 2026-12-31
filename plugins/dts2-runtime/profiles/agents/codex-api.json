@@ -33,6 +33,8 @@
   "apiKeyEnv": "CODEX_API_KEY",
   "keyRequired": true,
   "leadEligible": false,
+  "logicalProvider": "codex",
+  "billingRoute": "api-key",
   "homeEnv": "CODEX_HOME",
   "homeFiles": {
     "config.toml": "forced_login_method = \"api\"\n"
