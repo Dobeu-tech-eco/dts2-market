@@ -74,3 +74,17 @@ From the repository root, after the two generators:
 ## What this plan does not do
 
 It does not merge, lock the roadmap, turn the credit pool on, install skills, or mark a section done. The owner approved the end state on 2026-12-30. The lanes for these six pull requests are drafted in `.harness/lanes-draft.json`.
+
+---
+
+## Feature stack: `dh-rename-and-agy-surface` (Sections 14–18, approved 2026-12-31)
+
+Five stacked pull requests separating two-way doors from one-way doors. After each runtime edit, regenerate in order: `directory_edition.py`, `cursor_surface.py`, and (from Section 17 onward) `agy_surface.py`. Each shipped runtime pull request runs `bump-version.py <X.Y.Z>` and adds a matching changelog heading.
+
+1. **Section 14 (`7.9.0`) — Port T3 Code connector (`#182`, `#183`).** Two-way door. `scripts/t3_connector.py`, `docs/T3-CONNECTOR.md`, `tests/test_t3_connector.py`, `profiles.py`, `settings_cache.py` (`SCHEMA_VERSION` 4), `profiles/agents/gemini.json`, skills, templates, docs, `PRIVACY.md`. All `.harness/` paths go through `state_io.py`.
+2. **Section 15 (`7.10.0`) — Port typed chat PR merge approval (`#184`).** One-way door, alone, second-model review before merge. `hooks/merge-approval.sh`, `scripts/merge_approval.py`, `tests/test_merge_approval.py`, `hooks/hooks.json`, `approvals.py`, `guard.py`, `policy_gate.py`, `templates/dts2-harness.local.md`, `templates/policy.json`, docs, `PRIVACY.md`, `tests/test_intake.py`, `tests/test_hook_early_exits.py`.
+3. **Section 16 (`8.0.0`) — Rename plugin and command prefix to `dh` (`/dh:`, `/dh-*`).** One-way door, alone, second-model review before merge. Plugin `name` becomes `dh`, commands become `/dh:<skill>` and `/dh-<skill>`, subagent types become `dh:<role>`, all 30 skills kept, `skills/fullauto/SKILL.md` keeps its exact line count, `cursor_surface.py` prunes stale `dts2-*` files, legacy migration lists updated (`state_io.py`, `composio-setup.py`, `agent-memory.py`, `lead_skills.py`), internal `dts2` branch/env/config names kept backward-compatible.
+4. **Section 17 (`8.1.0`) — Add Antigravity surface generator (`agy_surface.py` -> `plugins/dts2-agy/`).** Two-way door. Generates `plugins/dts2-agy/` with all 30 skills + 28 phase files, runtime scripts/templates/profiles/docs, 8 `dh-*` agents with valid Antigravity tool names (`view_file`, `write_to_file`, `replace_file_content`, `grep_search`, `find_by_name`, `list_dir`, `run_command`, `send_message`), cross-platform Python hook bridge (`scripts/agy_hooks.py` -> `hooks/agy_dispatch.py`, exit-0 invariant, PascalCase arg normalization, `PreInvocation` warning flush) for `SessionStart`/`PreInvocation`/`PreToolUse`/`PostToolUse`/`Stop`, `bootstrap.sh`/`bootstrap.ps1` with legacy `plugins/dts2` migration, `GLOSSARY.md` row, `PRIVACY.md`, `tests/test_agy_surface.py`, and CI `--check` + portable matrix coverage.
+5. **Section 18 (workflow-only PR) — Automated CI mirror to `Dobeu-tech-eco/dts2-agy-plugin`.** One-way door, alone, second-model review before merge. Adds `.github/workflows/mirror-agy-plugin.yml` (SHA-pinned, `concurrency`, `actions/checkout` token via `AGY_MIRROR_TOKEN`, `rsync --delete --exclude=.git`, `dry_run` dispatch input) and updates root `AGENTS.md`.
+6. **Post-verification external step (only after PRs 1–5 merge and pass live verification on Claude Code, Cursor, and Antigravity):** Switch `Dobeu-tech-eco/dts2-marketplace` to private and transfer it from `Dobeu-tech-eco` to personal account `dobeutech`.
+

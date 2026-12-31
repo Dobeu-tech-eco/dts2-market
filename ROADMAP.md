@@ -30,6 +30,7 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Replace the `setup-pre-commit` companion skill | Its publisher no longer offers it, so the daily check lists it as failed. |
 | Remove `/dts2:ship` | It was kept for one release after `/dts2:deliver` replaced it. |
 | Decide whether `dpp`, `dpp-full` and `fullauto` should be one command | They run the same skill with different settings, and the names say little to a new user. |
+| Rename plugin and commands from `/dts2:` / `/dts2-*` to `/dh:` / `/dh-*` (`8.0.0`) | Standardizes the command prefix across Claude Code, Cursor, and Antigravity while keeping all 30 skills intact. |
 
 ## Trust and data
 
@@ -58,6 +59,7 @@ This is a list of open work, not a promise. There are no dates. Items near the t
 | Test `install.ps1` in the Windows CI job | It has no automated test. |
 | Detect GitHub Copilot by its own command | It counts as installed when only `gh` is. |
 | Install the released version on a Mac and in the desktop app, and run one command in each | The last full install check ran on Linux only. |
+| Generate the Antigravity surface (`plugins/dts2-agy/`) and auto-mirror to `dts2-agy-plugin` | Keeps Antigravity skills, agents, rules, and hooks in lockstep with `plugins/dts2-runtime/` without separate manual updates. |
 
 ## Upkeep
 
