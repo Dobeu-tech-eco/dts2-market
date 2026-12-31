@@ -5,7 +5,7 @@
 [<img src="brand/dobeu-horizontal.png" alt="Dobeu Tech Solutions LLC" width="180">](https://dobeu.net)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-5A4FAB)
-![Version 7.3.0](https://img.shields.io/badge/version-7.3.0-6B5CE7)
+![Version 7.4.0](https://img.shields.io/badge/version-7.4.0-6B5CE7)
 
 ## For people
 
