@@ -31,7 +31,7 @@ Each round:
 1. Rate every component from 0 to 100 on each dimension, using only what the user has said and what you have read. Do not inflate. Guide: 0 nothing known, 50 stated but vague, 80 specific and checkable, 100 nothing left to ask.
    - `goal` — what it must do.
    - `constraints` — limits it must respect (stack, performance, security, budget, deadlines, must-not-change).
-   - `success` — how we'll know it works (acceptance criteria someone can check).
+   - `success` — how we'll know it works (acceptance criteria someone can check; write them as behavioral invariants such as "file unchanged" or "returns exit 1", not fragile line counts that drift with frontmatter or formatting).
    - `context` (brownfield only) — how it fits the existing code.
 2. Write the ratings to a temp file outside the repo (`mktemp`), shaped as
    `{"mode":"brownfield","components":[{"name":"...","goal":0,"constraints":0,"success":0,"context":0}]}`

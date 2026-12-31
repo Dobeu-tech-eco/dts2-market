@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Final
@@ -40,6 +41,9 @@ from son_launch import allowed_env, scrub_env  # noqa: E402
 TIMEOUT_S: Final[int] = 120
 INSTALL_TIMEOUT_S: Final[int] = 900
 EXIT_START_FAILED: Final[int] = 127
+MERGE_ASYNC_API_VERSION: Final[str] = "2026-03-10"
+ASYNC_POLL_ATTEMPTS: Final[int] = 6
+ASYNC_POLL_SLEEP_S: float = 2.0
 GOOD_CONCLUSIONS: Final[frozenset[str]] = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
 PENDING_STATES: Final[frozenset[str]] = frozenset({"PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "EXPECTED", ""})
 WALKTHROUGH_READONLY_VAR: Final[str] = "DTS2_WALKTHROUGH_READONLY"
@@ -82,7 +86,10 @@ def run_tool(argv: list[str], cwd: Path) -> tuple[int, str]:
         return 124, "timed out"
     except OSError as exc:
         return EXIT_START_FAILED, str(exc)
-    return done.returncode, done.stdout
+    if done.returncode == 0:
+        return 0, done.stdout
+    combined: str = "\n".join(part for part in (done.stdout.strip(), done.stderr.strip()) if part)
+    return done.returncode, combined
 
 
 def git(repo: Path, *args: str, runner: Runner = run_tool) -> tuple[int, str]:
@@ -237,6 +244,42 @@ def full_auto_refusal(repo: Path, args: list[str]) -> list[str]:
     return [] if refusal is None else [refusal]
 
 
+def is_stacked_async_error(output: str) -> bool:
+    """True when GitHub refuses synchronous `gh pr merge` because the PR is part of a stack."""
+    lowered: str = output.lower()
+    return "asynchronous merge" in lowered or "merge-async" in lowered
+
+
+def merge_pr_async(repo: Path, pr: str, head: str, runner: Runner = run_tool) -> tuple[bool, str]:
+    """Merge a stacked PR via GitHub's merge-async REST endpoint, pinning `sha` and `merge_method=merge`, and verify MERGED."""
+    code, out = gh(
+        repo, "api", "-X", "PUT",
+        "-H", "Accept: application/vnd.github+json",
+        "-H", f"X-GitHub-Api-Version: {MERGE_ASYNC_API_VERSION}",
+        f"repos/{{owner}}/{{repo}}/pulls/{pr}/merge-async",
+        "-f", f"sha={head}",
+        "-f", "merge_method=merge",
+        "-f", "merge_action=direct_merge",
+        runner=runner,
+    )
+    if code != 0:
+        return False, out.strip()[:200] or "merge-async API call failed"
+    parsed: Any = json_of(out)
+    status: str = str(parsed.get("status") or "").lower() if isinstance(parsed, dict) else ""
+    if status == "merged":
+        return True, ""
+    last_state: str = ""
+    for attempt in range(ASYNC_POLL_ATTEMPTS):
+        if attempt > 0 and ASYNC_POLL_SLEEP_S > 0:
+            time.sleep(ASYNC_POLL_SLEEP_S)
+        v_code, v_out = gh(repo, "pr", "view", pr, "--json", "state", runner=runner)
+        v_parsed: Any = json_of(v_out) if v_code == 0 else None
+        last_state = str(v_parsed.get("state") or "").upper() if isinstance(v_parsed, dict) else ""
+        if last_state == "MERGED":
+            return True, ""
+    return False, f"async merge enqueued but PR {pr} state is {last_state or 'unknown'}"
+
+
 def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None = None, production: bool | None = None,
              runner: Runner = run_tool) -> dict[str, Any]:
     """Merge after the verifier passed and every precondition holds. Anything else returns the reasons and merges nothing."""
@@ -261,6 +304,11 @@ def merge_pr(repo: Path, pr: str, verifier_ok: bool, default_branch: str | None 
     if blockers:
         return {"ok": False, "merged": False, "blockers": blockers}
     code, out = gh(repo, *args, runner=runner)
+    if code != 0 and is_stacked_async_error(out):
+        async_ok, async_err = merge_pr_async(repo, pr, str(facts["head"]), runner=runner)
+        return {"ok": async_ok, "merged": async_ok, "merge_async": True,
+                "blockers": [] if async_ok else [async_err],
+                "walkthrough_read_only": prod, "walkthrough_env": walkthrough_env(prod)}
     return {"ok": code == 0, "merged": code == 0, "blockers": [] if code == 0 else [out.strip()[:200]],
             "walkthrough_read_only": prod, "walkthrough_env": walkthrough_env(prod)}
 

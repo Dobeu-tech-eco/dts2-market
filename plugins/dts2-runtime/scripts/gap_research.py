@@ -394,6 +394,26 @@ def served_lanes(lines: list[str]) -> set[str]:
     return lanes
 
 
+FRAGILE_LINE_COUNT: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:stays?\s+at|exactly|at\s+most|under|over|has|is)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+lines?\b",
+    re.I,
+)
+
+
+def fragile_line_count_criteria(end_state: str) -> list[str]:
+    """Return acceptance criteria that pin fragile line counts instead of behavioral invariants."""
+    hits: list[str] = []
+    in_acceptance: bool = False
+    for line in end_state.splitlines():
+        if line.startswith(LEVEL_TWO):
+            in_acceptance = line.strip() == ACCEPTANCE_HEADING
+        elif in_acceptance and BOX_PATTERN.match(line):
+            text: str = clean(BOX_PATTERN.sub("", line))
+            if text and not text.startswith(PLACEHOLDER_MARK) and FRAGILE_LINE_COUNT.search(text):
+                hits.append(text)
+    return hits
+
+
 def section_findings(end_state: str) -> list[tuple[str, str, str]]:
     lanes: set[str] = served_lanes(end_state.splitlines())
     if not lanes:
