@@ -85,5 +85,6 @@
     "economy": 1
   },
   "readOnlyRoles": ["reviewer"],
+  "t3Models": ["gemini-4-neon", "gemini-4-carbon"],
   "builderOutput": "proposal"
 }

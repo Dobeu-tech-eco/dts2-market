@@ -243,6 +243,7 @@ Copy `templates/dts2-harness.local.md` to `<repo>/.claude/dts2-harness.local.md`
 | `son_model` | `sonnet` | Model every `dpp` worker runs on. Set `opus` per task for hard lanes. |
 | `use_worktrees` | `auto` | `auto`, `always` or `never`. One worktree per builder in a git repo. |
 | `second_opinion` | `none` | `none`, `codex` or `gemini`. |
+| `t3_connector` | `auto` | `auto` tests the models reachable through a T3 Code connector and gives the ones that answer second opinions and votes; `none` turns it off. See [docs/T3-CONNECTOR.md](docs/T3-CONNECTOR.md). |
 | `profile` | `blueprint` | Blueprint file under `profiles/`, or a path, used by `machine-prep`. |
 | `end_state_threshold` | `80` | Clarity score the end-state interview must reach. |
 | `auto_learn` | `true` | Runs `learn` after the ship checkpoint. |
