@@ -4,6 +4,7 @@
 The /dts2:loop research step and /dts2:learn record gaps, missed items and possible features here. A suggestion joins the
 roadmap only through `apply`, which edits `.harness/end-state.md`. That changes the roadmap scope key, so the roadmap
 needs a new lock, and the lock gate in approvals.py decides who may lock it. This script never locks anything.
+`apply` refuses to edit the end state while the roadmap scope is locked (approvals.py holds that lock).
 A suggestion that needs a new paid service, account or sign-up is escalated to the owner as a Decisions action item
 and can never be applied from here.
 
@@ -45,6 +46,7 @@ from pathlib import Path
 from typing import Any, Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import approvals  # noqa: E402
 import roadmap  # noqa: E402
 import state_io  # noqa: E402
 from state_io import atomic_write  # noqa: E402
@@ -251,6 +253,14 @@ def scope_key(end_state: str) -> str | None:
     return full[:roadmap.KEY_LENGTH] if full else None
 
 
+def locked_roadmap_key(repo: Path, end_state: str) -> str | None:
+    """The current scope key when the roadmap is locked for it, else None (the lock lives in approvals.py)."""
+    key: str | None = scope_key(end_state)
+    if key is not None and approvals.is_human_approved(roadmap.APPROVAL_KIND, key, repo):
+        return key
+    return None
+
+
 def on_roadmap(lines: list[str], kind: str, text: str) -> bool:
     """True when a scope line of the same kind carries this text, compared case-insensitively."""
     prefix: str = "acceptance|" if kind == "criterion" else "section|"
@@ -270,6 +280,9 @@ def apply(repo: Path, gap_id: str) -> dict[str, Any]:
     before: str | None = roadmap.read_end_state(repo)
     if before is None:
         raise GapError("no end state")
+    locked: str | None = locked_roadmap_key(repo, before)
+    if locked is not None:
+        raise GapError(f"roadmap {locked} is locked; apply refuses to edit a locked end state (.harness/end-state.md)")
     pending: str | None = row.get("pending_key_after")
     if pending is not None and pending == scope_key(before):
         return finish_apply(repo, rows, row, row.get("pending_key_before"), pending)
@@ -554,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result: Any = run(args)
     except GapError as error:
-        print(json.dumps({"error": str(error)}))
+        print(json.dumps({"ok": False, "error": str(error), "reason": str(error)}))
         return EXIT_FAILURE
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
