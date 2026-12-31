@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Final
 import unittest.mock as mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -133,6 +133,7 @@ class LaneAuditTests(AuditBase):
 
 class MergeGoGateTests(AuditBase):
     def grant(self, manifest: dict[str, Any], lane_id: str, head: str) -> dict[str, Any]:
+        install_approval(self.runs, STAMP, lane_id, head, self.base, self.repo)  # PR 2 approval gate
         self.open_pr(lane_id)
         merge_order(manifest, self.runs)
         return merge_go(manifest, self.runs, lane_id, head, self.repo, self.base)
@@ -165,15 +166,19 @@ class MergeGoGateTests(AuditBase):
         manifest = self.manifest(lane("a", ["src/a/"]))
         self.assertTrue(record_plan(manifest, self.runs, ["a"], ["package-lock.json"]))
         self.open_pr("a")
-        self.assertTrue(merge_go(manifest, self.runs, "a", self.commit("src/a/new.py"), self.repo, self.base)["ok"])
+        head_a = self.commit("src/a/new.py")
+        install_approval(self.runs, STAMP, "a", head_a, self.base, self.repo)
+        self.assertTrue(merge_go(manifest, self.runs, "a", head_a, self.repo, self.base)["ok"])
         self.assertTrue(merge_done(manifest, self.runs, "a")["ok"])
         self.git("checkout", "-q", "-b", "integration", self.base)
         stray = self.commit("package-lock.json", "src/b/stray.py")
+        install_approval(self.runs, STAMP, "integration", stray, self.base, self.repo)
         refused = merge_go(manifest, self.runs, "integration", stray, self.repo, self.base)
         self.assertFalse(refused["ok"])
         self.assertIn("src/b/stray.py", refused["detail"])
         self.git("reset", "-q", "--hard", self.base)
         clean = self.commit("package-lock.json")
+        install_approval(self.runs, STAMP, "integration", clean, self.base, self.repo)
         self.assertTrue(merge_go(manifest, self.runs, "integration", clean, self.repo, self.base)["ok"])
 
 

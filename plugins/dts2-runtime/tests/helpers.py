@@ -112,6 +112,35 @@ def opt_in_sandbox(repo: Path) -> None:
     config.write_text("sandbox:\n  opt_in: true\n", encoding="utf-8")
 
 
+APPROVAL_SEATS: Final[tuple[str, ...]] = ("claude-opus", "codex-gpt-6-astra", "gemini-pro")
+
+
+def install_approval(runs_dir: Path, stamp: str, step: str, head: str, base: str, repo: Path, *,
+                     votes: tuple[str, ...] = ("APPROVE", "APPROVE", "APPROVE"),
+                     ballot_kind: str = "build") -> Path:
+    """Write the SHA-bound decision record for (run, step, head, base, policy) plus a green checks ledger for `head`:
+    the PR-2 approval-gate contract a merge-go / merge-go-step grant requires."""
+    import sys
+
+    scripts: Path = PLUGIN_ROOT / "scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    import checks
+    import decision_record
+
+    panel: list[Any] = [decision_record.SeatVote(seat, vote) for seat, vote in zip(APPROVAL_SEATS, votes)]
+    record: dict[str, Any] = decision_record.create_record(
+        run=stamp, step=step, head_sha=head, base_sha=base, policy_hash=decision_record.policy_hash(repo),
+        ballot_kind=ballot_kind, verdict=decision_record.panel_majority(panel), panel_votes=panel)
+    path: Path = runs_dir / stamp / step / decision_record.RECORD_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    ledger: Path = runs_dir / stamp / checks.LEDGER_NAME
+    for name in checks.EXPECTED_CHECKS:
+        checks.append_ledger(ledger, {"kind": "check", "name": name, "status": "pass", "head": head})
+    return path
+
+
 def grant_sandbox_fallback(repo: Path) -> None:
     """The person's standing grant that lets the harness turn the OS sandbox off when the probe fails (a machine whose probe
     passes never needs it, so tests that run a real preflight on any machine grant it first)."""

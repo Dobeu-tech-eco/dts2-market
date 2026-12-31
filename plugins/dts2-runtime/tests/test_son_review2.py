@@ -17,6 +17,7 @@ from typing import Any, Final
 
 import test_supervisor as sup
 from test_son_fixes import FAKE_GIT, LANES, PLUGIN_ROOT, PREFIX, bash, guard, son_launch
+from helpers import install_approval
 
 FAKE_GH_LOG: Final[str] = '''#!/usr/bin/env python3
 import json, os, sys
@@ -96,6 +97,7 @@ class ActiveRunOnlyTests(GuardBase):
         subprocess.run([sys.executable, "-I", str(LANES), "--cwd", str(self.root), "merge-order", str(manifest)], env=env,
                        capture_output=True, check=True)
         self.assertEqual((self.runs / "s9" / "merge-pending.txt").read_text(encoding="utf-8"), "a\n")
+        install_approval(self.runs, "s9", "a", "aaaaaaa1", "bbbbbbb1", self.root)  # PR 2 approval gate
         subprocess.run([sys.executable, "-I", str(LANES), "--cwd", str(self.root), "merge-go", str(manifest), "--lane", "a",
                         "--head", "aaaaaaa1", "--base", "bbbbbbb1"], env=env, capture_output=True, check=True)
         subprocess.run([sys.executable, "-I", str(LANES), "--cwd", str(self.root), "merge-done", str(manifest), "--lane", "a"],
@@ -117,9 +119,11 @@ class StepGrantTests(GuardBase):
         self.assertIsNone(self.check("gh pr merge 5 --squash", FAKE_BASE="dev"))
 
     def test_default_branch_merge_needs_the_recorded_yes_and_then_the_step_grant(self) -> None:
+        install_approval(self.runs, "s1", "3", "aaaaaaa1", "bbbbbbb1", self.root)  # PR 2 approval gate (3-0 panel)
         refused = self.lanes("merge-go-step", "s1", "--step", "3", "--head", "aaaaaaa1", "--base", "bbbbbbb1")
         self.assertTrue(refused["ok"], "dev is the default target and needs no yes")
         self.lanes("merge-target", "s2", "--set", "main")
+        install_approval(self.runs, "s2", "3", "aaaaaaa1", "bbbbbbb1", self.root)
         self.assertFalse(self.lanes("merge-go-step", "s2", "--step", "3", "--head", "aaaaaaa1", "--base", "bbbbbbb1")["ok"])
         self.assertIsNotNone(self.check("gh pr merge 5", FAKE_BASE="main"))
         self.lanes("merge-target", "s2", "--set", "main", "--yes-default-branch")
@@ -133,6 +137,7 @@ class StepGrantTests(GuardBase):
 
     def test_base_defaults_to_the_origin_tip(self) -> None:
         self.lanes("merge-target", "s3", "--set", "main", "--yes-default-branch")
+        install_approval(self.runs, "s3", "1", "aaaaaaa1", "dddddd01", self.root)  # PR 2 approval gate, base = origin tip
         granted = self.lanes("merge-go-step", "s3", "--step", "1", "--head", "aaaaaaa1", FAKE_TIP="dddddd01")
         self.assertEqual(granted["base"], "dddddd01")
 

@@ -10,7 +10,7 @@ import unittest.mock as mock
 from pathlib import Path
 from typing import Final
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -77,12 +77,20 @@ class MergeGoStepGateTests(Base):
         mergecomp.merge_mutex(self.runs, STAMP, "a", "acquire", self.repo)
         self.assertIn("mutex", merge_go_step(self.runs, STAMP, "s1", HEAD, self.repo, TIP)["detail"])
 
-    def test_without_records_the_step_is_granted(self) -> None:
+    def test_without_a_decision_record_the_step_is_refused(self) -> None:
+        # PR 2 (one-way door): merge-go-step requires the SHA-bound decision record; this test used to expect a grant.
+        out = merge_go_step(self.runs, STAMP, "s1", HEAD, self.repo, TIP)
+        self.assertFalse(out["ok"])
+        self.assertIn("decision record", out["detail"])
+
+    def test_with_a_decision_record_and_green_checks_the_step_is_granted(self) -> None:
+        install_approval(self.runs, STAMP, "s1", HEAD, TIP, self.repo)
         self.assertTrue(merge_go_step(self.runs, STAMP, "s1", HEAD, self.repo, TIP)["ok"])
 
     def test_the_revert_step_acts_for_the_mutex_holder_and_is_not_held_by_the_red_base_it_repairs(self) -> None:
         self.red_base()
         mergecomp.merge_mutex(self.runs, STAMP, "a", "acquire", self.repo)
+        install_approval(self.runs, STAMP, "revert-a", HEAD, TIP, self.repo)
         self.assertTrue(merge_go_step(self.runs, STAMP, "revert-a", HEAD, self.repo, TIP)["ok"])
         self.assertFalse(merge_go_step(self.runs, STAMP, "revert-b", HEAD, self.repo, TIP)["ok"])
 

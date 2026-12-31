@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Final
 import unittest.mock as mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -78,6 +78,8 @@ def play(testcase: unittest.TestCase, manifest: dict[str, Any], integration: boo
     if integration:
         testcase.assertTrue(record_plan(manifest, runs, merge_sequence(manifest), ["package-lock.json"]))
     candidates: list[str] = [*ids, *([INTEGRATION] if integration else [])]
+    for lane_id in candidates:  # PR 2: every merge-go needs the SHA-bound decision record and green checks for the head
+        install_approval(runs, STAMP, lane_id, HEAD, BASE, repo)
     needs = needs_of(manifest, integration)
     with mock.patch.object(sys.modules["lanes.merge"], "lane_audit", return_value=AUDIT_OK), \
             mock.patch.object(sys.modules["lanes.merge"], "inside_son", return_value=False):

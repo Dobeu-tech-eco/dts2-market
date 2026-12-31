@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -40,6 +40,7 @@ class ParkedNeedsTests(unittest.TestCase):
                 runs = repo / ".harness" / "runs"
                 transition(runs, STAMP, "a", phase, reason=reason)
                 transition(runs, STAMP, "b", "pr-open")
+                install_approval(runs, STAMP, "b", "f" * 40, "abc1234", repo)
                 self.assertEqual(merge_order(MANIFEST, runs)["next"], "b")
                 self.assertTrue(merge_go(MANIFEST, runs, "b", "f" * 40, repo, "abc1234")["ok"])
 
@@ -48,6 +49,7 @@ class ParkedNeedsTests(unittest.TestCase):
         runs = repo / ".harness" / "runs"
         transition(runs, STAMP, "a", "starting")
         transition(runs, STAMP, "b", "pr-open")
+        install_approval(runs, STAMP, "b", "f" * 40, "abc1234", repo)
         self.assertIsNone(merge_order(MANIFEST, runs)["next"])
         self.assertFalse(merge_go(MANIFEST, runs, "b", "f" * 40, repo, "abc1234")["ok"])
 

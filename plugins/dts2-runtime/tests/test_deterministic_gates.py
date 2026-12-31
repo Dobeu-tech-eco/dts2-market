@@ -51,7 +51,9 @@ def ledger_of(root: Path) -> Path:
 class ChecksTests(unittest.TestCase):
     def test_green_checks_write_machine_readable_lines(self) -> None:
         root: Path = repo(GREEN)
-        code, out = run_checks(root, fake_git(root, "a.py"))
+        scanner: Path = root / "gitleaks.py"
+        scanner.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        code, out = run_checks(root, {**fake_git(root, "a.py"), "DTS2_GITLEAKS_BIN": str(scanner)})
         self.assertEqual(code, 0, out)
         self.assertTrue(out["votes_allowed"])
         lines: list[dict[str, Any]] = [json.loads(x) for x in ledger_of(root).read_text().splitlines()]
@@ -67,6 +69,8 @@ class ChecksTests(unittest.TestCase):
         scan: dict[str, Any] = next(c for c in out["checks"] if c["name"] == "secret-scan")
         self.assertEqual(scan["status"], "skip")
         self.assertIn("warning", (root / scan["log_path"]).read_text())
+        self.assertFalse(out["votes_allowed"])
+        self.assertIn("secret-scan", out["blocked"])
 
     def test_scanner_hit_is_red(self) -> None:
         root: Path = repo(GREEN)
@@ -99,7 +103,9 @@ class ChecksTests(unittest.TestCase):
 
     def test_rerun_after_fix_replaces_red(self) -> None:
         root: Path = repo({**GREEN, "test": "false"})
-        env: dict[str, str] = fake_git(root, "a.py")
+        scanner: Path = root / "gitleaks.py"
+        scanner.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        env: dict[str, str] = {**fake_git(root, "a.py"), "DTS2_GITLEAKS_BIN": str(scanner)}
         run_checks(root, env)
         (root / ".harness" / "config.yaml").write_text("commands:\n  test: true\n  typecheck: true\n  lint: true\n")
         code, out = run_checks(root, env)
@@ -165,8 +171,17 @@ class RouteTests(unittest.TestCase):
     def test_unanimous_green_needs_no_council(self) -> None:
         self.assertEqual(self.route("pass", "--votes", "APPROVE,APPROVE,APPROVE")["action"], "pass")
 
-    def test_split_escalates(self) -> None:
-        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,APPROVE")["action"], "escalate")
+    def test_first_2_1_approve_is_a_fix_round_not_an_escalation(self) -> None:
+        # PR 2: only a second consecutive 2-1 APPROVE escalates; a first one goes to a fix round
+        # (this test used to expect "escalate" for any split, the old broken behavior).
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,APPROVE")["action"], "fix")
+
+    def test_2_1_reject_is_a_fix_round_never_an_escalation(self) -> None:
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,REJECT")["action"], "fix")
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,REJECT,REJECT", "--consecutive-approve-split")["action"], "fix")
+
+    def test_second_consecutive_2_1_approve_escalates(self) -> None:
+        self.assertEqual(self.route("pass", "--votes", "APPROVE,APPROVE,REJECT", "--consecutive-approve-split")["action"], "escalate")
 
     def test_unanimous_reject_is_a_fix_round_not_council(self) -> None:
         self.assertEqual(self.route("pass", "--votes", "REJECT,REJECT,REJECT")["action"], "fix")

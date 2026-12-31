@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Final
 from unittest import mock
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -39,6 +39,7 @@ class Base(unittest.TestCase):
         self.runs = self.repo / ".harness" / "runs"
 
     def grant(self, lane: str) -> None:
+        install_approval(self.runs, STAMP, lane, "f" * 40, BASE, self.repo)
         transition(self.runs, STAMP, lane, "pr-open")
         merge_order(manifest(), self.runs)
         result = merge_go(manifest(), self.runs, lane, "f" * 40, self.repo, BASE)
@@ -104,6 +105,7 @@ class MergeResumeTests(Base):
         out = merge_resume(manifest(), self.runs, self.repo, ask=lambda _c, _b: ([{"number": 1, "state": "OPEN"}], None))
         self.assertEqual(out["action"], "regrant")
         self.assertFalse((self.runs / STAMP / "a" / "merge-go.md").exists())
+        install_approval(self.runs, STAMP, "a", "e" * 40, BASE, self.repo)  # the regrant is bound to the new head
         self.assertTrue(merge_go(manifest(), self.runs, "a", "e" * 40, self.repo, BASE)["ok"])
 
     def test_no_pr_or_no_github_changes_nothing(self) -> None:

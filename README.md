@@ -5,7 +5,7 @@
 [<img src="brand/dobeu-horizontal.png" alt="Dobeu Tech Solutions LLC" width="180">](https://dobeu.net)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-5A4FAB)
-![Version 7.1.1](https://img.shields.io/badge/version-7.1.1-6B5CE7)
+![Version 7.3.0](https://img.shields.io/badge/version-7.3.0-6B5CE7)
 
 ## For people
 
@@ -138,7 +138,7 @@ If you are an AI coding assistant working in this repository, read [AGENTS.md](A
 
 - Edit `plugins/dts2-runtime`. `plugins/dts2-harness`, `.cursor/` and the skills and commands under `plugins/dt-cursor` are generated from it. Regenerate them; do not edit them by hand.
 - Run the tests and both generator checks before you commit.
-- Branch from `main` and open a pull request straight to `main` with the template. The old `dev` branch is not in use. `/dts2:deliver` picks `dev` when it exists, so name the base: `/dts2:deliver main`.
+- Branch from `main` and open a pull request to `main` with the template. Only roadmap lanes use `dev`. `/dts2:deliver` picks `dev` when it exists, so name the base for other work: `/dts2:deliver main`.
 - Merge by merge commit only. Never force-push.
 - This repository is public. Keep private repository names, client names and credentials out of files, commit messages and pull request text.
 

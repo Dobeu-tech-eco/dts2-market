@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
-from helpers import grant_sandbox_fallback  # noqa: E402
+from helpers import grant_sandbox_fallback, install_approval  # noqa: E402
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import council  # noqa: E402
@@ -238,6 +238,7 @@ class MergeTargetTests(unittest.TestCase):
         return parsed
 
     def go(self) -> dict[str, Any]:
+        install_approval(self.root / ".harness" / "runs", "20261104-5", "a", "aaaaaaa1", "bbbbbbb1", self.root)  # PR 2 approval gate
         return self.lanes("merge-go", str(self.manifest), "--lane", "a", "--head", "aaaaaaa1")
 
     def test_default_target_is_dev_and_base_sha_is_recorded(self) -> None:

@@ -1,10 +1,10 @@
-# Project settings for the dts2 unattended fullauto lane.
-# autonomy: unattended lifts the max_fullauto_loops cap. loop_guard.py stops the outer loop.
+# Project settings for the dts2 lanes.
+# autonomy: is left out on purpose. The value unattended replaces max_fullauto_loops with 1000000.
 project: dts2-market
 commands:
-  test: python3 -m pytest -q tests
+  test: cd plugins/dts2-runtime && python3 -m pytest -q tests
   lint: ruff check plugins/dts2-runtime
-  typecheck: python3 -m pytest -q tests/test_text_contracts.py
+  typecheck: cd plugins/dts2-runtime && python3 -m pytest -q tests/test_text_contracts.py
   build: python3 plugins/dts2-runtime/scripts/directory_edition.py --check && python3 plugins/dts2-runtime/scripts/cursor_surface.py --check
 paths:
   src: plugins/dts2-runtime
@@ -23,7 +23,6 @@ roster:
 # Run caps and supervisor settings for parallel autopilot (dpp, dpp-full, fullauto).
 # Merge these blocks into .harness/config.yaml; every key is optional and the value shown is the default.
 # scripts/lanes.py reads them (scripts/loop_guard.py reads loop:). A missing block means the defaults.
-autonomy: unattended
 budget:
   max_turns: 80            # --max-turns for every son; a lane that hits it parks as incomplete (max-turns)
   max_wall_minutes: 90     # wall clock for the whole run; a son still running at the limit is stopped (exit 143, timeout)
@@ -43,8 +42,7 @@ loop:                      # read by scripts/loop_guard.py (the unattended fulla
   max_passes: 200          # most passes one loop may record before it stops
   max_hours: 24            # wall clock from the first recorded pass before the loop stops
 sandbox:
-  opt_in: false            # off: unattended runs and sons are not sandboxed; a command reaches whatever your user account can
-  # opt_in: true           # Claude Code's OS sandbox (Seatbelt on macOS, bubblewrap on Linux); sons also get default-deny egress
+  opt_in: true             # Claude Code's OS sandbox (Seatbelt on macOS, bubblewrap on Linux); sons also get default-deny egress
   # extra_domains: example.internal,registry.example.com   # with opt_in: true, added to the package registry, GitHub and model API allowlist
 merge:
   target: dev              # the branch a run merges into; the default branch when the remote has no dev
