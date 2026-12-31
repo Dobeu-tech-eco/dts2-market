@@ -252,6 +252,70 @@ def entry_roles(
     return []
 
 
+LOGICAL_PROVIDERS: Final[dict[str, str]] = {"codex": "codex", "codex-api": "codex"}
+API_KEY_CODEX: Final[str] = "codex-api"
+SUBSCRIPTION_CODEX: Final[str] = "codex"
+
+
+def logical_provider(name: str, profile: dict[str, Any] | None = None) -> str:
+    """The one logical provider a name or profile belongs to.
+
+    ``codex`` (subscription) and ``codex-api`` (API key) are two billing
+    routes for the same provider, so both canonicalize to ``codex`` and can
+    never hold two seats on one panel or council. A profile may name its
+    own ``logicalProvider``; that wins over the built-in alias table.
+    """
+    declared: Any = (profile or {}).get("logicalProvider")
+    if isinstance(declared, str) and declared:
+        return declared
+    profile_name: Any = (profile or {}).get("name")
+    if isinstance(profile_name, str) and profile_name in LOGICAL_PROVIDERS:
+        return LOGICAL_PROVIDERS[profile_name]
+    return LOGICAL_PROVIDERS.get(name, name)
+
+
+def canonical_provider(name: str, profile: dict[str, Any] | None = None) -> str:
+    return logical_provider(name, profile)
+
+
+def dedupe_by_logical_provider(
+    names: list[str], profiles: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+    """Names with at most one entry per logical provider, first one kept."""
+    seen: set[str] = set()
+    kept: list[str] = []
+    for name in names:
+        logical: str = logical_provider(name, (profiles or {}).get(name))
+        if logical in seen:
+            continue
+        seen.add(logical)
+        kept.append(name)
+    return kept
+
+
+def route_resolution(profiles: dict[str, dict[str, Any]] | None = None, *,
+                       pool_active: bool = False, pool: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Which Codex billing route one call takes.
+
+    Disabled by default: with no active credit pool the subscription agent
+    wins. Only an active pool prefers ``codex-api`` ahead of ``codex``.
+    Either way the logical provider is ``codex`` and only one seat exists.
+    """
+    active: bool = pool_active or bool(pool and pool.get("active"))
+    agent: str = API_KEY_CODEX if active and (profiles is None or API_KEY_CODEX in profiles) else SUBSCRIPTION_CODEX
+    return {
+        "agent": agent, "logicalProvider": "codex",
+        "route": "api-key" if agent == API_KEY_CODEX else "subscription",
+        "billingRoute": "api-key" if agent == API_KEY_CODEX else "subscription",
+        "poolActive": active,
+    }
+
+
+def preferred_codex_agent(profiles: dict[str, dict[str, Any]] | None = None, *,
+                          pool_active: bool = False, pool: dict[str, Any] | None = None) -> str:
+    return str(route_resolution(profiles, pool_active=pool_active, pool=pool)["agent"])
+
+
 def no_eligible_error(skipped: list[dict[str, str]], task_class: str | None, tier: str | None) -> RosterError:
     asked: str = ", ".join(f"{label} '{value}'" for label, value in (("task", task_class), ("tier", tier)) if value) or "this run"
     return RosterError(f"no eligible agent for {asked}: " + "; ".join(f"{s['name']}: {s['reason']}" for s in skipped))
@@ -259,16 +323,25 @@ def no_eligible_error(skipped: list[dict[str, str]], task_class: str | None, tie
 
 def resolve(
     roster: list[dict[str, Any]], profiles: dict[str, dict[str, Any]],
-    task_class: str | None = None, tier: str | None = None,
+    task_class: str | None = None, tier: str | None = None, *, pool_active: bool = False,
 ) -> dict[str, Any]:
     """Role assignments for the roster. With `task_class` or `tier`, an agent whose rules deny it is left out and listed under
     `skipped` with the reason, so the next eligible agent takes the seat; when every agent is denied it raises a RosterError
-    naming each reason."""
+    naming each reason. Two entries for one logical provider (``codex`` and ``codex-api``) never take two seats: the
+    second is skipped. With `pool_active` an active credit pool prefers ``codex-api`` ahead of ``codex``; by default the
+    pool is disabled and roster order decides."""
+    entries: list[dict[str, Any]] = list(roster)
+    if pool_active:
+        names: list[str] = [entry["name"] for entry in entries]
+        if SUBSCRIPTION_CODEX in names and API_KEY_CODEX in names and names.index(SUBSCRIPTION_CODEX) < names.index(API_KEY_CODEX):
+            first, second = names.index(SUBSCRIPTION_CODEX), names.index(API_KEY_CODEX)
+            entries[first], entries[second] = entries[second], entries[first]
     enabled: list[str] = []
     assignments: dict[str, list[str]] = {}
     by_name: dict[str, dict[str, Any]] = {}
     skipped: list[dict[str, str]] = []
-    for entry in roster:
+    seated_logical: dict[str, str] = {}
+    for entry in entries:
         name: str = entry["name"]
         profile: dict[str, Any] = profile_of(entry, profiles)
         before: int = len(skipped)
@@ -279,6 +352,11 @@ def resolve(
         if no_key:
             skipped.append({"name": name, "reason": no_key})
             continue
+        logical: str = logical_provider(name, profile)
+        if logical in seated_logical:
+            skipped.append({"name": name, "reason": f"same logical provider '{logical}' as '{seated_logical[logical]}'; only one seat for that provider"})
+            continue
+        seated_logical[logical] = name
         enabled.append(name)
         by_name[name] = profile
         for role in roles:

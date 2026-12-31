@@ -53,3 +53,4 @@ Use this page when a skill, a plan or a review uses a word you do not recognise.
 | Cursor surface | The generated Cursor files in `.cursor/`, `.cursor-plugin/` and `plugins/dt-cursor/`, written by `cursor_surface.py`. | Cursor port, Cursor build |
 | lane agent | The roster provider that builds one lane, picked by `lanes.py spawn` (a pin, the recorded agent on resume, or roster rotation; Claude is the fallback). | lane provider, lane model |
 | read-only seat | A seat that only reads and judges: reviewer, second opinion, a council or panel vote, or any seat whose agent rules say read-only. A model in its profile's `readOnlyBlockedModels` never holds one. | review slot, judge seat |
+| credit pool | A pay-as-you-go balance in `~/.dts2/credit-pools.json` that can route `codex` calls to `codex-api`; disabled until a valid RFC 3339 `expires_at` and a remaining balance are supplied. | credit wallet, API budget, token pool |

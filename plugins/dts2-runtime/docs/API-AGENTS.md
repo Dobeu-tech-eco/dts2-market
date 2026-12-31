@@ -75,3 +75,13 @@ python3 scripts/roster.py rules claude-api --set allow_tasks=review,docs,researc
 ```
 
 This is the only way `claude-api` becomes an overflow builder. Keep a spend cap on the provider side as well: `codex` and `grok` have no per-run budget flag, so for them the provider cap is the hard limit and the harness daily cap is checked from the spend ledger.
+
+## Credit pool (disabled by default)
+
+`credit_pool.py` manages `~/.dts2/credit-pools.json` (mode 0600, parent folder 0700). The file holds balances and reservations in integer micro-USD and never a raw key: it records only a route and a balance, while the key itself still comes from `CODEX_API_KEY` through `roster.py exec` as above.
+
+The router is committed disabled. A pool can route a call to `codex-api` only when all of these hold: the pool is explicitly enabled, a remaining balance was supplied, and `expires_at` is a valid RFC 3339 timestamp with a timezone (for example `2027-01-31T00:00:00Z`) that has not passed. A missing balance, a missing expiry, a malformed value such as `12/5`, or an expired timestamp keeps every call on the subscription route (`codex`). Unknown model pricing also falls back to the subscription route.
+
+`codex` and `codex-api` are one logical provider (`logicalProvider: "codex"`; `codex-api` carries `billingRoute: "api-key"`). They never take two seats on a panel or council: `roster.py` and `council.py` seat at most one of them. `codex-api` keeps `leadEligible: false`, and the forced denials (`deploy`, `merge`, `release`, `secrets`, `delete`) stay in force. `gpt-6.3-astra` stays blocked for a read-only `reviewer` seat and allowed for `second-opinion`.
+
+Reserve and settle hold a file lock and write atomically. A reservation is recorded before the paid call, so a crashed call keeps its reservation until an explicit settle or reconciliation; the spend is never assumed to be zero. An HTTP 402 answer closes the pool pending reconciliation. An HTTP 429 answer falls back to the subscription route for that call only, releases that call's reservation, and adds no seat.
