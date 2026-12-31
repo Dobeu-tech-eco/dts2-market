@@ -6,6 +6,24 @@ The plugin's full release history lives in [plugins/dts2-runtime/CHANGELOG.md](p
 
 ## Unreleased
 
+## [7.7.1]
+
+_Released 2026-12-31_
+
+Documentation, glossary and GTM polish after the `7.2.0`–`7.7.0` autonomy-hardening series, plus `.harness/lessons.md`, `.harness/harness-lessons.md` and `.harness/gtm/20261231-0300/readiness.md`. Full plugin notes for `7.1.0`–`7.7.1` are in [plugins/dts2-runtime/CHANGELOG.md](plugins/dts2-runtime/CHANGELOG.md).
+
+### Changed
+
+- Updated [plugins/dts2-runtime/docs/COMMANDS.md](plugins/dts2-runtime/docs/COMMANDS.md) and [plugins/dts2-runtime/README.md](plugins/dts2-runtime/README.md) to document the `7.5.0`–`7.7.0` CLI flags and opt-in `decision:` ladder.
+- Fixed the Cursor hub skill path in [plugins/dt-cursor/README.md](plugins/dt-cursor/README.md) (`skills/dts2/SKILL.md` / `/dts2`).
+- Added `decision ladder`, `decision record` and `falsifier` rows to [GLOSSARY.md](GLOSSARY.md).
+
+## [7.7.0]
+
+_Released 2026-12-31_
+
+Completed the `7.2.0`–`7.7.0` autonomy-hardening stack: deterministic council/check/FOLD/budget gates (`7.2.0`), SHA-bound decision records and hard-coded 3-0 production merge gates (`7.3.0`), disabled-by-default credit-pool router (`7.4.0`), ballot falsifier, shadow model scores and one-slot research (`7.5.0`), locked-roadmap refusal in `gap_research.py` (`7.6.0`), and the base-frozen opt-in `decision:` ladder (`7.7.0`). Full release notes are in [plugins/dts2-runtime/CHANGELOG.md](plugins/dts2-runtime/CHANGELOG.md).
+
 ## [7.0.0]
 
 _Released 2026-12-28_

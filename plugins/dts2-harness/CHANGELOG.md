@@ -7,6 +7,14 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.7.1]
+
+_Released 2026-12-31_
+
+### Changed
+- Updated `docs/COMMANDS.md` (`decision_record.py`, `ballot_dispatch.py`, `ask_expert.py`, `gap_research.py`) and `README.md` to cover all `7.5.0`–`7.7.0` flags and the opt-in `decision:` ladder.
+- Fixed the Cursor hub skill path in `plugins/dt-cursor/README.md` (`skills/dts2/SKILL.md` / `/dts2`) and added `decision ladder`, `decision record` and `falsifier` rows to `GLOSSARY.md`.
+
 ## [7.7.0]
 
 _Released 2026-12-31_
