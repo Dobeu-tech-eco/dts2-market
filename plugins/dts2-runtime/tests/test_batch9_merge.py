@@ -14,14 +14,15 @@ import unittest.mock as mock
 from pathlib import Path
 from typing import Any, Final
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import checks  # noqa: E402
 from lanes import journal, mergecomp  # noqa: E402
-from lanes.merge import merge_go, merge_order  # noqa: E402
+from lanes.merge import merge_go, merge_go_step, merge_order, set_merge_target  # noqa: E402
 from lanes.phases import transition  # noqa: E402
 from lanes.runstate import fold  # noqa: E402
 
@@ -57,6 +58,8 @@ if argv[:1] == ["rev-parse"]:
     print("a" * 40)
 elif argv[:2] == ["rev-list", "--parents"]:
     print("c" * 40, "p" * 40, *([] if os.environ.get("FAKE_SQUASH") else ["q" * 40]))
+elif argv[:3] == ["diff", "--no-renames", "--name-only"] or argv[:3] == ["ls-files", "--others", "--exclude-standard"]:
+    print(os.environ.get("FAKE_DIFF", ""))
 '''
 
 
@@ -95,6 +98,15 @@ class Base(unittest.TestCase):
     def setting(self, line: str) -> None:
         (self.repo / ".claude").mkdir(exist_ok=True)
         (self.repo / ".claude" / "dts2-harness.local.md").write_text(f"---\n{line}\n---\n", encoding="utf-8")
+
+    def config(self, text: str) -> None:
+        (self.repo / ".harness").mkdir(exist_ok=True)
+        (self.repo / ".harness" / "config.yaml").write_text(text, encoding="utf-8")
+
+    def approve(self, step: str = "a", head: str = "f" * 40, base: str = TIP,
+                votes: tuple[str, ...] = ("APPROVE", "APPROVE", "APPROVE")) -> Path:
+        """Install the PR-2 approval-gate contract: a SHA-bound decision record plus a green checks ledger for `head`."""
+        return install_approval(self.runs, STAMP, step, head, base, self.repo, votes=votes)
 
 
 class FixCapTests(Base):
@@ -152,6 +164,7 @@ class FixCapTests(Base):
 
 class BaseHealthTests(Base):
     def grant(self, lane: str = "a") -> dict[str, Any]:
+        self.approve(lane)
         transition(self.runs, STAMP, lane, "pr-open")
         merge_order(manifest(), self.runs)
         return merge_go(manifest(), self.runs, lane, "f" * 40, self.repo, TIP)
@@ -186,6 +199,137 @@ class BaseHealthTests(Base):
 
     def test_without_a_record_the_grant_is_unchanged(self) -> None:
         self.assertTrue(self.grant()["ok"])
+
+
+class ApprovalGateTests(Base):
+    """PR 2 (one-way door): merge-go and merge-go-step refuse unless a SHA-bound decision record matches
+    (run, step/lane, head, base, policy hash), checks.gate allows votes on that exact head, the diff touches no
+    do_not_touch / sensitive_paths path, and the default branch or merge.deploys_production has a hard-coded 3-0."""
+
+    HEAD: Final[str] = "f" * 40
+
+    def grant(self, lane: str = "a") -> dict[str, Any]:
+        transition(self.runs, STAMP, lane, "pr-open")
+        merge_order(manifest(), self.runs)
+        return merge_go(manifest(), self.runs, lane, self.HEAD, self.repo, TIP)
+
+    def test_merge_go_refuses_without_a_decision_record(self) -> None:
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("decision record", out["detail"])
+        self.assertFalse((self.runs / STAMP / "a" / "merge-go.md").exists())
+
+    def test_merge_go_grants_with_a_record_and_green_checks_on_the_head(self) -> None:
+        self.approve()
+        self.assertTrue(self.grant()["ok"])
+
+    def test_merge_go_refuses_when_no_checks_are_recorded_for_the_head(self) -> None:
+        self.approve()
+        (self.runs / STAMP / checks.LEDGER_NAME).unlink()
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("check", out["detail"])
+
+    def test_merge_go_refuses_on_a_red_check_for_the_head(self) -> None:
+        self.approve()
+        checks.append_ledger(self.runs / STAMP / checks.LEDGER_NAME,
+                             {"kind": "check", "name": "test", "status": "fail", "head": self.HEAD})
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("red", out["detail"])
+
+    def test_checks_recorded_on_another_head_do_not_count(self) -> None:
+        self.approve()
+        ledger: Path = self.runs / STAMP / checks.LEDGER_NAME
+        ledger.write_text("".join(json.dumps({"kind": "check", "name": n, "status": "pass", "head": "b" * 40}) + "\n"
+                                  for n in checks.EXPECTED_CHECKS), encoding="utf-8")
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("head", out["detail"])
+
+    def test_a_record_bound_to_another_head_base_or_policy_is_refused(self) -> None:
+        self.approve(head="e" * 40)
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("head_sha", out["detail"])
+        self.approve(head=self.HEAD, base="b" * 40)
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("base_sha", out["detail"])
+
+    def test_a_reject_verdict_record_is_refused(self) -> None:
+        self.approve(votes=("REJECT", "REJECT", "APPROVE"))
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("verdict", out["detail"])
+
+    def test_a_do_not_touch_hit_in_the_diff_refuses(self) -> None:
+        self.config("do_not_touch:\n  - .env\n")
+        self.approve()
+        with mock.patch.dict(os.environ, {"FAKE_DIFF": ".env\nsrc/a/f.py"}):
+            out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn(".env", out["detail"])
+
+    def test_a_sensitive_paths_hit_in_the_diff_refuses(self) -> None:
+        self.config("sensitive_paths:\n  - secrets/**\n")
+        self.approve()
+        with mock.patch.dict(os.environ, {"FAKE_DIFF": "secrets/k.txt\nsrc/a/f.py"}):
+            out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("secrets/k.txt", out["detail"])
+
+    def test_an_unreadable_diff_with_protected_paths_fails_closed(self) -> None:
+        self.config("do_not_touch:\n  - .env\n")
+        self.approve()
+        with mock.patch.dict(os.environ, {"FAKE_GIT_FAIL": "diff"}):
+            out = self.grant()
+        self.assertFalse(out["ok"])
+
+    def test_default_branch_requires_a_hard_coded_3_0_panel(self) -> None:
+        self.config("merge:\n  target: main\n")
+        set_merge_target(self.runs, STAMP, self.repo, None, True)
+        self.approve(votes=("APPROVE", "APPROVE", "REJECT"))
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("3-0", out["detail"])
+        self.approve()  # 3-0 APPROVE
+        self.assertTrue(self.grant()["ok"])
+
+    def test_deploys_production_requires_the_same_3_0_panel(self) -> None:
+        self.config("merge:\n  deploys_production: true\n")
+        self.approve(votes=("APPROVE", "APPROVE", "REJECT"))
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("3-0", out["detail"])
+        self.approve()
+        self.assertTrue(self.grant()["ok"])
+
+    def test_a_yaml_escalate_list_cannot_weaken_the_3_0(self) -> None:
+        self.config("merge:\n  target: main\n  escalate: [two-of-three]\n")
+        set_merge_target(self.runs, STAMP, self.repo, None, True)
+        self.approve(votes=("APPROVE", "APPROVE", "REJECT"))
+        out = self.grant()
+        self.assertFalse(out["ok"])
+        self.assertIn("3-0", out["detail"])
+
+    def test_merge_go_step_refuses_without_a_decision_record(self) -> None:
+        out = merge_go_step(self.runs, STAMP, "s1", self.HEAD, self.repo, TIP)
+        self.assertFalse(out["ok"])
+        self.assertIn("decision record", out["detail"])
+
+    def test_merge_go_step_grants_with_a_record_and_green_checks(self) -> None:
+        self.approve(step="s1")
+        out = merge_go_step(self.runs, STAMP, "s1", self.HEAD, self.repo, TIP)
+        self.assertTrue(out["ok"], out)
+
+    def test_merge_go_step_on_the_default_branch_requires_3_0(self) -> None:
+        self.config("merge:\n  target: main\n")
+        set_merge_target(self.runs, STAMP, self.repo, None, True)
+        self.approve(step="s1", votes=("APPROVE", "APPROVE", "REJECT"))
+        out = merge_go_step(self.runs, STAMP, "s1", self.HEAD, self.repo, TIP)
+        self.assertFalse(out["ok"])
+        self.assertIn("3-0", out["detail"])
 
 
 class MutexTests(Base):

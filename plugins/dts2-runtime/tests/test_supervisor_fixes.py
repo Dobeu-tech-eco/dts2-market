@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import test_supervisor as base
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 import model_call  # noqa: E402
@@ -88,6 +88,7 @@ class MergeDependencyTests(base.SupervisorBase):
                                  encoding="utf-8")
         for lane_id in "abc":
             (self.runs / lane_id).mkdir(exist_ok=True)
+            install_approval(self.runs.parent, STAMP, lane_id, "deadbeef", "cafe1234", self.repo)  # PR 2 approval gate
 
     def phase(self, lane_id: str, phase: str) -> None:
         (self.runs / lane_id / "status.json").write_text(json.dumps({"lane": lane_id, "status": phase}))

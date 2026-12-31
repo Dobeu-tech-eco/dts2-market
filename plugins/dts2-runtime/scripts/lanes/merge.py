@@ -9,8 +9,11 @@ from pathlib import Path
 from typing import Any, Final, Iterator
 
 import approvals
+import checks
+import decision_record
+import miniyaml
 from son_launch import merge_config, run_target
-from state_io import atomic_write
+from state_io import CONFIG_REL, atomic_write
 
 from .common import LEASE_NAME, MERGE_GO_JSON_NAME, MESSAGE_VERSION, LaneError, MERGE_GO_NAME, MERGE_ORDER_NAME, MERGE_PENDING_NAME, PHASE_BLOCKED, PHASE_INCOMPLETE, PHASE_PR_OPEN, PROTECTED_DEFAULTS, STATUS_NAME, binary, find_lane, run
 from .audit import lane_audit
@@ -218,8 +221,10 @@ def audit_lane(manifest: dict[str, Any], runs_dir: Path, lane_id: str, head: str
 def merge_go(manifest: dict[str, Any], runs_dir: Path, lane_id: str, head: str, cwd: Path = Path("."),
              base: str | None = None) -> dict[str, Any]:
     """Write the lane's merge-go.md, only when it is next in order, no other merge is in flight, the run's target is
-    allowed, the base commit it was cleared against is known (recorded as `Base:` for the merge guard) and the lane changed only
-    files it owns (`lane_audit`). A son is refused."""
+    allowed, the base commit it was cleared against is known (recorded as `Base:` for the merge guard), the lane changed only
+    files it owns (`lane_audit`), and the PR-2 approval gate passes: a valid decision record for (run, lane, head, base,
+    policy hash), green checks for that head, and no do_not_touch / sensitive_paths hit (3-0 panel on the default branch
+    or when `merge.deploys_production`). A son is refused."""
     if inside_son():
         return {**son_refusal("merge-go"), "lane": lane_id}
     manifest = effective_manifest(manifest, runs_dir)
@@ -237,6 +242,9 @@ def merge_go(manifest: dict[str, Any], runs_dir: Path, lane_id: str, head: str, 
     gate: str | None = merge_gate_refusal(runs_dir, stamp, lane_id, state["target"], sha, cwd)
     if gate:
         return {"ok": False, "lane": lane_id, "detail": gate}
+    approval: str | None = approval_gate_refusal(runs_dir, stamp, lane_id, head, sha, cwd, state["is_default"])
+    if approval:
+        return {"ok": False, "lane": lane_id, "detail": approval}
     audit: dict[str, Any] = lane_audit(manifest, lane_id, head, sha, cwd)
     if not audit["ok"]:
         outside: list[str] = [str(v.get("detail", "")) for v in audit["violations"]] or [str(audit.get("detail", "audit failed"))]
@@ -244,6 +252,76 @@ def merge_go(manifest: dict[str, Any], runs_dir: Path, lane_id: str, head: str, 
                 "violations": audit["violations"]}
     with merge_lock(runs_dir / stamp / MERGE_ORDER_NAME):
         return grant_merge(manifest, runs_dir, lane_id, head, state["target"], sha)
+
+
+def deploys_production(cwd: Path) -> bool:
+    """`merge: deploys_production: true` in .harness/config.yaml says a merge of this run ships to production."""
+    path: Path = cwd / CONFIG_REL
+    if not path.is_file():
+        return False
+    return miniyaml.get_bool(miniyaml.parse(path.read_text(encoding="utf-8")), "merge.deploys_production", False)
+
+
+def protected_patterns(cwd: Path) -> tuple[list[str], bool]:
+    """The `do_not_touch` and `sensitive_paths` globs of .harness/config.yaml, and whether `do_not_touch` has a value
+    this parser cannot read (then the diff check fails closed). Neither list is a council trigger."""
+    path: Path = cwd / CONFIG_REL
+    if not path.is_file():
+        return [], False
+    data: dict[str, Any] = miniyaml.parse(path.read_text(encoding="utf-8"))
+    listed: Any = data.get("do_not_touch")
+    forbidden: list[str] = [item for item in listed if isinstance(item, str)] if isinstance(listed, list) else []
+    unreadable: bool = isinstance(listed, dict) or (isinstance(listed, str) and bool(listed))
+    return [*forbidden, *miniyaml.get_list(data, "sensitive_paths")], unreadable
+
+
+def protected_diff_hits(cwd: Path, base: str, head: str) -> list[str] | None:
+    """Paths the diff base...head (plus uncommitted and untracked files) touches that match `do_not_touch` or
+    `sensitive_paths`; None when the diff cannot be listed, so a configured list fails closed. No list, no git call."""
+    patterns, unreadable = protected_patterns(cwd)
+    if unreadable:
+        return ["<do_not_touch is unreadable>"]
+    if not patterns:
+        return []
+    git: list[str] = binary("DTS2_GIT_BIN", "git") or ["git"]
+    files: set[str] = set()
+    for args in (("diff", "--no-renames", "--name-only", f"{base}...{head}"),
+                 ("diff", "--no-renames", "--name-only", head),
+                 ("ls-files", "--others", "--exclude-standard")):
+        code, out = run([*git, *args], cwd)
+        if code != 0:
+            return None
+        files.update(line.strip() for line in out.splitlines() if line.strip())
+    return sorted(f for f in files if any(checks.matches_forbidden(f, pattern) for pattern in patterns))
+
+
+def approval_gate_refusal(runs_dir: Path, stamp: str, step: str, head: str, base: str, cwd: Path,
+                          target_is_default: bool) -> str | None:
+    """PR 2 approval gate: why a merge-go / merge-go-step grant must wait. In order: a valid decision record matching
+    (run, step, head sha, base sha, policy hash) with verdict APPROVE; `checks.gate` allowing votes on that exact head
+    (red or missing checks refuse); a diff against the base that touches no `do_not_touch` / `sensitive_paths` path
+    (a hard refusal, never a council trigger); and, when the target is the default branch or `merge.deploys_production`
+    is set, a hard-coded 3-0 APPROVE panel verified in the record — no YAML escalate list may remove or weaken it."""
+    policy: str = decision_record.policy_hash(cwd)
+    record_file: Path = decision_record.record_path(runs_dir, stamp, step)
+    verified: dict[str, Any] = decision_record.verify_path(
+        record_file, run=stamp, step=step, head_sha=head, base_sha=base, policy_hash=policy,
+        require_unanimous=target_is_default or deploys_production(cwd))
+    if not verified["ok"]:
+        return (f"no valid decision record at {record_file} for run {stamp}, step {step}, head {head[:12]}, "
+                f"base {base[:12]}, policy {policy[:12]}: {'; '.join(str(p) for p in verified['problems'])}")
+    record: decision_record.DecisionRecord | None = verified["record"]
+    if record is not None and record.verdict != "APPROVE":
+        return f"the decision record's verdict is {record.verdict}; only APPROVE may merge"
+    gate: dict[str, Any] = checks.gate(checks.read_ledger(runs_dir / stamp / checks.LEDGER_NAME), head)
+    if not gate.get("votes_allowed"):
+        return f"checks.gate refuses votes on head {head[:12]}: {gate.get('reason')}"
+    hits: list[str] | None = protected_diff_hits(cwd, base, head)
+    if hits is None:
+        return "cannot list the diff against the base while do_not_touch / sensitive_paths are set; fails closed"
+    if hits:
+        return "the diff against the base touches protected path(s) that are never a council trigger: " + ", ".join(hits)
+    return None
 
 
 def merge_gate_refusal(runs_dir: Path, stamp: str, lane_id: str, target: str, sha: str, cwd: Path) -> str | None:
@@ -264,8 +342,10 @@ def step_gate_refusal(runs_dir: Path, stamp: str, step: str, target: str, sha: s
 
 def merge_go_step(runs_dir: Path, stamp: str, step: str, head: str, cwd: Path, base: str | None = None) -> dict[str, Any]:
     """Head-only grant for one autopilot step: the same `Verified head:` and `Base:` lines as a lane's merge-go.md, written to
-    `<stamp>/<step>/merge-go.md`, with no lane order to follow. Refused inside a son, for a head that is not a commit sha, and for
-    the default branch unless this run recorded the yes (`merge-target --yes-default-branch`)."""
+    `<stamp>/<step>/merge-go.md`, with no lane order to follow. Refused inside a son, for a head that is not a commit sha, for
+    the default branch unless this run recorded the yes (`merge-target --yes-default-branch`), and unless the PR-2 approval
+    gate passes: a valid decision record for (run, step, head, base, policy hash), green checks for that head, and no
+    do_not_touch / sensitive_paths hit (3-0 panel on the default branch or when `merge.deploys_production`)."""
     if inside_son():
         return {**son_refusal("merge-go-step"), "step": step}
     if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", step):
@@ -282,6 +362,9 @@ def merge_go_step(runs_dir: Path, stamp: str, step: str, head: str, cwd: Path, b
     gate: str | None = step_gate_refusal(runs_dir, stamp, step, state["target"], sha, cwd)
     if gate:
         return {"ok": False, "step": step, "detail": gate}
+    approval: str | None = approval_gate_refusal(runs_dir, stamp, step, head, sha, cwd, state["is_default"])
+    if approval:
+        return {"ok": False, "step": step, "detail": approval}
     path: Path = runs_dir / stamp / step / MERGE_GO_NAME
     atomic_write(path, f"# Merge go for step {step}\n\nVerified head: {head}\nBase: {state['target']} {sha}\n"
                        f"Granted: {int(time.time())}\n")

@@ -11,7 +11,7 @@ import unittest.mock as mock
 from pathlib import Path
 from typing import Any, Final
 
-from helpers import PLUGIN_ROOT
+from helpers import PLUGIN_ROOT, install_approval
 
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -527,6 +527,8 @@ class SonLifecycleTests(MailboxCase):
         self.assertEqual((back["n"], back["epoch"]), (1, 1))
         # merge order: b depends on a, so b is refused until a has merged
         head_a, head_b = self.lane_head("a"), self.lane_head("b")
+        for lane_id, head in (("a", head_a), ("b", head_b)):  # PR 2: the SHA-bound decision record + green checks per lane
+            install_approval(self.runs, STAMP, lane_id, head, self.base, self.repo)
         early = self.head("merge-go", str(self.ordered), "--lane", "b", "--head", head_b, "--base", self.base)
         self.assertFalse(early["ok"])
         self.assertEqual(early["waiting_on"], ["a"])

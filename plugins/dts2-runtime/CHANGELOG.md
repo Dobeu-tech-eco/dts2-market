@@ -7,6 +7,20 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.3.0]
+
+_Released 2026-12-31_
+
+### Added
+- `scripts/decision_record.py`: the SHA-bound decision record (`policy-hash`, `create`, `verify`) that binds run, step or lane, head sha, base sha, policy hash, ballot kind (`plan` | `build` | `risk`), verdict and the three panel votes. `policy_hash` hashes the effective repo config and the plugin policy table deterministically.
+
+### Fixed
+- `council.py route` split-vote routing: a 2-1 REJECT is always a fix round (a reject majority never escalates or goes to tiebreak), a first 2-1 APPROVE is a fix round, and only a second consecutive 2-1 APPROVE (`--consecutive-approve-split`) escalates.
+- `council.py round_outcomes`: a tiebreak APPROVE passes only a round that split 2-1 APPROVE; a 1-2 or 0-3 round is never passed by a tiebreak.
+- `council.py check_decision` refuses `DECISION: APPROVE` whenever the council majority is REJECT (including a 0-5 unanimous REJECT, where empty dissenters are not a free pass) and whenever the tally itself is not ok.
+- `contracts.py` recognizes `risk` vote entries, so a passed `build` ballot does not satisfy a later `risk` ballot.
+- `lanes.py merge-go` and `merge-go-step` refuse unless a valid decision record matches (run, step/lane, head sha, base sha, policy hash), `checks.gate` allows votes on that exact head, and the diff against the base touches no `do_not_touch` or `sensitive_paths` path (a hard refusal, never a council trigger). Merging to the default branch or when `merge.deploys_production` is true additionally requires a hard-coded 3-0 APPROVE panel verified in the decision record; no YAML escalate list can remove or weaken it.
+
 ## [7.2.0]
 
 _Released 2026-12-30_

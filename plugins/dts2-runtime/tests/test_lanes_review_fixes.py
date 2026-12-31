@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import test_b9_merge_flow as b9
+from helpers import install_approval
 
 PASSTHROUGH_GIT: Final[str] = """#!/usr/bin/env python3
 import subprocess, sys
@@ -46,6 +47,7 @@ class PlannedMergeOrderTests(b9.Base):
     def go(self, path: str, lane_id: str) -> dict[str, Any]:
         wrapper: Path = self.fake / "git.py"
         wrapper.write_text(PASSTHROUGH_GIT, encoding="utf-8")
+        install_approval(self.repo / ".harness" / "runs", b9.STAMP, lane_id, HEAD, BASE_SHA, self.repo)  # PR 2 approval gate
         return self.run_cmd("merge-go", path, "--lane", lane_id, "--head", HEAD, "--base", BASE_SHA,
                             extra_env={"DTS2_GIT_BIN": str(wrapper)})
 

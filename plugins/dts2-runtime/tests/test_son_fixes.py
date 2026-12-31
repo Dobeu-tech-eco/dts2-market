@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 
 PLUGIN_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
-from helpers import grant_sandbox_fallback, opt_in_sandbox  # noqa: E402
+from helpers import grant_sandbox_fallback, install_approval, opt_in_sandbox  # noqa: E402
 SCRIPTS: Final[Path] = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import guard  # noqa: E402
@@ -134,6 +134,8 @@ class LanesSonRefusalTests(unittest.TestCase):
         self.assertEqual((self.runs / "merge-target.txt").read_text(encoding="utf-8").strip(), "release")
 
     def test_head_still_grants(self) -> None:
+        # PR 2: the grant also needs the decision record + green checks; the base defaults to origin's tip (bbbbbbb1)
+        install_approval(self.root / ".harness" / "runs", "20261104-5", "a", "aaaaaaa1", "bbbbbbb1", self.root)
         self.assertTrue(self.lanes(["merge-go", str(self.manifest), "--lane", "a", "--head", "aaaaaaa1"])["ok"])
 
     def test_son_deny_hook_blocks_the_grant_commands(self) -> None:
