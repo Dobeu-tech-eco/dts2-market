@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any, Final
 
@@ -206,6 +207,79 @@ class CliTests(unittest.TestCase):
         self.assertTrue(any("ballot_kind" in p for p in out["problems"]), out["problems"])
         short_sha = decision_record.validate(make_record(head_sha="abc"))
         self.assertFalse(bool(short_sha))
+
+
+class FrozenPolicyTests(unittest.TestCase):
+    """PR 6: the decision block and policy hash freeze from the base commit, never the agent's working tree."""
+
+    def test_working_tree_is_used_only_when_no_base_sha_is_given(self) -> None:
+        root: Path = repo()
+        (root / ".harness" / "config.yaml").write_text("decision:\n  checkpoints: head\n", encoding="utf-8")
+        self.assertEqual(decision_record.frozen_decision(root, None).checkpoints, "head")
+        self.assertEqual(decision_record.policy_hash_frozen(root, None), decision_record.policy_hash(root))
+
+    def test_unresolvable_base_sha_fails_closed_to_vote_not_the_working_tree(self) -> None:
+        # Tampered working tree says head; a base sha whose config cannot be read must fail closed to vote.
+        root: Path = repo()
+        (root / ".harness" / "config.yaml").write_text("decision:\n  checkpoints: head\n", encoding="utf-8")
+        empty: Path = repo()
+        with unittest.mock.patch.object(decision_record, "base_config_text", return_value=None):
+            self.assertEqual(decision_record.frozen_config_text(root, BASE), "")
+            self.assertEqual(decision_record.frozen_decision(root, BASE).checkpoints, "vote")
+            self.assertEqual(decision_record.policy_hash_frozen(root, BASE), decision_record.policy_hash(empty))
+        # A bogus (non-sha or nonexistent) base never reaches the working tree either.
+        self.assertEqual(decision_record.frozen_decision(root, "not-a-sha").checkpoints, "vote")
+        self.assertEqual(decision_record.frozen_decision(root, BASE).checkpoints, "vote")
+        self.assertNotEqual(decision_record.policy_hash_frozen(root, BASE), decision_record.policy_hash(root))
+
+    def test_frozen_reads_the_base_commit_config(self) -> None:
+        root: Path = repo()
+        (root / ".harness" / "config.yaml").write_text("decision:\n  checkpoints: head\n", encoding="utf-8")
+        base_text = "decision:\n  checkpoints: vote\n"
+        with unittest.mock.patch.object(decision_record, "base_config_text", return_value=base_text):
+            self.assertEqual(decision_record.frozen_decision(root, BASE).checkpoints, "vote")
+            self.assertNotEqual(decision_record.policy_hash_frozen(root, BASE), decision_record.policy_hash(root))
+
+    def test_cli_policy_hash_accepts_a_base_sha(self) -> None:
+        root: Path = repo()
+        (root / ".harness" / "config.yaml").write_text("decision:\n  checkpoints: head\n", encoding="utf-8")
+        code, out = call("policy-hash", "--cwd", str(root), "--base-sha", BASE)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["policy_hash"], decision_record.policy_hash_frozen(root, BASE))
+
+
+class HeadDecisionTests(unittest.TestCase):
+    """PR 6 head rung: verifier VERIFIED plus a reviewer APPROVE from another provider, bound like the record."""
+
+    def make_head(self, **overrides: Any) -> dict[str, Any]:
+        fields: dict[str, Any] = {"run": STAMP, "step": "a", "head_sha": HEAD, "base_sha": BASE,
+                                  "policy_hash": "b" * 64, "head_provider": "claude",
+                                  "verifier": {"provider": "claude", "verdict": "VERIFIED"},
+                                  "reviewer": {"provider": "codex", "verdict": "APPROVE"}}
+        fields.update(overrides)
+        return decision_record.create_head_decision(**fields)
+
+    def test_a_well_formed_head_decision_validates_and_verifies(self) -> None:
+        parsed = decision_record.validate_head(self.make_head())
+        self.assertIsInstance(parsed, decision_record.HeadDecision)
+        out = decision_record.verify_head(self.make_head(), run=STAMP, step="a", head_sha=HEAD, base_sha=BASE,
+                                          policy_hash="b" * 64)
+        self.assertTrue(out["ok"], out["problems"])
+
+    def test_same_provider_reviewer_is_refused(self) -> None:
+        parsed = decision_record.validate_head(self.make_head(reviewer={"provider": "claude", "verdict": "APPROVE"}))
+        self.assertIsInstance(parsed, decision_record.Invalid)
+
+    def test_wrong_verdicts_are_refused(self) -> None:
+        self.assertIsInstance(decision_record.validate_head(
+            self.make_head(verifier={"provider": "claude", "verdict": "BLOCKED"})), decision_record.Invalid)
+        self.assertIsInstance(decision_record.validate_head(
+            self.make_head(reviewer={"provider": "codex", "verdict": "REJECT"})), decision_record.Invalid)
+
+    def test_mismatched_binding_is_refused(self) -> None:
+        out = decision_record.verify_head(self.make_head(), run=STAMP, step="a", head_sha="e" * 40, base_sha=BASE,
+                                          policy_hash="b" * 64)
+        self.assertFalse(out["ok"])
 
 
 if __name__ == "__main__":

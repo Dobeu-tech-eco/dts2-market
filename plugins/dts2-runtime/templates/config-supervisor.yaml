@@ -33,3 +33,20 @@ lanes:
   # (lockfiles, migrations, route tables and barrel index.ts already route there without this)
 walkthrough:
   # allowed_hosts: app.example.com,*.preview.example.com   # the only hosts scripts/walkthrough_fallback.py may open; empty means it skips
+# Opt-in decision ladder (PR 6). Omitting this whole block keeps checkpoints: vote, and writing
+# autonomy: unattended never selects the ladder. The block is frozen from the base commit at merge
+# time, so a working-tree edit cannot grant itself a lower rung. There is no configurable reorder
+# list: the rungs below are the whole ladder, in code.
+# decision:
+#   checkpoints: vote        # vote (default): every checkpoint needs a council decision record
+#                            # risk-tiered: low risk uses the head rung; unknown risk or a
+#                            #   sensitive_paths hit goes to a vote; risk is recomputed on the real diff
+#                            # head: the head decides with green checks, verifier evidence and a
+#                            #   reviewer from another provider; it can never grant the default branch
+#                            #   (the default branch and merge.deploys_production always need the
+#                            #   hard-coded 3-0 council panel), and any other value fails closed to vote
+#   sensitive_paths:         # paths that force a vote in risk-tiered; NOT a hard stop on their own
+#     - secrets/**
+#   high_spend_ratio: 0.75   # spend at or above this share of the cap counts as high risk
+# do_not_touch stays a top-level hard stop in every mode: a diff that hits it is refused or parked,
+# never sent to the council as a trigger.
