@@ -342,6 +342,7 @@ class ShellHookTests(unittest.TestCase):
         self.assertEqual(commands[0], 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/prompt-intake.sh"')
         self.assertEqual(commands[1:], [
             'bash "${CLAUDE_PLUGIN_ROOT}/hooks/roadmap-lock.sh"',
+            'bash "${CLAUDE_PLUGIN_ROOT}/hooks/merge-approval.sh"',
             'bash "${CLAUDE_PLUGIN_ROOT}/hooks/fleet-session.sh" UserPromptSubmit',
         ])
         self.assertTrue(os.access(HOOK, os.X_OK))

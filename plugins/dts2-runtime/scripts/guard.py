@@ -107,6 +107,7 @@ WRITE_DENIAL: Final[str] = ("writing .claude/, .mcp.json, merge-go.md or .git/ho
 STARTERS: Final[frozenset[str]] = frozenset({"pwd", "ls", "cat", "echo", ENV_READER})  # the read-only words son_launch.STARTER_ALLOWED lists
 HARNESS_SCRIPTS: Final[Path] = Path(__file__).resolve().parent  # the installed plugin's own scripts/ (lives under ~/.claude/)
 SAFE_REF: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._/@-]+$")
+OWNER_SAYS: Final[str] = "the owner types `merge owner/repo#<n>` in this chat"
 SLUG: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 PR_NUMBER: Final[re.Pattern[str]] = re.compile(r"^\d+$")
 PR_URL_PARTS: Final[re.Pattern[str]] = re.compile(r"^https://[^/\s]+/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/(\d+)$")
@@ -1213,7 +1214,8 @@ def sensitive_paths_refusal(slug: str, number: str, cwd: Path, policy_gate: Any)
         return problem
     hit: str | None = policy_gate.never_path_hit(policy_gate.load_policy(), names)
     if hit is not None:
-        return f"the PR touches {hit}, a sensitive path (workflows, policy, settings, .env, migrations) that a green merge never covers; merge with a per-PR approval"
+        return (f"the PR touches {hit}, a sensitive path (workflows, policy, settings, .env, migrations) that a green merge never covers; "
+                f"merge with a per-PR approval: {OWNER_SAYS}")
     return None
 
 
@@ -1477,6 +1479,10 @@ def merge_bash_denial(words: list[str], cwd: Path, current: str = "") -> str | N
 def merge_denial(payload: dict[str, Any], cwd: Path) -> str | None:
     if payload.get("tool_name") != "Bash":
         return None
+    import merge_approval  # noqa: PLC0415 - merge_approval imports guard at module level
+    approved, held = merge_approval.verdict(command_of(payload), cwd)
+    if approved:
+        return held
     parts: list[Part] = parts_of(command_of(payload))
     for part, current in zip(parts, branches_at(parts, cwd)):
         reason: str | None = merge_bash_denial(part.words, cwd, current) if part.words else None

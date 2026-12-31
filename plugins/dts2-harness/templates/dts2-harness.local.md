@@ -40,13 +40,14 @@ context_guard_mb: 12             # transcript size in MB before the guard fires
 context_guard_stop: false        # true = the guard also ends the turn (continue:false) instead of only advising
 # Policy gate (PreToolUse hook; rules in the plugin's templates/policy.json)
 policy_gate: true                # deny force-push, --admin, deploy CLIs, gh secret, vercel env, a bare env; merges need a human approval
+merge_from_chat: true            # typing `merge PR 42` as a message of its own approves that PR at its current commit; false ignores typed approvals; the merge guard checks CI for them, so keep it on
 # Delegation (Rule 9): frontier is for advice and sign-off only; builders never run a frontier model
 max_execution_effort: high   # cap builder effort (low|medium|high|max); the lead never gives a builder a frontier model
 delegation_strict: true   # block ship if any builder ran a frontier model
 lead_provider: claude   # agent that fills the lead/advisory/sign-off seats; execution still uses the cheapest capable per delegate.py
 # tokenBurn and effortLevels in profiles/agents/*.json are relative, user-editable weights, NOT prices or quotas: tokenBurn only ranks agents for a seat (lower = cheaper to run).
 # Unattended merging is not set here: type /dts2:fullauto once (off again: /dts2:fullauto off)
-# Other human approvals (merge, lane_override, ...) are not set here either: add {"dts2_approvals": {"merge": ["<pr>"]}} to .claude/settings.local.json yourself; no son can write that file
+# Other human approvals (merge, lane_override, ...) are not set here either: add {"dts2_approvals": {"merge": ["<pr>"]}} to .claude/settings.local.json yourself, or type `merge PR <n>` in chat; no son can write that file
 # roster: see .harness/config.yaml (agent roster lives there, not here)
 # budget, supervisor: run caps, call limit, stall_minutes and fallback model for dpp live in .harness/config.yaml (see templates/config-supervisor.yaml)
 # dev_server: command to start the app for walkthrough review, set in .harness/config.yaml

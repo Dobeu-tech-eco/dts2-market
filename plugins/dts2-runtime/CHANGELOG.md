@@ -7,6 +7,13 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.10.0]
+
+_Released 2026-12-31_
+
+### Added
+- Typed chat PR merge approval (`hooks/merge-approval.sh`, `scripts/merge_approval.py`, `tests/test_merge_approval.py`): typing `merge PR <n>`, `merge owner/repo#<n>`, or `merge <PR URL>` as the whole chat message records `owner/repo#<n>@<head sha>:<base>` under `dts2_approvals.merge`, allowing the exact `gh pr merge <n> -R <slug> --merge|--squash|--rebase --match-head-commit <sha>` command through `guard.py` and `policy_gate.py` once every reported check is green (`don't merge PR <n>` withdraws it). Includes the `PreToolUse` `merge-approval.sh plant` guard refusing agent calls that would schedule, send, or launch an agent with a merge-approval prompt, machine-prompt rejection via `hook_util.machine_prompt`, git-tracked approvals refusal, and `merge_from_chat: true` setting.
+
 ## [7.9.0]
 
 _Released 2026-12-31_
