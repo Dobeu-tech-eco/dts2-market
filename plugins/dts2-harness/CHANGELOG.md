@@ -7,6 +7,17 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.8.1]
+
+_Released 2026-12-31_
+
+### Fixed
+- `tests/test_ask_expert.py`: resolve tempdir paths with `Path.resolve()` in `CleanupCase` backup tests so macOS `/var` → `/private/var` symlinks do not fail locally (`H-001`).
+- `scripts/head_publish.py`: surface `stderr` on non-zero tool exit in `run_tool`, and fall back to GitHub's `PUT repos/{owner}/{repo}/pulls/{pr}/merge-async` REST endpoint (`sha` pinned, `merge_method=merge`, `merge_action=direct_merge`, polled until `MERGED`, fail-closed otherwise) only after all merge gates pass and `gh pr merge` fails with GitHub's stacked-PR async-merge error (`H-002`).
+
+### Added
+- `scripts/gap_research.py` (`fragile_line_count_criteria`) and `skills/setup/phase-1-interview-b.md`: prefer behavioral invariants over fragile line counts in acceptance criteria (`H-003`).
+
 ## [7.8.0]
 
 _Released 2026-12-31_
