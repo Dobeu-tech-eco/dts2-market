@@ -506,6 +506,9 @@ def approval_reason(policy: dict[str, Any], words: list[str], cwd: Path, current
 
 
 def approval_denial(policy: dict[str, Any], command: str, cwd: Path) -> str | None:
+    import merge_approval  # noqa: PLC0415 - merge_approval imports policy_gate at module level
+    if merge_approval.is_approved_command(command, cwd):  # the owner approved this exact merge in chat
+        return None
     parts: list[guard.Part] = guard.parts_of(command)
     for part, current in zip(parts, guard.branches_at(parts, cwd)):
         reason: str | None = approval_reason(policy, part.words, cwd, current)

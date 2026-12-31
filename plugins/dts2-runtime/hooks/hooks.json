@@ -53,6 +53,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/merge-approval.sh\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-session.sh\" UserPromptSubmit",
             "timeout": 5
           }
@@ -216,6 +225,16 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/agent-telemetry.sh\" pre-agent",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Agent|SendMessage|SubagentHandback|CronCreate|ScheduleWakeup|RemoteTrigger|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/merge-approval.sh\" plant",
+            "timeout": 10
           }
         ]
       }

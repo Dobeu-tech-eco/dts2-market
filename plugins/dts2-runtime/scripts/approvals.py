@@ -238,6 +238,7 @@ def revoke(repo: Path, kind: str, key: str) -> bool:
 def write_table(path: Path, data: dict[str, Any], existed: bool) -> bool:
     """Replace the human file with `data` in one step, after a private backup of the old one. False when it cannot be written."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    path = path.resolve()  # a symlinked file keeps its link
     if existed:
         try:
             back_up(path)

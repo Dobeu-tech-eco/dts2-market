@@ -54,7 +54,7 @@ Some commands, such as `/dts2:fleet logs`, read Claude Code transcripts already 
 
 ### Without you asking for it by name
 
-- **GitHub, when a merge is attempted.** In any project, the merge checks may look up the pull request with your `gh` login.
+- **GitHub, when a merge is attempted or approved in chat.** In any project, the merge checks (and `merge-approval.sh` when you type `merge PR <n>` as a whole message) may look up the pull request and its head commit with your `gh` login, and record `owner/repo#<n>@<sha>:<base>` under `dts2_approvals.merge` in `.claude/settings.local.json` (`merge_from_chat: false` turns this off).
 - **GitHub, after a pull request is opened or edited** in a project you set up. The plugin reads it and adds a receipt to its description if there is none. It may also look up your organization's pull request template. It pushes a template change only if you set `pr_receipt_template_push: true`.
 - **GitHub and npm, during `/dts2:run`.** It installs companion skills with `npx`. About once a day it checks for updates, and it can update this plugin and the plugins on your keep list.
 
