@@ -21,6 +21,7 @@ plugins/dts2-runtime/evals/results/
 .harness/intake.*
 .harness/*.log
 .harness/lessons-inbox.md
+.harness/model-scores.json
 .harness.bak-*/
 .agents/
 .env

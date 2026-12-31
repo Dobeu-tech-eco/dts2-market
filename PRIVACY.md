@@ -24,6 +24,7 @@ A project is set up when it has `.claude/dts2-harness.local.md`, `.harness/confi
 - **Refused commands.** In `policy-gate.log` and `merge-guard.log`: the reason and the command's name, not the rest of the command line.
 - **Errors and agent activity.** In `agents.jsonl`, `briefs/`, `action-items.md` and `handoff/`: agent and session ids, error messages, refused tools, and sometimes part of the agent's last reply.
 - **Your work records.** Plans, reports, check results, receipts, approvals, lessons, spend and counts.
+- **Model scores.** In `.harness/model-scores.json`: the head's private record of how each model did, keyed by provider, model, role and task class. It is gitignored, only the head writes it, and it never changes who votes.
 
 ### In your home folder
 

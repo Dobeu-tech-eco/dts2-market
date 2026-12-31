@@ -640,7 +640,7 @@ class BallotProvenanceTests(unittest.TestCase):
         argv = ballot_dispatch.claude_argv("opus")
         self.assertIn("--json-schema", argv)
         self.assertIn("--restricted", argv)
-        self.assertEqual(json.loads(flag_value(argv, "--json-schema"))["required"], ["verdict", "reasons"])
+        self.assertEqual(json.loads(flag_value(argv, "--json-schema"))["required"], ["verdict", "reasons", "falsifier"])
 
     def test_dispatch_writes_the_ballot_and_its_record(self) -> None:
         bin_dir = Path(tempfile.mkdtemp())
