@@ -11,7 +11,7 @@ Install, typed inside Claude Code:
 
 Then restart Claude Code and run `/dh:onboard`.
 
-- Write commands as `/dts2:<command>`. There are 29, plus `/dh:ship`, the old name of `/dh:deliver`.
+- Write commands as `/dh:<command>`. There are 29, plus `/dh:ship`, the old name of `/dh:deliver`.
 - Roles: lead, builder, fixer, reviewer, verifier, scout, auditor, incident-reviewer.
 - Require: Claude Code with plugin support, Python 3.10+, git 2.38+, bash for hooks, signed-in `gh` for pull requests.
 - `/dh:setup` once per repo, then `/dh:fullauto`: plans, builds, reviews and merges unattended. Only a person can turn it on, by typing it.

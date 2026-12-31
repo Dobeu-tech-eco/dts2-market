@@ -160,14 +160,15 @@ def agent_launches() -> int | None:
     """How many agent CLIs this process runs under, or None when the process table cannot be read. A hook runs under one; two
     means an agent started this session from its own shell. A session that was detached from its parent looks like one."""
     try:
-        done = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,comm="], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=True)
+        done = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,args="], capture_output=True, text=True, timeout=PS_TIMEOUT_S, check=True)
     except (OSError, subprocess.SubprocessError):
         return None
-    table: dict[int, tuple[int, str]] = {}
+    table: dict[int, tuple[int, list[str]]] = {}
     for line in done.stdout.splitlines():
         parts: list[str] = line.split(None, 2)
         if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
-            table[int(parts[0])] = (int(parts[1]), Path(parts[2].strip()).name)  # case kept: the desktop app is "Claude", the CLI "claude"
+            words: list[str] = parts[2].strip().split()
+            table[int(parts[0])] = (int(parts[1]), words)
     pid: int = os.getppid()
     if pid not in table:
         return None
@@ -175,8 +176,9 @@ def agent_launches() -> int | None:
     for _ in range(approvals.MAX_ANCESTORS):
         if pid not in table:
             break
-        parent, name = table[pid]
-        count += name in approvals.AGENT_PROCESSES
+        parent, words = table[pid]
+        name: str = Path(words[0]).name if words else ""  # case kept: the desktop app is "Claude", the CLI "claude"
+        count += name in approvals.AGENT_PROCESSES or approvals.is_claude(words)
         pid = parent
     return count
 

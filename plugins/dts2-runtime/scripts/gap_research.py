@@ -394,6 +394,26 @@ def served_lanes(lines: list[str]) -> set[str]:
     return lanes
 
 
+FRAGILE_LINE_COUNT: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:stays?\s+at|exactly|at\s+most|under|over|has|is)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+lines?\b",
+    re.I,
+)
+
+
+def fragile_line_count_criteria(end_state: str) -> list[str]:
+    """Return acceptance criteria that pin fragile line counts instead of behavioral invariants."""
+    hits: list[str] = []
+    in_acceptance: bool = False
+    for line in end_state.splitlines():
+        if line.startswith(LEVEL_TWO):
+            in_acceptance = line.strip() == ACCEPTANCE_HEADING
+        elif in_acceptance and BOX_PATTERN.match(line):
+            text: str = clean(BOX_PATTERN.sub("", line))
+            if text and not text.startswith(PLACEHOLDER_MARK) and FRAGILE_LINE_COUNT.search(text):
+                hits.append(text)
+    return hits
+
+
 def section_findings(end_state: str) -> list[tuple[str, str, str]]:
     lanes: set[str] = served_lanes(end_state.splitlines())
     if not lanes:
@@ -436,6 +456,8 @@ def pass_findings(end_state: str, roadmap_view: str | None) -> list[tuple[str, s
         lines: list[str] = text.splitlines()
         found += owner_findings(lines) + line_findings(lines)
     found += section_findings(end_state)
+    for text in fragile_line_count_criteria(end_state):
+        found.append(("assumption", PASS_LANE, f"{text} pins a fragile line count; state a behavioral invariant instead"))
     seen: set[tuple[str, str]] = set()
     unique: list[tuple[str, str, str]] = []
     for item in found:

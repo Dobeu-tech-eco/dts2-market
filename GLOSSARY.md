@@ -58,3 +58,4 @@ Use this page when a skill, a plan or a review uses a word you do not recognise.
 | decision ladder | The opt-in `decision:` checkpoint selector in `.harness/config.yaml` (`vote`, `risk-tiered`, or `head`), frozen from the base commit and defaulting to `vote`. | autonomy tier, escalation chain |
 | decision record | The SHA-bound JSON record (`decision-record.json`) tying run, step, head SHA, base SHA, policy hash, ballot kind, verdict and panel votes that `merge-go` requires. | vote log, approval receipt |
 | falsifier | The required-but-nullable ballot field naming one concrete condition that would prove the voter's recommendation wrong. | counterargument, caveat |
+| T3 connector | An optional bridge (`t3_connector.py`) that reaches models via T3 Code for second opinions and panel votes only after a live check, honoring owner roster, budget and cooldown limits. | T3 bridge, T3 relay |
