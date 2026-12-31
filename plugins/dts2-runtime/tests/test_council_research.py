@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from typing import Any, Final
 
 from helpers import PLUGIN_ROOT, make_tmp_home
+
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+import model_call  # noqa: E402
 
 SCRIPT: Final[Path] = PLUGIN_ROOT / "scripts" / "council.py"
 BRIEF: Final[str] = "## Head of council brief\nThe panel split on market size.\n\n## History considered\nEntries reviewed: 4\n"
@@ -67,6 +71,41 @@ class ResearchDecisionCase(unittest.TestCase):
         out = json.loads(council("route", "--ledger", str(ledger), "--decision", "RESEARCH", "--allow-research").stdout)
         self.assertEqual(out["action"], "research", out)
         self.assertTrue(out["ok"])
+
+
+class ResearchSlotCase(unittest.TestCase):
+    """PR 4: background research gets at most one non-blocking slot, zero when the call cap is 1 or less."""
+
+
+    def test_one_slot_at_most_and_none_when_the_cap_is_one(self) -> None:
+        for cap in (0, 1):
+            self.assertEqual(model_call.research_slot_limit(cap), 0, cap)
+        for cap in (2, 4, 8):
+            self.assertEqual(model_call.research_slot_limit(cap), 1, cap)
+
+    def test_admission_needs_the_slot_and_no_queued_foreground_call(self) -> None:
+        admitted = model_call.admit_research(4, False)
+        self.assertEqual((admitted["admitted"], admitted["slots"]), (True, 1))
+        self.assertIsNone(admitted["reason"])
+
+    def test_not_admitted_is_a_refusal_not_a_wait(self) -> None:
+        for cap, queued in ((1, False), (0, False), (4, True)):
+            out = model_call.admit_research(cap, queued)
+            self.assertFalse(out["admitted"], (cap, queued))
+            self.assertIsNotNone(out["reason"])
+            self.assertNotIn("wait for", out["reason"])
+
+    def test_zero_wait_admission_does_not_wait_or_sleep(self) -> None:
+        source: str = (PLUGIN_ROOT / "scripts" / "model_call.py").read_text(encoding="utf-8")
+        self.assertNotIn("time.sleep", source.split("def admit_research")[1].split("def ")[0])
+
+    def test_the_skills_document_the_slot_and_the_queue(self) -> None:
+        loop_skill = (PLUGIN_ROOT / "skills" / "loop" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("one background research slot", loop_skill)
+        self.assertIn("queues its proposal for the head", loop_skill)
+        full_auto = (PLUGIN_ROOT / "skills" / "autopilot" / "full-auto.md").read_text(encoding="utf-8")
+        self.assertIn("at most one slot", full_auto)
+        self.assertIn("queues for the head", full_auto)
 
 
 if __name__ == "__main__":

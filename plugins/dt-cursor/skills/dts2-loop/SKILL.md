@@ -70,6 +70,8 @@ A second mode of this loop looks for gaps instead of tuning a role. It reuses th
 
 Read `.harness/end-state.md` and look for missing sections, missing acceptance criteria and useful features. Record each finding with `python3 "$PLUGIN/scripts/dt_gate.py" bridge gap_research.py <repo> add --kind section|criterion --lane <component> --text "<suggestion>" [--why "<reason>"] [--source loop|learn|checkpoint] [--needs-service]`. Rows go to `.harness/research/gaps.jsonl` as `G-N`. A suggestion that needs a paid service, account, sign-up or API key is stored as `escalated`, and the script adds a Decisions action item for the owner. Do not apply it.
 
+A gap-research pass that needs a model call runs it in the one background research slot, never in a foreground seat's place: `model_call.py` admits at most one research slot, zero when `max_model_calls` is 1 or less, and only when no foreground call is queued, without ever waiting for a slot. A pass that is not admitted queues its proposal for the head — the row names what to look at, and the head runs it in a later pass — instead of blocking or waiting.
+
 Use `list [--status proposed|escalated|applied|rejected]` to read the rows. `apply <id>` writes a proposed row into the end state and prints the old and new scope keys. `reject <id> --reason "<why>"` closes one. Apply a proposed row only while the roadmap is not locked yet, or when the owner says to. Applying changes the scope key, so the roadmap needs a new lock: show the new key to the owner and let `/dts2-go` handle the lock. Gap research never runs `lock-roadmap` itself. When unsure whether a suggestion needs a paid service, pass `--needs-service`. Token spend is not a reason to skip a pass.
 
 ## 7. Completeness loop

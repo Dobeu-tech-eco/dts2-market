@@ -28,11 +28,14 @@ from son_launch import provider_env  # noqa: E402
 RECORD_SUFFIX: Final[str] = ".dispatch.json"
 TIMEOUT_S: Final[float] = 900.0
 BRIEF_HEADING: Final[str] = "## Dissent brief"
+FALSIFIER_HEADING: Final[str] = "## Falsifier"
 VERDICTS: Final[tuple[str, ...]] = ("APPROVE", "REJECT")
 REQUIRED_FIELDS: Final[tuple[str, ...]] = ("argv", "model", "sha256")
+# `falsifier` is required but nullable: every seat must say how its verdict could be falsified, or explicitly answer null.
 BALLOT_SCHEMA: Final[dict[str, Any]] = {
-    "type": "object", "additionalProperties": False, "required": ["verdict", "reasons"],
-    "properties": {"verdict": {"enum": list(VERDICTS)}, "reasons": {"type": "string"}, "dissent_brief": {"type": "string"}},
+    "type": "object", "additionalProperties": False, "required": ["verdict", "reasons", "falsifier"],
+    "properties": {"verdict": {"enum": list(VERDICTS)}, "reasons": {"type": "string"},
+                   "dissent_brief": {"type": "string"}, "falsifier": {"type": ["string", "null"]}},
 }
 
 
@@ -89,8 +92,14 @@ def ballot_from_structured(stdout: str) -> str | None:
     if not isinstance(body, dict) or body.get("verdict") not in VERDICTS or not isinstance(body.get("reasons"), str):
         return None
     brief: Any = body.get("dissent_brief")
-    tail: str = f"\n\n{BRIEF_HEADING}\n\n{brief.strip()}\n" if isinstance(brief, str) and brief.strip() else "\n"
-    return f"VOTE: {body['verdict']}\n\n{body['reasons'].strip()}{tail}"
+    falsifier: Any = body.get("falsifier")
+    tail: str = ""
+    if isinstance(falsifier, str) and falsifier.strip():
+        tail += f"\n\n{FALSIFIER_HEADING}\n\n{falsifier.strip()}\n"
+    if isinstance(brief, str) and brief.strip():
+        tail += f"\n\n{BRIEF_HEADING}\n\n{brief.strip()}\n"
+    ending: str = tail if tail else "\n"
+    return f"VOTE: {body['verdict']}\n\n{body['reasons'].strip()}{ending}"
 
 
 CODEX_TRANSCRIPT_TYPES: Final[frozenset[str]] = frozenset({

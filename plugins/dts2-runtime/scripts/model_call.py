@@ -142,6 +142,27 @@ def release_slot(handle: Any) -> None:
         handle.close()
 
 
+RESEARCH_SLOT_LIMIT: Final[int] = 1
+
+
+def research_slot_limit(max_model_calls: int) -> int:
+    """How many slots background research may use: one at most, and none when the call cap leaves no room beside a
+    foreground call (`max_model_calls` of 1 or less)."""
+    return RESEARCH_SLOT_LIMIT if max_model_calls > 1 else 0
+
+
+def admit_research(max_model_calls: int, foreground_queued: bool) -> dict[str, Any]:
+    """Zero-wait admission for a background research call. Research is admitted only when its slot limit is nonzero and
+    no foreground call is queued; it never waits for a slot, so a refusal is final for this pass, not a queue position.
+    Research that is not admitted queues its proposal for the head instead of running."""
+    limit: int = research_slot_limit(max_model_calls)
+    if limit < 1:
+        return {"admitted": False, "slots": 0, "reason": "no research slot: max_model_calls is 1 or less"}
+    if foreground_queued:
+        return {"admitted": False, "slots": limit, "reason": "a foreground call is queued; research never waits"}
+    return {"admitted": True, "slots": limit, "reason": None}
+
+
 def is_overload(code: int, stdout: str, stderr: str) -> bool:
     """A failed call whose output names a 429, an overload or a rate limit. A clean exit is never retried. When the stream
     shows the CLI's own `api_retry` loop still running, the call is not retried here: only after the CLI gave up (G-56)."""

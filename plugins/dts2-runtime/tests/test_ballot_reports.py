@@ -13,6 +13,7 @@ from helpers import PLUGIN_ROOT
 
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 import ballot_dispatch  # noqa: E402
+import contracts  # noqa: E402
 import incidents_detect  # noqa: E402
 import subagent_report  # noqa: E402
 
@@ -77,6 +78,47 @@ class BallotDispatchBudgetTests(unittest.TestCase):
             result = ballot_dispatch.dispatch_seat("seat1", ["codex", "exec", "--json"], "m", "prompt", self.out, False, self.cwd)
         self.assertFalse(result["ok"])
         self.assertFalse((self.out / "seat1.md").exists())
+
+
+class FalsifierCase(unittest.TestCase):
+    """PR 4: `falsifier` is a required-but-nullable ballot field, kept through the structured ballot and the contract."""
+
+    def structured(self, body: dict[str, object]) -> str:
+        return json.dumps({"structured_output": json.dumps(body)})
+
+    def test_schema_requires_a_nullable_falsifier(self) -> None:
+        self.assertIn("falsifier", ballot_dispatch.BALLOT_SCHEMA["required"])
+        self.assertEqual(ballot_dispatch.BALLOT_SCHEMA["properties"]["falsifier"], {"type": ["string", "null"]})
+
+    def test_ballot_from_structured_renders_the_falsifier_section(self) -> None:
+        text = ballot_dispatch.ballot_from_structured(
+            self.structured({"verdict": "REJECT", "reasons": "the retry loop cannot end",
+                             "falsifier": "a green run with max_model_calls 1"}))
+        self.assertIn("## Falsifier\n\na green run with max_model_calls 1", text)
+        self.assertTrue(text.startswith("VOTE: REJECT\n"))
+        self.assertIn("the retry loop cannot end", text)
+
+    def test_a_null_falsifier_renders_no_section(self) -> None:
+        text = ballot_dispatch.ballot_from_structured(
+            self.structured({"verdict": "APPROVE", "reasons": "all checks green", "falsifier": None}))
+        self.assertNotIn("## Falsifier", text)
+        self.assertEqual(text, "VOTE: APPROVE\n\nall checks green\n")
+
+    def test_parse_ballot_keeps_the_falsifier_and_excludes_it_from_reasons(self) -> None:
+        ballot = contracts.parse_ballot(
+            "VOTE: REJECT\n\nthe retry loop cannot end\n\n## Falsifier\n\na green run with the cap at 1\n", "seat-a")
+        self.assertEqual((ballot.vote, ballot.reasons, ballot.falsifier),
+                         ("REJECT", "the retry loop cannot end", "a green run with the cap at 1"))
+
+    def test_parse_ballot_tolerates_an_older_ballot_without_a_falsifier(self) -> None:
+        ballot = contracts.parse_ballot("VOTE: APPROVE\n\nall checks green\n", "seat-a")
+        self.assertEqual((ballot.vote, ballot.falsifier), ("APPROVE", None))
+
+    def test_the_falsifier_sits_before_the_dissent_brief(self) -> None:
+        text = ballot_dispatch.ballot_from_structured(
+            self.structured({"verdict": "REJECT", "reasons": "reasons", "falsifier": "one test",
+                             "dissent_brief": "the brief"}))
+        self.assertLess(text.index("## Falsifier"), text.index("## Dissent brief"))
 
 
 if __name__ == "__main__":
