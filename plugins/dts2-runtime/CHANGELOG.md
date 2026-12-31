@@ -7,6 +7,15 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed three times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, and here `dt` became `dts2` in 7.0.0. Older entries keep the command names that were current at the time.
 
+## [7.7.0]
+
+_Released 2026-12-31_
+
+### Added
+- Opt-in `decision:` configuration in `templates/config-supervisor.yaml` (`checkpoints: vote | risk-tiered | head`, `sensitive_paths`, `high_spend_ratio: 0.75`). Omitting `decision:` or setting `autonomy: unattended` keeps `checkpoints: vote`; invalid values fail closed to `vote`.
+- Base-commit config freezing in `scripts/decision_record.py` (`frozen_config_text`, `policy_hash_frozen`, `classify_risk`, `head-decision.json` evidence via `create-head` / `verify-head`, `--base-sha`), failing closed to `""` (`vote`) whenever `base_sha` is provided and unreadable.
+- Rung-aware merge gate in `scripts/lanes/merge.py` reading `deploys_production` and `protected_patterns` from the frozen base commit: `do_not_touch` and `sensitive_paths` refuse first in every mode, default-branch and `merge.deploys_production` merges always require the hard-coded 3-0 panel, `risk-tiered` recomputes risk on the real diff before merge (unknown/high risk goes to a vote), and `head` mode requires green `checks.gate`, verifier `VERIFIED`, and an independent reviewer `APPROVE` from another provider.
+
 ## [7.6.0]
 
 _Released 2026-12-31_

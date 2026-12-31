@@ -58,6 +58,14 @@ if argv[:1] == ["rev-parse"]:
     print("a" * 40)
 elif argv[:2] == ["rev-list", "--parents"]:
     print("c" * 40, "p" * 40, *([] if os.environ.get("FAKE_SQUASH") else ["q" * 40]))
+elif argv[:1] == ["show"]:
+    base = os.environ.get("FAKE_BASE_CONFIG")
+    if base is not None:
+        sys.stdout.write(base)
+    elif os.path.exists(".harness/config.yaml"):
+        sys.stdout.write(open(".harness/config.yaml").read())
+    else:
+        sys.exit(128)
 elif argv[:3] == ["diff", "--no-renames", "--name-only"] or argv[:3] == ["ls-files", "--others", "--exclude-standard"]:
     print(os.environ.get("FAKE_DIFF", ""))
 '''

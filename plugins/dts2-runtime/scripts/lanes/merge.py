@@ -254,8 +254,13 @@ def merge_go(manifest: dict[str, Any], runs_dir: Path, lane_id: str, head: str, 
         return grant_merge(manifest, runs_dir, lane_id, head, state["target"], sha)
 
 
-def deploys_production(cwd: Path) -> bool:
-    """`merge: deploys_production: true` in .harness/config.yaml says a merge of this run ships to production."""
+def deploys_production(cwd: Path, base: str | None = None) -> bool:
+    """`merge: deploys_production: true` in .harness/config.yaml says a merge of this run ships to production.
+    With `base`, the flag freezes from that commit's config, so an agent editing the working tree mid-run cannot
+    drop it; without one, the working tree's config is read."""
+    if base is not None:
+        return miniyaml.get_bool(miniyaml.parse(decision_record.frozen_config_text(cwd, base)),
+                                 "merge.deploys_production", False)
     path: Path = cwd / CONFIG_REL
     if not path.is_file():
         return False
@@ -271,14 +276,18 @@ def _read_pattern_list(value: Any) -> tuple[list[str], bool]:
     return [], True
 
 
-def protected_patterns(cwd: Path) -> tuple[list[str], bool]:
+def protected_patterns(cwd: Path, base: str | None = None) -> tuple[list[str], bool]:
     """The `do_not_touch`, top-level `sensitive_paths`, and nested `decision.sensitive_paths` globs of
     .harness/config.yaml, and whether any of them has a value this parser cannot read (then the diff check fails
-    closed). Neither list is a council trigger."""
-    path: Path = cwd / CONFIG_REL
-    if not path.is_file():
-        return [], False
-    data: dict[str, Any] = miniyaml.parse(path.read_text(encoding="utf-8"))
+    closed). Neither list is a council trigger. With `base`, the lists freeze from that commit's config, so an
+    agent editing the working tree mid-run cannot drop them; without one, the working tree's config is read."""
+    if base is not None:
+        data: dict[str, Any] = miniyaml.parse(decision_record.frozen_config_text(cwd, base))
+    else:
+        path: Path = cwd / CONFIG_REL
+        if not path.is_file():
+            return [], False
+        data = miniyaml.parse(path.read_text(encoding="utf-8"))
     patterns: list[str] = []
     unreadable: bool = False
     for raw in (data.get("do_not_touch"), data.get("sensitive_paths"), miniyaml.get(data, "decision.sensitive_paths")):
@@ -288,14 +297,8 @@ def protected_patterns(cwd: Path) -> tuple[list[str], bool]:
     return patterns, unreadable
 
 
-def protected_diff_hits(cwd: Path, base: str, head: str) -> list[str] | None:
-    """Paths the diff base...head (plus uncommitted and untracked files) touches that match `do_not_touch` or
-    `sensitive_paths`; None when the diff cannot be listed, so a configured list fails closed. No list, no git call."""
-    patterns, unreadable = protected_patterns(cwd)
-    if unreadable:
-        return ["<do_not_touch is unreadable>"]
-    if not patterns:
-        return []
+def diff_files(cwd: Path, base: str, head: str) -> list[str] | None:
+    """The real diff base...head plus uncommitted and untracked files; None when any part cannot be listed."""
     git: list[str] = binary("DTS2_GIT_BIN", "git") or ["git"]
     files: set[str] = set()
     for args in (("diff", "--no-renames", "--name-only", f"{base}...{head}"),
@@ -305,36 +308,97 @@ def protected_diff_hits(cwd: Path, base: str, head: str) -> list[str] | None:
         if code != 0:
             return None
         files.update(line.strip() for line in out.splitlines() if line.strip())
+    return sorted(files)
+
+
+def protected_diff_hits(cwd: Path, base: str, head: str) -> list[str] | None:
+    """Paths the diff base...head (plus uncommitted and untracked files) touches that match `do_not_touch` or
+    `sensitive_paths`; None when the diff cannot be listed, so a configured list fails closed. No list, no git call."""
+    patterns, unreadable = protected_patterns(cwd, base)
+    if unreadable:
+        return ["<do_not_touch is unreadable>"]
+    if not patterns:
+        return []
+    files: list[str] | None = diff_files(cwd, base, head)
+    if files is None:
+        return None
     return sorted(f for f in files if any(checks.matches_forbidden(f, pattern) for pattern in patterns))
 
 
-def approval_gate_refusal(runs_dir: Path, stamp: str, step: str, head: str, base: str, cwd: Path,
-                          target_is_default: bool) -> str | None:
-    """PR 2 approval gate: why a merge-go / merge-go-step grant must wait. In order: a valid decision record matching
-    (run, step, head sha, base sha, policy hash) with verdict APPROVE; `checks.gate` allowing votes on that exact head
-    (red or missing checks refuse); a diff against the base that touches no `do_not_touch` / `sensitive_paths` path
-    (a hard refusal, never a council trigger); and, when the target is the default branch or `merge.deploys_production`
-    is set, a hard-coded 3-0 APPROVE panel verified in the record — no YAML escalate list may remove or weaken it."""
-    policy: str = decision_record.policy_hash(cwd)
+def _vote_refusal(runs_dir: Path, stamp: str, step: str, head: str, base: str, policy: str,
+                  require_unanimous: bool) -> str | None:
+    """The council rung: a valid decision record for (run, step, head, base, frozen policy hash) with verdict APPROVE."""
     record_file: Path = decision_record.record_path(runs_dir, stamp, step)
     verified: dict[str, Any] = decision_record.verify_path(
         record_file, run=stamp, step=step, head_sha=head, base_sha=base, policy_hash=policy,
         ballot_kind=("build", "risk"),
-        require_unanimous=target_is_default or deploys_production(cwd))
+        require_unanimous=require_unanimous)
     if not verified["ok"]:
         return (f"no valid decision record at {record_file} for run {stamp}, step {step}, head {head[:12]}, "
                 f"base {base[:12]}, policy {policy[:12]}: {'; '.join(str(p) for p in verified['problems'])}")
     record: decision_record.DecisionRecord | None = verified["record"]
     if record is not None and record.verdict != "APPROVE":
         return f"the decision record's verdict is {record.verdict}; only APPROVE may merge"
-    gate: dict[str, Any] = checks.gate(checks.read_ledger(runs_dir / stamp / checks.LEDGER_NAME), head)
-    if not gate.get("votes_allowed"):
-        return f"checks.gate refuses votes on head {head[:12]}: {gate.get('reason')}"
+    return None
+
+
+def _head_refusal(runs_dir: Path, stamp: str, step: str, head: str, base: str, policy: str) -> str | None:
+    """The head rung: SHA-bound head evidence (verifier VERIFIED, reviewer APPROVE from another provider)."""
+    head_file: Path = decision_record.head_path(runs_dir, stamp, step)
+    verified: dict[str, Any] = decision_record.verify_head_path(
+        head_file, run=stamp, step=step, head_sha=head, base_sha=base, policy_hash=policy)
+    if not verified["ok"]:
+        return (f"head mode requires valid head-decision evidence at {head_file} for run {stamp}, step {step}, "
+                f"head {head[:12]}, base {base[:12]}, policy {policy[:12]}: "
+                f"{'; '.join(str(p) for p in verified['problems'])}")
+    return None
+
+
+def approval_gate_refusal(runs_dir: Path, stamp: str, step: str, head: str, base: str, cwd: Path,
+                          target_is_default: bool) -> str | None:
+    """PR 2 approval gate plus the PR 6 opt-in decision ladder: why a merge-go / merge-go-step grant must wait.
+
+    The `decision:` block and the policy hash freeze from the base commit, so a working-tree edit cannot lower
+    its own rung; omitting the block (or writing only `autonomy: unattended`) keeps `checkpoints: vote`, and an
+    unknown mode fails closed to vote. Every rung first refuses a diff that hits `do_not_touch` / `sensitive_paths`
+    (a hard refusal, never a council trigger). The default branch and `merge.deploys_production` always need the
+    hard-coded 3-0 panel: head mode cannot create a default-branch grant and no YAML list may weaken the panel.
+    The vote rung needs that decision record; the head rung needs green `checks.gate` plus verifier and
+    cross-provider reviewer evidence; `risk-tiered` recomputes risk on the real diff and sends low risk to the
+    head rung and unknown or high risk to a vote."""
+    config: decision_record.DecisionConfig = decision_record.frozen_decision(cwd, base)
+    policy: str = decision_record.policy_hash_frozen(cwd, base)
     hits: list[str] | None = protected_diff_hits(cwd, base, head)
     if hits is None:
         return "cannot list the diff against the base while do_not_touch / sensitive_paths are set; fails closed"
     if hits:
         return "the diff against the base touches protected path(s) that are never a council trigger: " + ", ".join(hits)
+    needs_unanimous: bool = target_is_default or deploys_production(cwd, base)
+    if needs_unanimous:
+        refusal: str | None = _vote_refusal(runs_dir, stamp, step, head, base, policy, True)
+        if refusal:
+            return (f"the default branch and merge.deploys_production require a hard-coded "
+                    f"{decision_record.PANEL_SEATS}-0 APPROVE panel, and head mode cannot create a "
+                    f"default-branch grant: {refusal}")
+        rung: str | None = None
+    elif config.checkpoints == "head":
+        rung = _head_refusal(runs_dir, stamp, step, head, base, policy)
+        if rung:
+            return rung
+    elif config.checkpoints == "risk-tiered":
+        files: list[str] | None = diff_files(cwd, base, head)
+        risk: str = "unknown" if files is None else decision_record.classify_risk(files, config)
+        rung = _head_refusal(runs_dir, stamp, step, head, base, policy) if risk == "low" \
+            else _vote_refusal(runs_dir, stamp, step, head, base, policy, False)
+        if rung:
+            return rung
+    else:
+        rung = _vote_refusal(runs_dir, stamp, step, head, base, policy, False)
+        if rung:
+            return rung
+    gate: dict[str, Any] = checks.gate(checks.read_ledger(runs_dir / stamp / checks.LEDGER_NAME), head)
+    if not gate.get("votes_allowed"):
+        return f"checks.gate refuses votes on head {head[:12]}: {gate.get('reason')}"
     return None
 
 

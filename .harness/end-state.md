@@ -58,19 +58,19 @@ plugins/dts2-runtime is the source. directory_edition.py writes the instruction 
 
 | # | section | serves component | files / area | depends on | complexity | status |
 |---|---|---|---|---|---|---|
-| 1 | Fix council split routing and distinct seats | Council routing | plugins/dts2-runtime/scripts/council.py | - | normal | in-progress |
-| 2 | Fix the Chairman override and the check allowlist | Chairman and checks | plugins/dts2-runtime/scripts/council.py, checks.py | 1 | normal | in-progress |
-| 3 | Require one FOLD target | Fold target | plugins/dts2-runtime/scripts/ask_expert.py | - | mechanical | in-progress |
-| 4 | Bind merge-go to a decision record | Decision record | plugins/dts2-runtime/scripts/lanes/merge.py | 2 | normal | in-progress |
-| 5 | Hard-code the production merge gate | Production gate and spend | plugins/dts2-runtime/scripts/lanes/merge.py | 4 | design | in-progress |
-| 6 | Check the budget before a ballot | Production gate and spend | plugins/dts2-runtime/scripts/ballot_dispatch.py | - | mechanical | in-progress |
-| 7 | Prove the gate fixes and regenerate | Release of the gate fixes | plugins/dts2-runtime/tests, CHANGELOG.md | 1, 2, 3, 4, 5, 6 | mechanical | in-progress |
-| 8 | Ship the credit-pool router disabled | Credit pool, disabled | plugins/dts2-runtime/scripts/credit_pool.py | 7 | design | in-progress |
-| 9 | Add the falsifier and opt-in cross-exam | Falsifier and cross-exam | plugins/dts2-runtime/scripts/ballot_dispatch.py | 7 | normal | in-progress |
-| 10 | Add shadow scores with equal votes | Shadow scores | plugins/dts2-runtime/scripts/model_scores.py | 7 | normal | in-progress |
-| 11 | Admit one non-blocking research slot | Research slot | plugins/dts2-runtime/scripts/model_call.py | 7 | normal | in-progress |
-| 12 | Add the opt-in decision ladder | Decision ladder | plugins/dts2-runtime/templates/config-supervisor.yaml | 7, 8, 9, 10, 11 | design | in-progress |
-| 13 | Refuse edits to a locked end state | Roadmap lock | plugins/dts2-runtime/scripts/gap_research.py | - | design | in-progress |
+| 1 | Fix council split routing and distinct seats | Council routing | plugins/dts2-runtime/scripts/council.py | - | normal | done |
+| 2 | Fix the Chairman override and the check allowlist | Chairman and checks | plugins/dts2-runtime/scripts/council.py, checks.py | 1 | normal | done |
+| 3 | Require one FOLD target | Fold target | plugins/dts2-runtime/scripts/ask_expert.py | - | mechanical | done |
+| 4 | Bind merge-go to a decision record | Decision record | plugins/dts2-runtime/scripts/lanes/merge.py | 2 | normal | done |
+| 5 | Hard-code the production merge gate | Production gate and spend | plugins/dts2-runtime/scripts/lanes/merge.py | 4 | design | done |
+| 6 | Check the budget before a ballot | Production gate and spend | plugins/dts2-runtime/scripts/ballot_dispatch.py | - | mechanical | done |
+| 7 | Prove the gate fixes and regenerate | Release of the gate fixes | plugins/dts2-runtime/tests, CHANGELOG.md | 1, 2, 3, 4, 5, 6 | mechanical | done |
+| 8 | Ship the credit-pool router disabled | Credit pool, disabled | plugins/dts2-runtime/scripts/credit_pool.py | 7 | design | done |
+| 9 | Add the falsifier and opt-in cross-exam | Falsifier and cross-exam | plugins/dts2-runtime/scripts/ballot_dispatch.py | 7 | normal | done |
+| 10 | Add shadow scores with equal votes | Shadow scores | plugins/dts2-runtime/scripts/model_scores.py | 7 | normal | done |
+| 11 | Admit one non-blocking research slot | Research slot | plugins/dts2-runtime/scripts/model_call.py | 7 | normal | done |
+| 12 | Add the opt-in decision ladder | Decision ladder | plugins/dts2-runtime/templates/config-supervisor.yaml | 7, 8, 9, 10, 11 | design | done |
+| 13 | Refuse edits to a locked end state | Roadmap lock | plugins/dts2-runtime/scripts/gap_research.py | - | design | done |
 
 ## Production readiness
 
@@ -108,98 +108,98 @@ Ship the five-seat plan for lead-decides autonomy. Routine work can stay with th
 
 ### Council routing
 
-- [ ] route returns fix on a 2-1 REJECT
-- [ ] route returns fix on the first 2-1 APPROVE
-- [ ] route escalates only on a second consecutive 2-1 APPROVE
-- [ ] round_outcomes counts distinct seats
-- [ ] a passed build ballot does not satisfy a later risk ballot
+- [x] route returns fix on a 2-1 REJECT
+- [x] route returns fix on the first 2-1 APPROVE
+- [x] route escalates only on a second consecutive 2-1 APPROVE
+- [x] round_outcomes counts distinct seats
+- [x] a passed build ballot does not satisfy a later risk ballot
 
 ### Chairman and checks
 
-- [ ] check_decision refuses APPROVE when the majority is REJECT, including 0-5
-- [ ] a tiebreak APPROVE does not pass a round that is not a 2-1 split
-- [ ] checks.gate accepts only pass and skip as green
-- [ ] an unknown head does not accept a check record from another commit
+- [x] check_decision refuses APPROVE when the majority is REJECT, including 0-5
+- [x] a tiebreak APPROVE does not pass a round that is not a 2-1 split
+- [x] checks.gate accepts only pass and skip as green
+- [x] an unknown head does not accept a check record from another commit
 
 ### Fold target
 
-- [ ] panel_tally requires the same FOLD INTO target for unanimous and for pass
-- [ ] test_ask_expert_botfixes.py no longer treats different fold targets as one FOLD
+- [x] panel_tally requires the same FOLD INTO target for unanimous and for pass
+- [x] test_ask_expert_botfixes.py no longer treats different fold targets as one FOLD
 
 ### Decision record
 
-- [ ] the record binds run, step, head sha, base sha, and policy hash
-- [ ] merge-go refuses without that record
-- [ ] merge-go-step refuses without that record
-- [ ] merge-go refuses unless checks.gate allows votes for that head
-- [ ] merge-go refuses a diff that hits do_not_touch
-- [ ] merge-go refuses a diff that hits sensitive_paths
+- [x] the record binds run, step, head sha, base sha, and policy hash
+- [x] merge-go refuses without that record
+- [x] merge-go-step refuses without that record
+- [x] merge-go refuses unless checks.gate allows votes for that head
+- [x] merge-go refuses a diff that hits do_not_touch
+- [x] merge-go refuses a diff that hits sensitive_paths
 
 ### Production gate and spend
 
-- [ ] a default-branch merge requires a hard-coded 3-0 panel
-- [ ] merge.deploys_production requires that same hard-coded 3-0 panel
-- [ ] a YAML escalate list cannot remove either 3-0
-- [ ] ballot_dispatch consults budget_refusal before invoke
-- [ ] Codex JSON output is not stored as the ballot body
+- [x] a default-branch merge requires a hard-coded 3-0 panel
+- [x] merge.deploys_production requires that same hard-coded 3-0 panel
+- [x] a YAML escalate list cannot remove either 3-0
+- [x] ballot_dispatch consults budget_refusal before invoke
+- [x] Codex JSON output is not stored as the ballot body
 
 ### Release of the gate fixes
 
-- [ ] each gate bug has a test that fails before the fix
-- [ ] the version and the changelog heading move together
-- [ ] directory_edition.py and cursor_surface.py are regenerated in that order
+- [x] each gate bug has a test that fails before the fix
+- [x] the version and the changelog heading move together
+- [x] directory_edition.py and cursor_surface.py are regenerated in that order
 
 ### Credit pool, disabled
 
-- [ ] the router is present and disabled by default
-- [ ] the pool file is ~/.dts2/credit-pools.json at mode 0600
-- [ ] reserve and settle are locked, and a crash keeps the reservation
-- [ ] HTTP 402 closes the pool
-- [ ] HTTP 429 falls back for that call only
-- [ ] codex and codex-api cannot take two seats
-- [ ] leadEligible stays false and the forced denials stay
-- [ ] the pool stays off until an RFC 3339 expires_at and a remaining balance are supplied
+- [x] the router is present and disabled by default
+- [x] the pool file is ~/.dts2/credit-pools.json at mode 0600
+- [x] reserve and settle are locked, and a crash keeps the reservation
+- [x] HTTP 402 closes the pool
+- [x] HTTP 429 falls back for that call only
+- [x] codex and codex-api cannot take two seats
+- [x] leadEligible stays false and the forced denials stay
+- [x] the pool stays off until an RFC 3339 expires_at and a remaining balance are supplied
 
 ### Falsifier and cross-exam
 
-- [ ] falsifier is a nullable required ballot field
-- [ ] ballot_from_structured keeps the falsifier
-- [ ] ask-expert cross-exam stays on unless --no-cross-exam is passed
-- [ ] autopilot decision.cross_exam defaults to false
+- [x] falsifier is a nullable required ballot field
+- [x] ballot_from_structured keeps the falsifier
+- [x] ask-expert cross-exam stays on unless --no-cross-exam is passed
+- [x] autopilot decision.cross_exam defaults to false
 
 ### Shadow scores
 
-- [ ] seat_preference shadow does not change who votes
-- [ ] votes stay unweighted, and a tie stays REJECT
-- [ ] scores are keyed by provider, model, role, and task class
-- [ ] model-scores.json is gitignored and only the head writes it
-- [ ] PRIVACY.md names the score file
+- [x] seat_preference shadow does not change who votes
+- [x] votes stay unweighted, and a tie stays REJECT
+- [x] scores are keyed by provider, model, role, and task class
+- [x] model-scores.json is gitignored and only the head writes it
+- [x] PRIVACY.md names the score file
 
 ### Research slot
 
-- [ ] background research uses at most one slot
-- [ ] the research slot is zero when max_model_calls is 1 or less
-- [ ] research is admitted only when no foreground call is queued
-- [ ] gap research queues proposals for the head
-- [ ] skills/fullauto/SKILL.md stays at five lines
+- [x] background research uses at most one slot
+- [x] the research slot is zero when max_model_calls is 1 or less
+- [x] research is admitted only when no foreground call is queued
+- [x] gap research queues proposals for the head
+- [x] skills/fullauto/SKILL.md stays at five lines
 
 ### Roadmap lock
 
-- [ ] gap_research apply refuses to edit a locked end state
-- [ ] a second model family reviews the roadmap-lock diff before merge
+- [x] gap_research apply refuses to edit a locked end state
+- [x] a second model family reviews the roadmap-lock diff before merge
 
 ### Decision ladder
 
-- [ ] omitting decision keeps checkpoints at vote
-- [ ] writing autonomy unattended does not select the ladder
-- [ ] the decision hash is frozen from the base commit
-- [ ] the opt-in modes are vote, risk-tiered, and head
-- [ ] unknown risk in risk-tiered goes to a vote
-- [ ] risk is recomputed on the real diff before merge
-- [ ] head mode cannot create a default-branch grant
-- [ ] do_not_touch is not a council trigger
-- [ ] a second model family reviews the approval-gate diff before merge
-- [ ] a second model family reviews the ladder diff before merge
+- [x] omitting decision keeps checkpoints at vote
+- [x] writing autonomy unattended does not select the ladder
+- [x] the decision hash is frozen from the base commit
+- [x] the opt-in modes are vote, risk-tiered, and head
+- [x] unknown risk in risk-tiered goes to a vote
+- [x] risk is recomputed on the real diff before merge
+- [x] head mode cannot create a default-branch grant
+- [x] do_not_touch is not a council trigger
+- [x] a second model family reviews the approval-gate diff before merge
+- [x] a second model family reviews the ladder diff before merge
 
 ## Assumptions
 
