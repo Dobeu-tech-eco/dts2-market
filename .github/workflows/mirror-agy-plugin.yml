@@ -7,7 +7,7 @@ on:
       - 'plugins/dts2-agy/**'
   workflow_dispatch:
     inputs:
-      dry_run:
+      dry_run: true
         description: 'Verify sync diff without committing or pushing to the mirror repository'
         type: boolean
         default: false
