@@ -6,6 +6,12 @@ The plugin's full release history lives in [plugins/dts2-runtime/CHANGELOG.md](p
 
 ## Unreleased
 
+## [8.1.2]
+
+_Released 2026-12-31_
+
+Added the `hooks_install.py` missing-manifest regression test and trued up `.harness/end-state.md` Sections 14–18 against verified `main` (`93 of 94 complete (98%)`). Full notes are in [plugins/dts2-runtime/CHANGELOG.md](plugins/dts2-runtime/CHANGELOG.md).
+
 ## [8.1.1]
 
 _Released 2026-12-31_

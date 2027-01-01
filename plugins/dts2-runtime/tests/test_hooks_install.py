@@ -200,6 +200,28 @@ class HooksInstallTests(unittest.TestCase):
         self.assertEqual(Path(out["path"]).resolve(), (self.home / ".gemini" / "config" / "hooks.json").resolve())
         self.assertTrue(Path(out["path"]).is_file())
 
+    def test_missing_hooks_manifest_returns_structured_json_error_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as isolated:
+            iso = Path(isolated)
+            scripts_dir = iso / "scripts"
+            scripts_dir.mkdir(parents=True)
+            copied = scripts_dir / "hooks_install.py"
+            copied.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(copied), "--agent", "cursor", "--repo", str(self.repo), "--dry-run"],
+                capture_output=True, text=True, check=False, timeout=60,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertNotIn("Traceback", result.stdout)
+            payload = json.loads(result.stdout)
+            row = payload["results"][0]
+            self.assertEqual(row["agent"], "cursor")
+            self.assertEqual(row["action"], "error")
+            self.assertFalse(row["wrote"])
+            self.assertIn("hook manifest not found", row["error"])
+            self.assertEqual(list(self.repo.rglob("*")), [])
+
     def test_muse_user_scope_is_a_block_in_settings_json(self) -> None:
         settings = self.home / ".config" / "muse" / "settings.json"
         settings.parent.mkdir(parents=True)

@@ -283,7 +283,7 @@ class RunSkillContracts(TextContractMixin):
 
 
 class ReleaseContract(unittest.TestCase):
-    VERSION: Final[str] = "8.1.1"
+    VERSION: Final[str] = "8.1.2"
     SKILL_COUNT: Final[int] = 30
     AGENT_COUNT: Final[int] = 8
     REPO_ROOT: Final[Path] = PLUGIN_ROOT.parent.parent

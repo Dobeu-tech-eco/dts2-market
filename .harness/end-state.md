@@ -71,11 +71,11 @@ plugins/dts2-runtime is the source. directory_edition.py writes the instruction 
 | 11 | Admit one non-blocking research slot | Research slot | plugins/dts2-runtime/scripts/model_call.py | 7 | normal | done |
 | 12 | Add the opt-in decision ladder | Decision ladder | plugins/dts2-runtime/templates/config-supervisor.yaml | 7, 8, 9, 10, 11 | design | done |
 | 13 | Refuse edits to a locked end state | Roadmap lock | plugins/dts2-runtime/scripts/gap_research.py | - | design | done |
-| 14 | Port T3 Code connector (#182, #183) | T3 connector | plugins/dts2-runtime/scripts/t3_connector.py, docs/T3-CONNECTOR.md, profiles.py, settings_cache.py, PRIVACY.md, tests/test_t3_connector.py | 13 | normal | todo |
-| 15 | Port typed chat PR merge approval (#184) | Typed merge approval | plugins/dts2-runtime/hooks/merge-approval.sh, scripts/merge_approval.py, approvals.py, guard.py, policy_gate.py, hooks/hooks.json, PRIVACY.md, tests/test_merge_approval.py | 14 | design | todo |
-| 16 | Rename plugin and command prefix to dh (/dh:, /dh-*) | /dh: command surface | .claude-plugin/marketplace.json, plugins/dts2-runtime/, plugins/dts2-harness/, plugins/dt-cursor/, .cursor/, .cursor-plugin/, GLOSSARY.md, PRIVACY.md, tests/ | 15 | design | todo |
-| 17 | Add Antigravity surface generator (agy_surface.py) | Antigravity surface | plugins/dts2-runtime/scripts/agy_surface.py, scripts/agy_hooks.py, plugins/dts2-agy/, GLOSSARY.md, PRIVACY.md, .github/workflows/test.yml, tests/test_agy_surface.py | 16 | design | todo |
-| 18 | Add CI mirror workflow to dts2-agy-plugin | Antigravity mirror | .github/workflows/mirror-agy-plugin.yml, AGENTS.md | 17 | normal | todo |
+| 14 | Port T3 Code connector (#182, #183) | T3 connector | plugins/dts2-runtime/scripts/t3_connector.py, docs/T3-CONNECTOR.md, profiles.py, settings_cache.py, PRIVACY.md, tests/test_t3_connector.py | 13 | normal | done |
+| 15 | Port typed chat PR merge approval (#184) | Typed merge approval | plugins/dts2-runtime/hooks/merge-approval.sh, scripts/merge_approval.py, approvals.py, guard.py, policy_gate.py, hooks/hooks.json, PRIVACY.md, tests/test_merge_approval.py | 14 | design | done |
+| 16 | Rename plugin and command prefix to dh (/dh:, /dh-*) | /dh: command surface | .claude-plugin/marketplace.json, plugins/dts2-runtime/, plugins/dts2-harness/, plugins/dt-cursor/, .cursor/, .cursor-plugin/, GLOSSARY.md, PRIVACY.md, tests/ | 15 | design | done |
+| 17 | Add Antigravity surface generator (agy_surface.py) | Antigravity surface | plugins/dts2-runtime/scripts/agy_surface.py, scripts/agy_hooks.py, plugins/dts2-agy/, GLOSSARY.md, PRIVACY.md, .github/workflows/test.yml, tests/test_agy_surface.py | 16 | design | done |
+| 18 | Add CI mirror workflow to dts2-agy-plugin | Antigravity mirror | .github/workflows/mirror-agy-plugin.yml, AGENTS.md | 17 | normal | done |
 
 ## Production readiness
 
@@ -208,34 +208,34 @@ Ship the five-seat plan for lead-decides autonomy. Routine work can stay with th
 
 ### T3 connector
 
-- [ ] t3_connector.py, T3-CONNECTOR.md, and test_t3_connector.py pass in dts2-market (7.9.0)
-- [ ] all .harness/ paths in t3_connector.py go through state_io.py
-- [ ] PRIVACY.md documents .harness/cache/t3-connector.json
+- [x] t3_connector.py, T3-CONNECTOR.md, and test_t3_connector.py pass in dts2-market (7.9.0)
+- [x] all .harness/ paths in t3_connector.py go through state_io.py
+- [x] PRIVACY.md documents .harness/cache/t3-connector.json
 
 ### Typed merge approval
 
-- [ ] merge-approval.sh, merge_approval.py, and test_merge_approval.py pass pytest and shellcheck (7.10.0)
-- [ ] merge_approval.py reuses approvals.py grant/revoke/is_tracked/started_by_agent and rejects machine prompts and son sessions
-- [ ] a second model family reviews the typed-merge-approval diff before merge
+- [x] merge-approval.sh, merge_approval.py, and test_merge_approval.py pass pytest and shellcheck (7.10.0)
+- [x] merge_approval.py reuses approvals.py grant/revoke/is_tracked/started_by_agent and rejects machine prompts and son sessions
+- [x] a second model family reviews the typed-merge-approval diff before merge
 
 ### /dh: command surface
 
-- [ ] plugin name is dh across Claude, Cursor, and Antigravity with all 30 skills under /dh:<skill> and /dh-<skill> (8.0.0)
-- [ ] cursor_surface.py prunes stale dts2-* files and fails --check on unexpected extra files
-- [ ] skills/fullauto/SKILL.md keeps its exact line count
-- [ ] legacy migration allowlists include dts2@dts2-market and /dts2:run resume
-- [ ] a second model family reviews the /dh: rename diff before merge
+- [x] plugin name is dh across Claude, Cursor, and Antigravity with all 30 skills under /dh:<skill> and /dh-<skill> (8.0.0)
+- [x] cursor_surface.py prunes stale dts2-* files and fails --check on unexpected extra files
+- [x] skills/fullauto/SKILL.md keeps its exact line count
+- [x] legacy migration allowlists include dts2@dts2-market and /dts2:run resume
+- [x] a second model family reviews the /dh: rename diff before merge
 
 ### Antigravity surface
 
-- [ ] agy_surface.py generates plugins/dts2-agy/ with all 30 skills, 28 phase files, runtime scripts/templates/profiles/docs, and 8 dh-* agents using valid Antigravity tool names (8.1.0)
-- [ ] agy_hooks.py and hooks.json run cross-platform with strict exit-0 invariant, PascalCase arg normalization, and PreInvocation warning flush across SessionStart, PreInvocation, PreToolUse, PostToolUse, and Stop
-- [ ] test_agy_surface.py verifies version parity, executable bootstrap.sh, zero CLAUDE_PLUGIN_ROOT/AskUserQuestion/private-path leaks, and passes in the Windows and macOS portable CI matrix
-- [ ] GLOSSARY.md adds the three-column Antigravity surface row and PRIVACY.md documents auto_sync.py
+- [x] agy_surface.py generates plugins/dts2-agy/ with all 30 skills, 28 phase files, runtime scripts/templates/profiles/docs, and 8 dh-* agents using valid Antigravity tool names (8.1.0)
+- [x] agy_hooks.py and hooks.json run cross-platform with strict exit-0 invariant, PascalCase arg normalization, and PreInvocation warning flush across SessionStart, PreInvocation, PreToolUse, PostToolUse, and Stop
+- [x] test_agy_surface.py verifies version parity, executable bootstrap.sh, zero CLAUDE_PLUGIN_ROOT/AskUserQuestion/private-path leaks, and passes in the Windows and macOS portable CI matrix
+- [x] GLOSSARY.md adds the three-column Antigravity surface row and PRIVACY.md documents auto_sync.py
 
 ### Antigravity mirror
 
-- [ ] .github/workflows/mirror-agy-plugin.yml uses SHA-pinned actions, non-canceling concurrency, actions/checkout token (AGY_MIRROR_TOKEN), rsync --delete --exclude=.git, and dry_run dispatch
+- [x] .github/workflows/mirror-agy-plugin.yml uses SHA-pinned actions, non-canceling concurrency, actions/checkout token (AGY_MIRROR_TOKEN), rsync --delete --exclude=.git, and dry_run dispatch
 - [ ] Dobeu-tech-eco/dts2-marketplace remains untouched until all three provider surfaces pass live verification, then is made private and transferred to personal account dobeutech
 
 ## Assumptions
