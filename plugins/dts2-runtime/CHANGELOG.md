@@ -7,6 +7,14 @@ Released versions live in this file. Work that has not been released yet lives i
 Each version heading is followed by its release date on the first line (`_Released YYYY-MM-DD_`). The repository holds no release tags, so each date is the date of the commit that bumped the version.
 The plugin was renamed four times: `dts2-harness` became `dts2` in 4.0.0, `dts2` became `dt` in 5.0.0, `dt` became `dts2` in 7.0.0, and `dts2` became `dh` in 8.0.0. Older entries keep the command names that were current at the time.
 
+## [8.1.2]
+
+_Released 2026-12-31_
+
+### Added
+- `tests/test_hooks_install.py`: regression test verifying structured JSON error output, exit code 1, no traceback, and zero repo writes when `hooks/hooks.json` is absent.
+- Trued up `.harness/end-state.md` Sections 14–18 against verified `origin/main` (`8.1.1`) (`93 of 94 complete (98%)`; the owner-only `Dobeu-tech-eco/dts2-marketplace` repo-transfer criterion remains open).
+
 ## [8.1.1]
 
 _Released 2026-12-31_
